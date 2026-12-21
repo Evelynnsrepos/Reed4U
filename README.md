@@ -23,6 +23,10 @@ in `~/.local/state/read4u/daemon.json` (readable by you only).
 
 `r4u synth --info` prints the sample rate; `r4u synth --raw` reads sentences on stdin, one per
 line, and writes 16-bit mono PCM to stdout. Same contract as `piper --output-raw`.
+With `--raw --wav` a WAV header comes first, so the app learns the sample rate from the same run.
+
+`r4u extract BOOK.pdf` prints `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come from
+the PDF outline (or parts of 10 pages without one); running heads and page numbers are left out.
 
 ## Voices
 
@@ -43,7 +47,8 @@ Two profiles in `~/.config/read4u/config.toml`: `live` (hotkey and shell, must s
 
 German text is detected and read by the `[lang.de]` voices (VoxCPM2 by default, so install that extra;
 without it the English voice reads it). `r4u synth` does not detect: pass `--lang de` to both `--info`
-and `--raw`, because the sample rate differs between voices.
+and `--raw`, because the sample rate differs between voices. Only `--raw --wav` detects (it reads all of
+stdin first); `--lang` turns that off.
 
 Pick by ear: `READ4U_EXTRA=voxcpm r4u bench chapter.pdf` writes one WAV per voice into
 `./read4u-bench` and prints how fast each ran. Run it once per extra (they can't all be installed
