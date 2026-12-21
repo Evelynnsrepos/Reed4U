@@ -1,0 +1,43 @@
+"""~/.config/read4u/config.toml (Windows: %APPDATA%\\read4u\\config.toml). Example:
+
+    live = "kokoro"          # hotkey and shell: must start fast
+    studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
+
+    [voices.kokoro]
+    engine = "kokoro"
+    voice = "af_heart"
+
+    [voices.vox-me]
+    engine = "voxcpm"
+    ref = "~/.config/read4u/me.wav"
+    ref_text = "What I say in me.wav, word for word."
+"""
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+DEFAULT = {"live": "kokoro", "voices": {"kokoro": {"engine": "kokoro"}}}
+
+
+def path() -> Path:
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", Path.home())) / "read4u" / "config.toml"
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "read4u" / "config.toml"
+
+
+def load() -> dict:
+    p = path()
+    cfg = tomllib.loads(p.read_text()) if p.exists() else {}
+    return {**DEFAULT, **cfg, "voices": {**DEFAULT["voices"], **cfg.get("voices", {})}}
+
+
+def voice(name: str, cfg: dict | None = None) -> dict:
+    """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}."""
+    cfg = cfg or load()
+    label = cfg.get(name) if name in ("live", "studio") else name
+    if name == "studio" and not label:
+        label = cfg["live"]  # no studio voice yet: use the live one
+    if label not in cfg["voices"]:
+        raise SystemExit(f"r4u: no voice {label!r} in {path()}")
+    return dict(cfg["voices"][label])

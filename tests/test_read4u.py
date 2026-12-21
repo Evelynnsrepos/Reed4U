@@ -30,7 +30,8 @@ def test_markdown_marks_dropped():
 
 @pytest.fixture
 def running_daemon(tmp_path, monkeypatch):
-    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path),
+           "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     proc = subprocess.Popen([sys.executable, "-m", "read4u.daemon"], env=env)
     for _ in range(50):
@@ -61,8 +62,31 @@ def test_daemon_rejects_bad_token(running_daemon):
         assert json.loads(s.makefile().readline())["error"] == "bad token"
 
 
+def test_config_profiles(tmp_path, monkeypatch):
+    from read4u import config
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert config.voice("live") == {"engine": "kokoro"}
+    assert config.voice("studio") == {"engine": "kokoro"}  # falls back to live
+    (tmp_path / "read4u").mkdir()
+    (tmp_path / "read4u" / "config.toml").write_text(
+        'studio = "vox"\n[voices.vox]\nengine = "voxcpm"\nref = "~/me.wav"\n')
+    assert config.voice("studio") == {"engine": "voxcpm", "ref": "~/me.wav"}
+    with pytest.raises(SystemExit):
+        config.voice("nope")
+
+
+def test_bench_writes_wavs(tmp_path):
+    import wave
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    out = subprocess.run([sys.executable, "-m", "read4u.cli", "bench", "--out", str(tmp_path / "b")],
+                         env=env, capture_output=True, text=True).stdout
+    assert "RTF" in out
+    with wave.open(str(tmp_path / "b" / "kokoro.wav")) as w:
+        assert w.getframerate() == 24000 and w.getnframes() > 0
+
+
 def test_synth_raw_outputs_pcm():
-    env = {**os.environ, "READ4U_ENGINE": "silent"}
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": "/nonexistent"}
     run = lambda *a, **kw: subprocess.run([sys.executable, "-m", "read4u.cli", "synth", *a], env=env,
                                           capture_output=True, **kw)
     assert run("--info").stdout.strip() == b"24000"

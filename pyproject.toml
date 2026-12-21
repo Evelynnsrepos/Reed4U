@@ -4,13 +4,27 @@ version = "0.1.0"
 description = "Natural AI screen reader: hotkey, shell and documents, with your own voice"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10,<3.13"  # kokoro supports up to 3.12
+requires-python = ">=3.11,<3.13"  # kokoro supports up to 3.12; tomllib needs 3.11
 dependencies = [
   "kokoro>=0.9.4",
   "numpy",
   "sounddevice",
   "pymupdf",
+  "torch<2.16",  # 2.16 dropped torch.jit.script, which kokoro's phonemizer (curated-transformers) needs
 ]
+
+[project.optional-dependencies]
+# Studio voices (see `r4u bench`). Each brings its own torch/transformers pins.
+chatterbox = ["chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox@ab55923c27757c90cfcc407baa57dc25a7d25217"]
+voxcpm = ["voxcpm>=2.0.3"]
+qwen = ["qwen-tts>=0.1.1"]
+
+[tool.uv]
+# chatterbox pins transformers 5.2, qwen-tts pins 4.57: install one of them at a time
+conflicts = [[{ extra = "chatterbox" }, { extra = "qwen" }]]
+
+[tool.hatch.metadata]
+allow-direct-references = true  # the chatterbox git pin
 
 [project.scripts]
 r4u = "read4u.cli:main"

@@ -9,7 +9,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import engines
+from . import config, engines
 from .textprep import sentences
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
@@ -24,8 +24,8 @@ def state_file() -> Path:
 
 
 class Speaker:
-    def __init__(self, engine_name=None):
-        self._engine_name = engine_name
+    def __init__(self, profile="live"):
+        self._profile = profile
         self._engine = None
         self._synth_lock = threading.Lock()  # one synth at a time; engines aren't thread-safe
         self._gen = 0                        # bumped on every say/stop; old playback sees it and quits
@@ -38,7 +38,8 @@ class Speaker:
     def engine(self):
         with self._synth_lock:
             if self._engine is None:
-                self._engine = engines.load(self._engine_name)
+                v = config.voice(self._profile)
+                self._engine = engines.load(v.pop("engine"), **v)
             return self._engine
 
     def say(self, text: str) -> int:
@@ -139,9 +140,9 @@ def handle(speaker: Speaker, req: dict) -> dict:
     return {"ok": False, "error": f"unknown command {cmd!r}"}
 
 
-def serve(engine_name=None):
+def serve():
     token = secrets.token_hex(16)
-    speaker = Speaker(engine_name)
+    speaker = Speaker()
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):

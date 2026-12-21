@@ -19,7 +19,8 @@
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib pkgs.portaudio ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             export UV_PROJECT_ENVIRONMENT="''${XDG_CACHE_HOME:-$HOME/.cache}/read4u/venv"
-            exec uv run --quiet --frozen --no-dev --python 3.12 --project ${self} r4u "$@"
+            # READ4U_EXTRA=voxcpm (or chatterbox, qwen) adds a studio engine; see `r4u bench`
+            exec uv run --quiet --frozen --no-dev --python 3.12 ''${READ4U_EXTRA:+--extra "$READ4U_EXTRA"} --project ${self} r4u "$@"
           '';
         };
       });
