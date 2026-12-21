@@ -36,6 +36,10 @@ Two profiles in `~/.config/read4u/config.toml`: `live` (hotkey and shell, must s
 | `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
 | `qwen` | `qwen` | yes, ~3 s + transcript | Qwen3-TTS 1.7B, Apache 2.0, German |
 
+German text is detected and read by the `[lang.de]` voices (VoxCPM2 by default, so install that extra;
+without it the English voice reads it). `r4u synth` does not detect: pass `--lang de` to both `--info`
+and `--raw`, because the sample rate differs between voices.
+
 Pick by ear: `READ4U_EXTRA=voxcpm r4u bench chapter.pdf` writes one WAV per voice into
 `./read4u-bench` and prints how fast each ran. Run it once per extra (they can't all be installed
 together: chatterbox and qwen pin different transformers versions).
