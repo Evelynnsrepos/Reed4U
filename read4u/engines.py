@@ -2,7 +2,9 @@
 
 Heavy libraries are imported inside each engine, so only the engines you use need installing
 (`uv sync --extra chatterbox`, `--extra voxcpm`, `--extra qwen`)."""
+import io
 import os
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +20,16 @@ def _device(want: str = "auto") -> str:
 def _mono(wav) -> np.ndarray:
     a = wav.detach().float().cpu().numpy() if hasattr(wav, "detach") else np.asarray(wav, dtype=np.float32)
     return a.reshape(-1).astype(np.float32)
+
+
+def wav_bytes(audio: np.ndarray, rate: int) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+    return buf.getvalue()
 
 
 def _path(p):

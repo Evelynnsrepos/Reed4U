@@ -26,6 +26,11 @@ line, and writes 16-bit mono PCM to stdout. Same contract as `piper --output-raw
 
 ## Voices
 
+`r4u setup` opens a page in your browser that walks you through cloning a voice (record or choose a
+clip, save, listen) and choosing who reads what. Cloning needs a studio engine:
+`READ4U_EXTRA=voxcpm r4u setup`. The page is served on 127.0.0.1 only; clips are saved in
+`~/.config/read4u/voices`. Then use the same `READ4U_EXTRA` for normal reading.
+
 Two profiles in `~/.config/read4u/config.toml`: `live` (hotkey and shell, must start fast) and
 `studio` (audiobooks, best quality). Example in `read4u/config.py`.
 
