@@ -7,6 +7,12 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
+      # RX 6000 cards (gfx103x) run ROCm's gfx1030 code, but most aren't on its list; newer cards must not get this
+      rx6000 = ''
+        if grep -qs "gfx_target_version 1003" /sys/class/kfd/kfd/topology/nodes/*/properties; then
+          export HSA_OVERRIDE_GFX_VERSION="''${HSA_OVERRIDE_GFX_VERSION:-10.3.0}"
+        fi
+      '';
     in {
       # shortcut: uv installs the locked PyPI wheels (torch, kokoro) into ~/.cache/read4u on first
       # run instead of building them with Nix, the same way ai.nix runs aider-mcp-server. Package
@@ -19,8 +25,11 @@
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib pkgs.portaudio ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             export UV_PROJECT_ENVIRONMENT="''${XDG_CACHE_HOME:-$HOME/.cache}/read4u/venv"
-            # READ4U_EXTRA=voxcpm (or chatterbox, qwen) adds a studio engine; see `r4u bench`
-            exec uv run --quiet --frozen --no-dev --python 3.12 ''${READ4U_EXTRA:+--extra "$READ4U_EXTRA"} --project ${self} r4u "$@"
+            ${rx6000}
+            # READ4U_EXTRA=voxcpm (or chatterbox, qwen) adds a studio engine, "voxcpm rocm" runs it on an AMD GPU
+            extras=()
+            for e in ''${READ4U_EXTRA:-}; do extras+=(--extra "$e"); done
+            exec uv run --quiet --frozen --no-dev --python 3.12 "''${extras[@]}" --project ${self} r4u "$@"
           '';
         };
       });
@@ -42,6 +51,7 @@
         default = pkgs.mkShell {
           packages = [ pkgs.uv pkgs.portaudio ];
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib pkgs.portaudio ];
+          shellHook = rx6000;
         };
       });
     };

@@ -1,7 +1,7 @@
 """Speech engines. Each has `rate` (Hz) and `synth(sentence) -> float32 mono numpy array`.
 
 Heavy libraries are imported inside each engine, so only the engines you use need installing
-(`uv sync --extra chatterbox`, `--extra voxcpm`, `--extra qwen`)."""
+(`uv sync --extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an AMD GPU)."""
 import io
 import os
 import wave
@@ -73,6 +73,19 @@ class ChatterboxEngine:
         return _mono(self.model.generate(sentence, **self.kw))
 
 
+def _padded(decode, step: int = 128):
+    """Run a causal audio decoder on lengths rounded up to `step` and cut the extra off. ROCm compiles its
+    kernels anew for every input length (about 25 s), so only a few lengths may ever reach it."""
+    from torch.nn.functional import pad
+
+    def run(z, *args, **kw):
+        n = z.shape[-1]
+        full = n + -n % step
+        out = decode(pad(z, (0, full - n)), *args, **kw)
+        return out[..., :out.shape[-1] * n // full]
+    return run
+
+
 class VoxCPMEngine:
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
     With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
@@ -80,8 +93,13 @@ class VoxCPMEngine:
 
     def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
                  model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, seed: int = 42, **_):
+        import torch
         from voxcpm import VoxCPM
-        self.model = VoxCPM.from_pretrained(model, load_denoiser=False)
+        rocm = bool(torch.version.hip) and torch.cuda.is_available()
+        # torch.compile gains nothing on ROCm and adds two minutes to loading
+        self.model = VoxCPM.from_pretrained(model, load_denoiser=False, optimize=not rocm)
+        if rocm:
+            self._tune_for_rocm(self.model.tts_model)
         self.rate = self.model.tts_model.sample_rate
         self.kw = {"cfg_value": cfg, "inference_timesteps": steps}
         self.seed = seed
@@ -90,6 +108,17 @@ class VoxCPMEngine:
             self.kw["reference_wav_path"] = _path(ref)
             if ref_text:
                 self.kw.update(prompt_wav_path=_path(ref), prompt_text=ref_text)
+
+    @staticmethod
+    def _tune_for_rocm(tts):
+        """Settings found by timing an RX 6750 XT."""
+        import torch
+        tts.config.dtype = "float16"  # RX 6000 cards run bfloat16 at about a third of the speed
+        tts.to(torch.float16)
+        tts.audio_vae.to(torch.float32)
+        for lm in (tts.base_lm, tts.residual_lm):  # every step scans the whole cache; 8192 is far more than a sentence
+            lm.setup_cache(1, 2048, tts.device, torch.float16)
+        tts.audio_vae.decode = _padded(tts.audio_vae.decode)
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch

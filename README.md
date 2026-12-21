@@ -50,11 +50,12 @@ without it the English voice reads it). `r4u synth` does not detect: pass `--lan
 and `--raw`, because the sample rate differs between voices. Only `--raw --wav` detects (it reads all of
 stdin first); `--lang` turns that off.
 
+AMD GPU on Linux: `READ4U_EXTRA="voxcpm rocm"` runs VoxCPM2 on ROCm (about 17 GB on disk). RX 6000 cards
+are set up automatically. The CPU still feeds the GPU, so a CPU limit slows it down.
+
 Pick by ear: `READ4U_EXTRA=voxcpm r4u bench chapter.pdf` writes one WAV per voice into
 `./read4u-bench` and prints how fast each ran. Run it once per extra (they can't all be installed
 together: chatterbox and qwen pin different transformers versions).
-
-On an AMD card the PyPI torch wheels run on the CPU; GPU use needs the ROCm torch build (next step).
 
 ## Install on NixOS (flake)
 

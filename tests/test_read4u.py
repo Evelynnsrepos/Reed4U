@@ -276,3 +276,17 @@ def test_synth_chapter_title_timing():
     # the text's own first line is the title: it is not read twice, and lead-in, breath and tail are added
     from read4u.cli import AFTER_TITLE, LEAD_IN, TAIL
     assert synth("--title", "Chapter three") - synth() == 2 * (sum(int(24000 * t) for t in (LEAD_IN, AFTER_TITLE, TAIL)) - int(24000 * 1.2))
+
+
+def test_padded_decode_keeps_the_exact_output():
+    import torch
+    from read4u.engines import _padded
+    seen = []
+
+    def decode(z):
+        seen.append(z.shape[-1])
+        return z.repeat_interleave(4, -1)
+    for n in (1, 100, 128, 129):
+        z = torch.rand(1, 2, n)
+        assert torch.equal(_padded(decode)(z), z.repeat_interleave(4, -1))
+    assert seen == [128, 128, 128, 256]
