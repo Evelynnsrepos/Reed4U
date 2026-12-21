@@ -11,6 +11,8 @@ dependencies = [
   "sounddevice",
   "pymupdf",
   "tomlkit",  # `r4u setup` edits config.toml without losing comments
+  "pystray; sys_platform == 'win32'",  # `r4u tray`
+  "pillow; sys_platform == 'win32'",  # the tray icon
   "torch<2.16",  # 2.16 dropped torch.jit.script, which kokoro's phonemizer (curated-transformers) needs
 ]
 

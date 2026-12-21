@@ -95,6 +95,24 @@ end = [..., "read4u", ...]      # put it where you like
 The first run downloads the Python packages (torch, Kokoro) into `~/.cache/read4u` and the voice
 model from Hugging Face, so it takes a few minutes once.
 
+## Install on Windows
+
+```powershell
+winget install astral-sh.uv
+uv tool install --python 3.12 git+https://github.com/Evelynnsrepos/Reed4U
+r4u tray --autostart   # start at login
+r4u tray               # start now
+```
+
+The tray icon gives the same keys as the Linux binds: **Win+Shift+R** reads the highlighted text (press
+again to stop), **Win+Ctrl+Shift+R** reads the clipboard. Its menu has pause, stop and the voice setup.
+To get the highlighted text, Read4U presses Ctrl+C for you and then puts your clipboard text back
+(an image on the clipboard is replaced). For studio voices: `uv tool install --python 3.12
+"read4u[voxcpm] @ git+https://github.com/Evelynnsrepos/Reed4U"`.
+
+PowerShell: add `Import-Module <path>\shell\Read4U.psm1` to `$PROFILE` for tab completion and
+`Get-Content notes.md | Out-Read4U`.
+
 ## Develop
 
 ```sh

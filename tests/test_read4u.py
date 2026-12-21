@@ -254,6 +254,13 @@ def test_synth_wav_header(tmp_path):
     assert run(german, "--wav", "--lang", "en").returncode == run(german).returncode == 0  # not detected
 
 
+def test_tray_is_windows_only():
+    r = subprocess.run([sys.executable, "-m", "read4u.cli", "tray"], capture_output=True, text=True)
+    assert r.returncode != 0 and "for Windows" in r.stderr
+    from read4u import win  # imports everywhere; the Win32 calls only run on Windows
+    assert [cmd for _, _, cmd in win.HOTKEYS] == ["sel", "clip"]
+
+
 def test_narrator_pauses():
     from read4u.textprep import COMMA, HEADING, PARAGRAPH, script
     got = script("Chapter One: Arrival\nIt was cold. Was it?\nThen the\nwind came...\n\nNext day.", "en")

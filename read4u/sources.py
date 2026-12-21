@@ -17,7 +17,8 @@ def _run(cmd: list[str]) -> str:
 def selection(primary: bool = True) -> str:
     """primary=True: the highlighted text; False: the clipboard."""
     if sys.platform == "win32":
-        raise SystemExit("r4u: selection on Windows comes in milestone 3")
+        from . import win
+        return win.selection() if primary else (win.get_clipboard() or "")
     if os.environ.get("WAYLAND_DISPLAY"):
         return _run(["wl-paste", "--no-newline"] + (["--primary"] if primary else []))
     return _run(["xclip", "-o", "-selection", "primary" if primary else "clipboard"])
