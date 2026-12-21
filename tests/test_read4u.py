@@ -96,7 +96,7 @@ def test_synth_raw_outputs_pcm():
                                           capture_output=True, **kw)
     assert run("--info").stdout.strip() == b"24000"
     out = run("--raw", input=b"two words\none\n").stdout
-    assert len(out) == 3 * 720 * 2  # 3 words x 30 ms at 24 kHz x 2 bytes
+    assert len(out) == (3 * 720 + int(0.8 * 24000)) * 2  # 3 words x 30 ms at 24 kHz, a paragraph pause; 2 bytes each
 
 
 def test_german_detection_and_cleanup():
@@ -233,7 +233,7 @@ def test_extract_pdf_chapters_from_outline(tmp_path):
                          capture_output=True, text=True, check=True).stdout
     book = json.loads(out)
     assert [c["title"] for c in book["chapters"]] == ["Start", "One", "Two"]
-    assert book["chapters"][1]["sentences"] == ["Chapter one starts.", "It goes on.", "More of chapter one."]
+    assert book["chapters"][1]["sentences"] == ["Chapter one starts.", "It goes on.", "", "More of chapter one."]
     assert "running head" not in out and book["lang"] == "en"
 
 
@@ -246,9 +246,26 @@ def test_synth_wav_header(tmp_path):
     run = lambda text, *a: subprocess.run([sys.executable, "-m", "read4u.cli", "synth", "--raw", *a], env=env,
                                           input=text.encode(), capture_output=True)
     out = run("two words\n", "--wav").stdout
-    assert out[:4] == b"RIFF" and len(out) == 44 + 2 * 720 * 2
+    assert out[:4] == b"RIFF" and len(out) == 44 + (2 * 720 + int(0.8 * 24000)) * 2
     with wave.open(io.BytesIO(out)) as w:
         assert w.getframerate() == 24000
     german = "Das ist nicht weit.\n"
     assert run(german, "--wav").returncode != 0  # detected
     assert run(german, "--wav", "--lang", "en").returncode == run(german).returncode == 0  # not detected
+
+
+def test_narrator_pauses():
+    from read4u.textprep import COMMA, HEADING, PARAGRAPH, script
+    got = script("Chapter One: Arrival\nIt was cold. Was it?\nThen the\nwind came...\n\nNext day.", "en")
+    assert got == [("Chapter One: Arrival", HEADING), ("It was cold.", .35), ("Was it?", .4),
+                   ("Then the wind came...", PARAGRAPH), ("Next day.", PARAGRAPH)]
+    assert script("a, " * 200 + "end.", "en")[0][1] == COMMA
+
+
+def test_synth_chapter_title_timing():
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": "/nonexistent"}
+    synth = lambda *a: len(subprocess.run([sys.executable, "-m", "read4u.cli", "synth", "--raw", "--lang", "en", *a],
+                                          env=env, input=b"Chapter Three\nHe left.\n", capture_output=True).stdout)
+    # the text's own first line is the title: it is not read twice, and lead-in, breath and tail are added
+    from read4u.cli import AFTER_TITLE, LEAD_IN, TAIL
+    assert synth("--title", "Chapter three") - synth() == 2 * (sum(int(24000 * t) for t in (LEAD_IN, AFTER_TITLE, TAIL)) - int(24000 * 1.2))
