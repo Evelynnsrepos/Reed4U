@@ -1,0 +1,11 @@
+# Noctalia v5 source catalog: add this folder as a [[plugins.source]] of kind "path"
+[[plugin]]
+id          = "evilynn/read4u"
+name        = "Read4U"
+version     = "0.1.0"
+author      = "evilynn"
+license     = "MIT"
+icon        = "volume"
+description = "Bar button for the r4u screen reader: read the selection or clipboard aloud, or stop."
+plugin_api  = 24
+tags        = ["bar", "utility", "accessibility"]
