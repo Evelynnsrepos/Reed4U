@@ -35,6 +35,9 @@ def load() -> dict:
 def voice(name: str, cfg: dict | None = None) -> dict:
     """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}."""
     cfg = cfg or load()
+    engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
+    if value:
+        return {"engine": engine, {"kokoro": "voice", "voxcpm": "style", "chatterbox": "variant"}.get(engine, "voice"): value}
     label = cfg.get(name) if name in ("live", "studio") else name
     if name == "studio" and not label:
         label = cfg["live"]  # no studio voice yet: use the live one

@@ -73,6 +73,8 @@ def test_config_profiles(tmp_path, monkeypatch):
     assert config.voice("studio") == {"engine": "voxcpm", "ref": "~/me.wav"}
     with pytest.raises(SystemExit):
         config.voice("nope")
+    assert config.voice("kokoro:bf_emma") == {"engine": "kokoro", "voice": "bf_emma"}
+    assert config.voice("voxcpm:a calm, warm narrator") == {"engine": "voxcpm", "style": "a calm, warm narrator"}
 
 
 def test_bench_writes_wavs(tmp_path):
@@ -83,6 +85,9 @@ def test_bench_writes_wavs(tmp_path):
     assert "RTF" in out
     with wave.open(str(tmp_path / "b" / "kokoro.wav")) as w:
         assert w.getframerate() == 24000 and w.getnframes() > 0
+    subprocess.run([sys.executable, "-m", "read4u.cli", "bench", "--voices", "kokoro:bf_emma;voxcpm:calm, warm",
+                    "--out", str(tmp_path / "c")], env=env, check=True)
+    assert sorted(p.name for p in (tmp_path / "c").iterdir()) == ["kokoro_bf_emma.wav", "voxcpm_calm_warm.wav"]
 
 
 def test_synth_raw_outputs_pcm():

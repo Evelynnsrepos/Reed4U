@@ -1,5 +1,6 @@
 """r4u: the one command shells, hotkeys and apps call."""
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -19,6 +20,8 @@ USAGE = """usage:
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL
   r4u bench FILE|TEXT [--voices a,b] [--out DIR]
+                        voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
+                        (use ; between voices when a description contains commas)
                         read the same passage with every voice in your config, save WAVs to compare"""
 
 
@@ -93,7 +96,7 @@ def bench(args: list[str]):
             break
         passage.append(s)
         n += len(s)
-    labels = (_opt(args, "--voices") or ",".join(config.load()["voices"])).split(",")
+    labels = (_opt(args, "--voices") or ",".join(config.load()["voices"])).split(";" if ";" in (_opt(args, "--voices") or "") else ",")
     out = Path(_opt(args, "--out", "read4u-bench")).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     for label in labels:
@@ -106,14 +109,15 @@ def bench(args: list[str]):
         except (Exception, SystemExit) as e:
             print(f"{label:16} failed: {e}")
             continue
-        with wave.open(str(out / f"{label}.wav"), "wb") as w:
+        name = re.sub(r"[^\w.-]+", "_", label)[:60]
+        with wave.open(str(out / f"{name}.wav"), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(engine.rate)
             w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
         secs = len(audio) / engine.rate
         print(f"{label:16} load {t1 - t0:5.1f}s  {secs:5.1f}s audio in {t2 - t1:5.1f}s  "
-              f"RTF {(t2 - t1) / max(secs, 1e-9):.2f}  -> {out / (label + '.wav')}")
+              f"RTF {(t2 - t1) / max(secs, 1e-9):.2f}  -> {out / (name + '.wav')}")
 
 
 def main(argv=None):
