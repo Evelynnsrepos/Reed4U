@@ -22,7 +22,7 @@ def state_file() -> Path:
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
         base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    return base / "read4u" / "daemon.json"
+    return config.home(base) / "daemon.json"
 
 
 class Speaker:

@@ -67,6 +67,7 @@ def state() -> dict:
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
         "passages": PASSAGES,
         "config": str(config.path()),
+        "app": config.app(),
         "device": cfg.get("device", "auto"),
     }
 
@@ -233,6 +234,20 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
     return server, token
 
 
+def window(url: str):
+    """The page in a window of its own (a Chromium-family browser's app mode), else a browser tab."""
+    import shutil
+    import subprocess
+    edge = Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"
+    for exe in ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "vivaldi", "msedge"):
+        found = shutil.which(exe) or (str(edge) if exe == "msedge" and edge.exists() else None)
+        if found:
+            subprocess.Popen([found, f"--app={url}", "--window-size=760,900"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+    webbrowser.open(url)
+
+
 def main():
     server, token = make_server()
 
@@ -244,7 +259,7 @@ def main():
     # after "#", so the token never reaches a server log or a referrer
     url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
     print(f"Voice setup: {url}\nIt closes by itself a few minutes after you close the page (or press Ctrl+C).", flush=True)
-    webbrowser.open(url)
+    window(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

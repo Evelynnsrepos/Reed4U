@@ -33,7 +33,7 @@
 </head>
 <body>
 <main>
-  <h1>Read4U voices</h1>
+  <h1>Read4U voices<span id="app" class="dim"></span></h1>
   <p class="dim">Everything here stays on this computer, your recordings too.</p>
 
   <section aria-labelledby="h-clone">
@@ -115,6 +115,7 @@ function nice(label) { return label.startsWith("kokoro:") ? "Kokoro " + label.sl
 async function refresh() {
   S = await api("state");
   $("config").textContent = S.config;
+  $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device;
   $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
   const engine = $("engine").value;

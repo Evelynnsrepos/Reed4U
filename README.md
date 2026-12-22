@@ -104,7 +104,7 @@ r4u look                   # hover to read: point at text anywhere, click to hea
 r4u use                    # list voices; `r4u use NAME` switches the hotkey voice now
 r4u use NAME --studio      # the audiobook voice (add --lang de for German)
 r4u device cpu             # voices on the processor (gpu, or auto): keeps the graphics card free
-r4u setup                  # clone a voice, choose who reads what (opens in your browser)
+r4u setup                  # the settings window: clone a voice, choose who reads what
 r4u bench chapter.pdf      # every voice reads the same passage; WAVs in ./read4u-bench to compare
 ```
 
@@ -189,6 +189,9 @@ for more speed. It used 5.6 GB of VRAM; close games first, or the desktop can ru
   voice) and `mrthn-shl ipc read4u sel|clip|look|stop|pause|resume`.
 
 ## For other apps
+
+The full contract, including per-app settings (`READ4U_APP`) and `r4u info`, is in
+[docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 - `r4u synth --raw [--studio] [--lang de] [--title "Chapter 3"]`: text on stdin, 16-bit mono PCM on
   stdout (like `piper --output-raw`). It speaks once stdin is closed. Blank lines mark paragraphs;
