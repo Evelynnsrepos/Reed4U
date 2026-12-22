@@ -138,9 +138,11 @@ class PocketEngine:
         # the 24-layer models sound better and take longer; English has only an older one
         big = quality == "best" and language in self.LANGS.values() and language != "english"
         self.model = TTSModel.load_model(language=language + "_24l" if big else language, quantize=quality == "fast")
-        self.voice = self.model.get_state_for_audio_prompt(
-            Path(_path(ref)) if ref else voice or get_default_voice_for_language(language))
+        self.pick(Path(_path(ref)) if ref else voice or get_default_voice_for_language(language))
         self.rate = self.model.sample_rate
+
+    def pick(self, voice: str | Path):
+        self.voice = self.model.get_state_for_audio_prompt(voice)
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch
@@ -211,11 +213,14 @@ class VoxCPMEngine:
         self.rate = tts.sample_rate
         self.kw = {"cfg_value": cfg, "inference_timesteps": steps or self.STEPS[quality]}
         self.seed = seed
-        self.prefix = f"({style})" if style else ""
+        self.pick(style)
         if ref:
             self.kw["reference_wav_path"] = _path(ref)
             if ref_text:
                 self.kw.update(prompt_wav_path=_path(ref), prompt_text=ref_text)
+
+    def pick(self, style: str | None):
+        self.prefix = f"({style})" if style else ""
 
     @staticmethod
     def _tune_for_rocm(tts):
