@@ -81,6 +81,7 @@
       <button type="button" data-what="clip">Read the copied text</button>
       <button type="button" data-screen="look" hidden>Point at text on the screen</button>
       <button type="button" data-screen="box" hidden>Draw a box around text</button>
+      <button type="button" data-screen="watch" hidden>Auto read in a game: on or off</button>
       <input type="file" id="open-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md" hidden>
     </div>
     <form id="type">
@@ -568,8 +569,10 @@ $("type").onsubmit = ev => { ev.preventDefault(); if ($("type-text").value.trim(
 document.querySelectorAll("[data-what]").forEach(b => b.onclick = () => listen({ what: b.dataset.what }));
 $("over").onclick = () => listen({ ...last, start_over: true });
 document.querySelectorAll("[data-screen]").forEach(b => b.onclick = () => {
-  say("listen-msg", "Now bring the text to the front. It starts in 4 seconds. Press Esc to leave it.");
-  setTimeout(() => api("screen", { cmd: b.dataset.screen }).then(() => say("listen-msg", "")).catch(e => say("listen-msg", e.message, true)), 4000);
+  say("listen-msg", b.dataset.screen === "watch"
+    ? "Now go to your game. In 4 seconds, draw a box where its text appears. Then just play: new text is read by itself. Press this button again to turn it off."
+    : "Now bring the text to the front. It starts in 4 seconds. Press Esc to leave it.");
+  setTimeout(() => api("screen", { cmd: b.dataset.screen }).then(() => b.dataset.screen === "watch" || say("listen-msg", "")).catch(e => say("listen-msg", e.message, true)), 4000);
 });
 $("use-cpu").onclick = async () => {
   try { await api("profiles", { device: "cpu" }); await refresh(); if (last) await listen(last); else say("listen-msg", "Changed. Try it again now."); }

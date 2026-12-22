@@ -31,6 +31,8 @@ USAGE = """usage:
                         (shift+click: from there on), dragging draws a box to read, Esc closes.
                         Needs grim, tesseract and quickshell
   r4u box               draw a box on the screen, like a screenshot of an area, and hear the text in it
+  r4u watch             auto read for games: draw a box where the text appears, and every new text in it is read
+                        while you play on; again: off
   r4u caption [on|off]  a strip with the sentence being read: show it now, or always (or never) with the hotkey
   r4u follow            what is being read, as a line of JSON each time it changes, until it ends
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
@@ -408,6 +410,9 @@ def main(argv=None):
     if cmd in ("look", "box"):
         from . import look
         return look.main(["--box"] if cmd == "box" else args[1:])
+    if cmd == "watch":
+        from . import watch
+        return watch.main(args[1:])
     if cmd == "caption":
         from . import look, ui
         if args[1:] in (["on"], ["off"]):
