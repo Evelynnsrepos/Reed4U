@@ -33,24 +33,26 @@ def path() -> Path:
 
 def load() -> dict:
     p = path()
-    cfg = tomllib.loads(p.read_text()) if p.exists() else {}
+    cfg = tomllib.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     langs = {k: {**DEFAULT["lang"].get(k, {}), **v} for k, v in {**DEFAULT["lang"], **cfg.get("lang", {})}.items()}
     return {**DEFAULT, **cfg, "voices": {**DEFAULT["voices"], **cfg.get("voices", {})}, "lang": langs}
 
 
+def label(name: str, cfg: dict, lang: str = "en") -> str:
+    """The voice a profile uses for a language; [lang.<lang>] in the config wins. Other names pass through."""
+    if name not in ("live", "studio"):
+        return name
+    per_lang = cfg["lang"].get(lang, {})
+    return per_lang.get(name) or per_lang.get("live") or cfg.get(name) or cfg["live"]  # no studio voice yet: the live one
+
+
 def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
-    """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}.
-    For a profile, [lang.<lang>] in the config picks the voice for that language."""
+    """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}."""
     cfg = cfg or load()
+    name = label(name, cfg, lang)
     engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
     if value:
         return {"engine": engine, {"kokoro": "voice", "voxcpm": "style", "chatterbox": "variant"}.get(engine, "voice"): value}
-    label = name
-    if name in ("live", "studio"):
-        per_lang = cfg["lang"].get(lang, {})
-        label = per_lang.get(name) or per_lang.get("live") or cfg.get(name)
-    if name == "studio" and not label:
-        label = cfg["live"]  # no studio voice yet: use the live one
-    if label not in cfg["voices"]:
-        raise SystemExit(f"r4u: no voice {label!r} in {path()}")
-    return dict(cfg["voices"][label])
+    if name not in cfg["voices"]:
+        raise SystemExit(f"r4u: no voice {name!r} in {path()}")
+    return dict(cfg["voices"][name])

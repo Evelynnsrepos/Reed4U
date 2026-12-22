@@ -16,6 +16,7 @@ USAGE = """usage:
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
+  r4u setup             clone your voice and choose who reads what (opens in the browser)
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
@@ -83,9 +84,8 @@ def synth(args: list[str]):
 
 def bench(args: list[str]):
     """Same passage, every voice: WAVs plus how long each took (RTF < 1 = faster than real time)."""
-    import wave
     import numpy as np
-    from . import config
+    from . import config, engines
     from .textprep import language, sentences
     src = " ".join(a for a in args if not a.startswith("--") and a not in
                    (_opt(args, "--voices"), _opt(args, "--out"), _opt(args, "--lang")))
@@ -113,11 +113,7 @@ def bench(args: list[str]):
             print(f"{label:16} failed: {e}")
             continue
         name = re.sub(r"[^\w.-]+", "_", label)[:60]
-        with wave.open(str(out / f"{name}.wav"), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(engine.rate)
-            w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+        (out / f"{name}.wav").write_bytes(engines.wav_bytes(audio, engine.rate))
         secs = len(audio) / engine.rate
         print(f"{label:16} load {t1 - t0:5.1f}s  {secs:5.1f}s audio in {t2 - t1:5.1f}s  "
               f"RTF {(t2 - t1) / max(secs, 1e-9):.2f}  -> {out / (name + '.wav')}")
@@ -137,6 +133,9 @@ def main(argv=None):
         return
     if cmd == "synth":
         return synth(args[1:])
+    if cmd == "setup":
+        from . import ui
+        return ui.main()
     if cmd == "bench":
         return bench(args[1:])
     if cmd in ("stop", "pause", "resume", "quit"):

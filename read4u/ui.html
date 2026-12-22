@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read4U voices</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#f6f5f2, #17181b); --card: light-dark(#fff, #202226);
+    --line: light-dark(#d9d6cf, #383b42); --dim: light-dark(#5c5a55, #a9acb4); --accent: light-dark(#0b6b5d, #6fd3c1);
+    --on: light-dark(#fff, #10201d); --bad: light-dark(#a8261c, #ff9d92); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); font: 16px/1.55 system-ui, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem 6rem; }
+  h1 { font-size: 1.6rem; margin: 0; } h2 { font-size: 1.2rem; margin: 0 0 .25rem; } h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
+  p { margin: .25rem 0 .75rem; } .dim { color: var(--dim); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; margin-top: 1.25rem; }
+  label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
+  input[type=text], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
+    font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .25rem; accent-color: var(--accent); }
+  button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .4rem 1rem; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: inherit; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: var(--on); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .grid { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  blockquote { margin: .5rem 0 1rem; padding: .75rem 1rem; font-size: 1.15rem; background: var(--bg); border-radius: 8px; }
+  meter { width: 100%; height: 1rem; } audio { width: 100%; margin-top: .75rem; }
+  ul { list-style: none; padding: 0; margin: 0; } li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line); }
+  li span { flex: 1 1 12rem; } .msg { min-height: 1.5rem; margin: .5rem 0 0; } .bad { color: var(--bad); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Read4U voices</h1>
+  <p class="dim">Everything here stays on this computer, your recordings too.</p>
+
+  <section aria-labelledby="h-clone">
+    <h2 id="h-clone">Clone a voice</h2>
+    <p id="none" hidden>Cloning needs a studio engine, and none is installed yet. Close this page and start it again with:
+      <br><code>READ4U_EXTRA=voxcpm r4u setup</code><br>(from a checkout: <code>uv run --extra voxcpm r4u setup</code>).
+      The first use downloads about 5 GB.</p>
+    <form id="clone">
+      <h3>1. Name it</h3>
+      <div class="grid">
+        <label>Name <input type="text" id="name" required maxlength="40" placeholder="My voice" autocomplete="off"></label>
+        <label>Language of the clip <select id="lang"><option value="en">English</option><option value="de">German</option></select></label>
+        <label id="engine-row">Engine <select id="engine"></select></label>
+      </div>
+
+      <h3>2. Record it, or choose a file</h3>
+      <p>Sit close to the microphone in a quiet room and read this the way you want to be read to. The clone copies your pace and mood.</p>
+      <blockquote id="passage"></blockquote>
+      <div class="row">
+        <button type="button" id="rec" class="main">Start recording</button>
+        <button type="button" id="pick">Choose an audio file</button>
+        <input type="file" id="file" accept="audio/*" hidden>
+      </div>
+      <div id="level" hidden><label>Microphone level <meter id="meter" min="0" max="1" low="0.05" high="0.9" optimum="0.4"></meter></label></div>
+      <audio id="take" controls hidden aria-label="Your clip"></audio>
+      <p class="msg" id="take-msg" role="status"></p>
+      <label id="text-row" hidden>What is said in the clip, word for word (makes a closer match)
+        <textarea id="text" rows="3"></textarea></label>
+
+      <h3>3. Save it</h3>
+      <label class="check"><input type="checkbox" id="consent" required> This is my own voice, or the person agreed to it being cloned.</label>
+      <button class="main" id="save" disabled>Save and listen</button>
+      <p class="msg" id="clone-msg" role="status"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="h-who">
+    <h2 id="h-who">Who reads what</h2>
+    <p class="dim">Pick a fast voice for the hotkey. Audiobooks can take their time.</p>
+    <form id="profiles">
+      <div class="grid" id="selects"></div>
+      <button class="main">Save choices</button>
+      <p class="msg" id="profiles-msg" role="status"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="h-voices">
+    <h2 id="h-voices">Try the voices</h2>
+    <div class="grid">
+      <label>Text <input type="text" id="sample"></label>
+      <label>Language <select id="sample-lang"><option value="en">English</option><option value="de">German</option></select></label>
+    </div>
+    <audio id="player" controls hidden aria-label="Preview"></audio>
+    <p class="msg" id="voices-msg" role="status"></p>
+    <ul id="voices"></ul>
+  </section>
+  <p class="dim">Settings file: <code id="config"></code></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const token = location.hash.slice(1);
+const ENGINES = { voxcpm: "VoxCPM2 (best match)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
+const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese." };
+let S, wav = null, stopRecording = null, busy = false;
+
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": token }, body: body && JSON.stringify(body) });
+  } catch { throw new Error("The setup program has stopped. Run r4u setup again."); }
+  if (!r.ok) throw new Error((await r.json()).error);
+  return r.headers.get("Content-Type") === "audio/wav" ? r.blob() : r.json();
+}
+function say(id, text, bad) { $(id).textContent = text; $(id).classList.toggle("bad", !!bad); }
+function option(value, text) { return new Option(text ?? value, value); }
+function nice(label) { return label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
+
+async function refresh() {
+  S = await api("state");
+  $("config").textContent = S.config;
+  $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
+  const engine = $("engine").value;
+  $("engine").replaceChildren(...S.engines.map(e => option(e, ENGINES[e])));
+  if (S.engines.includes(engine)) $("engine").value = engine;
+  $("engine-row").hidden = S.engines.length < 2;
+  $("selects").replaceChildren(...["en", "de"].flatMap(lang => ["live", "studio"].map(profile => {
+    const l = document.createElement("label"), s = document.createElement("select");
+    l.append((lang === "en" ? "English" : "German") + (profile === "live" ? ", hotkey" : ", audiobooks"), s);
+    s.dataset.lang = lang; s.dataset.profile = profile;
+    const now = S.profiles[lang][profile];
+    // Kokoro has no German voice
+    const labels = [...S.voices.filter(v => lang === "en" || v.engine !== "kokoro").map(v => v.label), ...(lang === "en" ? S.builtin : [])];
+    if (!labels.includes(now)) labels.unshift(now);
+    s.append(...labels.map(v => option(v, nice(v)))); s.value = now;
+    return l;
+  })));
+  $("voices").replaceChildren(...[...S.voices.map(v => v.label), ...S.builtin].map(label => {
+    const li = document.createElement("li"), name = document.createElement("span"), v = S.voices.find(x => x.label === label);
+    name.textContent = nice(label) + (v?.clone ? " (cloned)" : "");
+    const b = document.createElement("button"); b.textContent = "Try"; b.className = "try"; b.disabled = busy;
+    b.setAttribute("aria-label", "Try " + nice(label)); b.onclick = () => preview(label, $("sample-lang").value, $("sample").value, "voices-msg");
+    li.append(name, b);
+    if (v?.clone) {
+      const d = document.createElement("button"); d.textContent = "Delete"; d.setAttribute("aria-label", "Delete " + label);
+      d.onclick = async () => {
+        if (!confirm(`Delete the voice “${label}”? If you recorded it here, the recording is deleted too. This can't be undone.`)) return;
+        try { await api("delete", { label }); await refresh(); say("voices-msg", `Deleted ${label}.`); } catch (e) { say("voices-msg", e.message, true); }
+      };
+      li.append(d);
+    }
+    return li;
+  }));
+}
+
+async function preview(label, lang, text, msg) {
+  if (busy) return;
+  busy = true; document.querySelectorAll(".try").forEach(b => b.disabled = true);
+  const t0 = Date.now(), tick = () => say(msg, `Preparing ${nice(label)}… ${Math.round((Date.now() - t0) / 1000)} s. The first time takes longest, a studio voice can need minutes.`);
+  tick(); const timer = setInterval(tick, 5000);
+  try {
+    const p = $("player"); URL.revokeObjectURL(p.src);
+    p.src = URL.createObjectURL(await api("preview", { label, lang, text })); p.hidden = false;
+    clearInterval(timer); say(msg, `This is ${nice(label)}.`);
+    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play under “Try the voices”.`));
+  } catch (e) { say(msg, e.message, true); }
+  finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
+}
+
+// any format the browser can play -> 48 kHz mono 16-bit WAV
+async function useClip(blob, ownText) {
+  try {
+    const ctx = new AudioContext({ sampleRate: 48000 });
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close();
+    if (buf.duration < 3 || buf.duration > 60) throw new Error(`The clip is ${buf.duration.toFixed(1)} seconds long. It must be 3 to 60, and 10 to 20 works best.`);
+    const n = buf.length, view = new DataView(new ArrayBuffer(44 + n * 2)), chans = [...Array(buf.numberOfChannels).keys()].map(c => buf.getChannelData(c));
+    const str = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+    str(0, "RIFF"); view.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, 48000, true); view.setUint32(28, 96000, true); view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true); str(36, "data"); view.setUint32(40, n * 2, true);
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      let v = 0; for (const c of chans) v += c[i] / chans.length;
+      peak = Math.max(peak, Math.abs(v)); view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true);
+    }
+    if (peak < 0.02) throw new Error("The clip is almost silent. Check that the right microphone is selected, then try again.");
+    wav = new Blob([view], { type: "audio/wav" });
+    URL.revokeObjectURL($("take").src); $("take").src = URL.createObjectURL(wav); $("take").hidden = false;
+    $("text-row").hidden = !ownText; if (ownText) $("text").value = "";
+    $("text-row").dataset.own = ownText ? "1" : "";
+    const hint = peak > 0.99 ? " It is too loud and may sound distorted: move back a little and record again."
+      : peak < 0.1 ? " It is quiet: moving closer to the microphone would help." : buf.duration < 8 ? " It is short: 10 to 20 seconds works better." : " Sounds good. Listen to it, or record again.";
+    say("take-msg", `${buf.duration.toFixed(1)} seconds.${hint}`);
+  } catch (e) {
+    wav = null; $("take").hidden = true;
+    say("take-msg", e.name === "EncodingError" ? "The browser can't read that file. Try WAV, MP3, FLAC or OGG." : e.message, true);
+  }
+  $("save").disabled = !wav;
+}
+
+$("rec").onclick = async () => {
+  if (stopRecording) return stopRecording();
+  let stream;
+  $("rec").disabled = true;
+  try {
+    // the browser's call filters make a voice sound thin, so they are off
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    return say("take-msg", e.name === "NotFoundError" ? "No microphone found." : "The browser has no access to the microphone. Allow it in the address bar and try again.", true);
+  } finally { $("rec").disabled = false; }
+  const parts = [], rec = new MediaRecorder(stream, { audioBitsPerSecond: 256000 }), ctx = new AudioContext(), an = ctx.createAnalyser(), data = new Float32Array(an.fftSize);
+  ctx.createMediaStreamSource(stream).connect(an);
+  const t0 = Date.now(), timer = setInterval(() => {
+    an.getFloatTimeDomainData(data); $("meter").value = Math.max(...data.map(Math.abs));
+    if (Date.now() - t0 > 58000) stopRecording?.();
+  }, 80);
+  rec.ondataavailable = e => parts.push(e.data);
+  rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); ctx.close(); useClip(new Blob(parts, { type: rec.mimeType }), false); };
+  stopRecording = () => { stopRecording = null; clearInterval(timer); $("level").hidden = true; $("rec").textContent = "Record again"; $("lang").disabled = false; rec.stop(); };
+  $("lang").disabled = true; $("level").hidden = false; $("take").hidden = true; $("save").disabled = true;
+  $("rec").textContent = "Stop recording"; say("take-msg", "Recording. Read the text above, then press stop.");
+  rec.start();
+};
+$("pick").onclick = () => $("file").click();
+$("file").onchange = () => { if ($("file").files[0]) useClip($("file").files[0], true); $("file").value = ""; };
+$("lang").onchange = () => {
+  $("passage").textContent = S.passages[$("lang").value]; $("passage").lang = $("lang").value;
+  if (wav && !$("text-row").dataset.own) { wav = null; $("take").hidden = true; $("save").disabled = true; say("take-msg", "The text changed, so please record again."); }
+};
+$("sample-lang").onchange = () => { if (Object.values(SAMPLE).includes($("sample").value)) $("sample").value = SAMPLE[$("sample-lang").value]; };
+
+$("clone").onsubmit = async ev => {
+  ev.preventDefault();
+  if (!wav) return;
+  $("save").disabled = true;
+  const lang = $("lang").value;
+  try {
+    const b64 = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1]); f.onerror = no; f.readAsDataURL(wav); });
+    const { label } = await api("voice", { name: $("name").value, engine: $("engine").value, lang, wav: b64,
+      text: $("text-row").dataset.own ? $("text").value : S.passages[lang] });
+    wav = null; $("clone").reset(); $("take").hidden = true; $("text-row").hidden = true; $("lang").onchange(); say("take-msg", "");
+    await refresh();
+    say("clone-msg", `Saved as ${label}. Choose it under “Who reads what” to use it.`);
+    await preview(label, lang, SAMPLE[lang], "voices-msg");
+  } catch (e) { say("clone-msg", e.message, true); $("save").disabled = !wav; }
+};
+$("profiles").onsubmit = async ev => {
+  ev.preventDefault();
+  const profiles = { en: {}, de: {} };
+  // only what changed, so untouched defaults stay out of the settings file
+  document.querySelectorAll("#selects select").forEach(s => { if (s.value !== S.profiles[s.dataset.lang][s.dataset.profile]) profiles[s.dataset.lang][s.dataset.profile] = s.value; });
+  try { await api("profiles", { profiles }); await refresh(); say("profiles-msg", "Saved. The next thing you read uses it."); }
+  catch (e) { say("profiles-msg", e.message, true); }
+};
+$("sample").value = SAMPLE.en;
+refresh().then(() => $("lang").onchange()).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });
+setInterval(() => api("ping", {}).catch(() => {}), 30000);
+</script>
+</body>
+</html>

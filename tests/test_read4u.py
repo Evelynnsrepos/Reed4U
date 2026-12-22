@@ -132,3 +132,81 @@ def test_german_falls_back_when_its_engine_is_missing(tmp_path, monkeypatch):
         return name
     monkeypatch.setattr(engines, "load", load)
     assert daemon.Speaker().engine("de") == "kokoro"
+
+
+@pytest.fixture
+def setup_page(tmp_path, monkeypatch):
+    import threading
+    import urllib.request
+    from read4u import ui
+    for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(var, str(tmp_path))
+    monkeypatch.setenv("READ4U_ENGINE", "silent")
+    server, token = ui.make_server()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def call(path, body=None, token=token):
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}{path}",
+                                     json.dumps(body).encode() if body is not None else None, {"X-Token": token})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+    yield call, tmp_path / "read4u"
+    server.shutdown()
+
+
+def _clip(seconds):
+    import base64
+    import numpy as np
+    from read4u.engines import wav_bytes
+    return base64.b64encode(wav_bytes(np.zeros(int(8000 * seconds), np.float32), 8000)).decode()
+
+
+def test_setup_page_clones_and_assigns_a_voice(setup_page):
+    from read4u import config
+    call, home = setup_page
+    home.mkdir()
+    (home / "config.toml").write_text('# my notes\nlive = "kokoro"  # fast\n\n[voices.kokoro]\nengine = "kokoro"\n')
+    voice = {"name": "../My Voice!", "engine": "voxcpm", "lang": "en", "text": 'Say "hi".', "wav": _clip(4)}
+    assert json.loads(call("/api/voice", voice)[1]) == {"label": "my-voice"}
+    clip = home / "voices" / "my-voice.wav"
+    assert clip.stat().st_mode & 0o777 == 0o600
+    assert config.voice("my-voice") == {"engine": "voxcpm", "ref": str(clip), "ref_text": 'Say "hi".'}
+    assert call("/api/voice", voice)[0] == 400  # never overwrites a recording
+
+    chosen = {"en": {"studio": "my-voice", "live": "kokoro:bf_emma"}, "de": {"studio": "my-voice"}}
+    assert call("/api/profiles", {"profiles": chosen})[0] == 200
+    assert config.voice("studio")["ref"] == config.voice("studio", lang="de")["ref"] == str(clip)
+    assert config.voice("live") == {"engine": "kokoro", "voice": "bf_emma"}
+    text = (home / "config.toml").read_text()
+    assert "# my notes" in text and "# fast" in text
+
+    status, wav = call("/api/preview", {"label": "my-voice", "lang": "en", "text": "Hello there."})
+    assert status == 200 and wav[:4] == b"RIFF"
+
+    assert call("/api/delete", {"label": "my-voice"})[0] == 400 and clip.exists()  # still in use
+    call("/api/profiles", {"profiles": {"en": {"studio": "kokoro"}, "de": {"studio": "voxcpm"}}})
+    assert call("/api/delete", {"label": "my-voice"})[0] == 200 and not clip.exists()
+
+
+def test_setup_page_refuses_bad_requests(setup_page):
+    call, home = setup_page
+    ok = {"name": "me", "engine": "voxcpm", "lang": "en", "text": "", "wav": _clip(4)}
+    assert call("/api/state", token="wrong")[0] == 403
+    assert call("/api/voice", {**ok, "wav": _clip(1)})[0] == 400
+    assert call("/api/voice", {**ok, "wav": "bm90IGF1ZGlv"})[0] == 400
+    assert call("/api/voice", {**ok, "engine": "qwen"})[0] == 400  # needs the words
+    assert call("/api/profiles", {"profiles": {"en": {"live": "nobody"}}})[0] == 400
+    assert not home.exists()
+
+
+def test_deleting_a_voice_keeps_the_users_own_file(setup_page, tmp_path):
+    call, home = setup_page
+    own = tmp_path / "own.wav"
+    own.write_bytes(b"x")
+    home.mkdir()
+    (home / "config.toml").write_text(f'[voices.mine]\nengine = "voxcpm"\nref = "{own}"\n')
+    assert call("/api/delete", {"label": "mine"})[0] == 200
+    assert own.exists()

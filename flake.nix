@@ -28,6 +28,13 @@
       # Home Manager: puts r4u on PATH and fish completions in place.
       homeManagerModules.default = { pkgs, ... }: {
         home.packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+        xdg.desktopEntries.read4u = {
+          name = "Read4U voices";
+          comment = "Clone your voice and choose who reads what";
+          exec = "r4u setup";
+          icon = "audio-input-microphone";
+          categories = [ "Utility" "Accessibility" ];
+        };
         xdg.configFile."fish/completions/r4u.fish".source = ./shell/r4u.fish;
       };
 
