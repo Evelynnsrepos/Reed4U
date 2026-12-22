@@ -141,6 +141,7 @@ def extract(args: list[str]):
 
 def bench(args: list[str]):
     """Same passage, every voice: WAVs plus how long each took (RTF < 1 = faster than real time)."""
+    import gc
     import numpy as np
     from . import config, engines
     from .textprep import language, sentences
@@ -160,6 +161,8 @@ def bench(args: list[str]):
     out = Path(_opt(args, "--out", "read4u-bench")).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     for label in labels:
+        engine = None
+        gc.collect()  # two studio voices don't fit on one GPU
         try:
             t0 = time.time()
             engine = _engine(label, lang)
