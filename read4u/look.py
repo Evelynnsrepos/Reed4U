@@ -1,5 +1,6 @@
 """r4u look: hover to read. A glass box waits in the screen corner, morphs around the paragraph
-under the pointer, reads it on click and follows along. Screenshot (grim) -> tesseract paragraphs -> a
+under the pointer, reads it on click and follows along. Dragging draws a box and reads what is in it; r4u box
+is only that. Screenshot (grim) -> tesseract paragraphs -> a
 Quickshell overlay (look.qml), so it works in any wlroots-style Wayland session, MRTHN-SHL and Noctalia
 alike. r4u caption: the sentence being read in a strip at the bottom (caption.qml)."""
 import csv
@@ -8,39 +9,84 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
+import warnings
 from difflib import SequenceMatcher
 from pathlib import Path
+from statistics import median
 
 from .daemon import state_file
 
 QML = Path(__file__).with_name("look.qml")
 
 
-def paragraphs(tsv: str) -> list[dict]:
+def _em(word: list) -> tuple[float, float]:
+    """(font size, baseline) of [x, y, w, h, text], from how tall its letters are: "now", "how" and "why" differ."""
+    up, down = any(c.isupper() or c.isdigit() or c in "bdfhklt" for c in word[4]), any(c in "gjpqy" for c in word[4])
+    em = word[3] / (.54 + .2 * up + .21 * down)
+    return em, word[1] + word[3] - .21 * em * down
+
+
+def _goes_on(para: list[dict], b: dict) -> bool:
+    """Is line b the next one of this paragraph? Close below it, the same size, and its first word had no room left
+    on the line before."""
+    a = para[-1]
+    size, step = max(a["size"], b["size"]), b["base"] - a["base"]
+    overlap = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+    room = max(l["w"] for l in (*para, b)) - a["w"] - b["words"][0][2]
+    far = 2.1 if a["w"] > 15 * size else 1.65  # long lines may stand further apart; short ones are more likely a menu
+    return (.7 * size < step < far * size and size < 1.3 * min(a["size"], b["size"])
+            and overlap > .5 * min(a["w"], b["w"]) and room < 1.5 * size
+            and (len(para) < 2 or step < 1.3 * (para[1]["base"] - para[0]["base"])))
+
+
+def paragraphs(tsv: str, box: list[int] | None = None) -> list[dict]:
     """tesseract TSV -> [{x, y, w, h, text, words: [[x, y, w, h, text, line]]}] per paragraph, in reading
-    order (screenshot pixels)."""
-    paras = {}
+    order (screenshot pixels). With a box: only the words whose middle is in it.
+    Tesseract's own paragraphs are made for book pages: on a screen it joins menus and cuts articles up. So only its
+    lines are used, cut at wide gaps (columns) and put together again by distance, size and where they wrap."""
+    rows = {}
     for row in csv.DictReader(tsv.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):
         word = (row.get("text") or "").strip()
         if row.get("level") != "5" or not word or float(row["conf"]) < 30:
             continue
         x, y, w, h = (int(row[k]) for k in ("left", "top", "width", "height"))
-        p = paras.setdefault((row["page_num"], row["block_num"], row["par_num"]),
-                             {"x": x, "y": y, "r": x + w, "b": y + h, "lines": {}, "words": []})
-        p["words"].append([x, y, w, h, word, int(row["line_num"])])
-        p["x"], p["y"], p["r"], p["b"] = min(p["x"], x), min(p["y"], y), max(p["r"], x + w), max(p["b"], y + h)
-        p["lines"].setdefault(row["line_num"], []).append(word)
+        if box and not (box[0] <= x + w / 2 <= box[0] + box[2] and box[1] <= y + h / 2 <= box[1] + box[3]):
+            continue
+        rows.setdefault(tuple(row[k] for k in ("page_num", "block_num", "par_num", "line_num")), []).append([x, y, w, h, word])
+    lines = []
+    for words in rows.values():
+        words.sort(key=lambda w: w[0])
+        size, parts = median(_em(w)[0] for w in words), [[]]
+        for w in words:
+            if not w[4].strip("|[]"):  # the edge of a button or a table
+                parts.append([])
+                continue
+            if parts[-1] and w[0] - parts[-1][-1][0] - parts[-1][-1][2] > 1.1 * size:
+                parts.append([])
+            parts[-1].append(w)
+        for part in filter(None, parts):
+            x, y, w, h = _union(part)
+            lines.append({"n": len(lines), "x": x, "y": y, "w": w, "h": h, "words": part, "size": median(_em(w)[0] for w in part),
+                          "base": median(_em(w)[1] for w in part)})
+    paras = []
+    for line in sorted(lines, key=lambda l: l["base"]):
+        above = [p for p in paras if _goes_on(p, line)]
+        if above:
+            max(above, key=lambda p: p[-1]["base"]).append(line)
+        else:
+            paras.append([line])
     out = []
-    for p in paras.values():
+    for p in sorted(paras, key=lambda p: min(l["n"] for l in p)):
         text = ""
-        for words in p["lines"].values():
-            line = " ".join(words)
+        for l in p:
+            line = " ".join(w[4] for w in l["words"])
             # "hyphen-" at a line end joins the word back together
             text = text[:-1] + line if text[-2:-1].isalpha() and text.endswith("-") else f"{text} {line}".strip()
         if sum(c.isalpha() for c in text) >= 2:  # icons and stray marks come out as 1-char "words"
-            out.append({"x": p["x"], "y": p["y"], "w": p["r"] - p["x"], "h": p["b"] - p["y"], "text": text,
-                        "words": p["words"]})
+            x, y, w, h = _union([[l["x"], l["y"], l["w"], l["h"]] for l in p])
+            out.append({"x": x, "y": y, "w": w, "h": h, "text": text, "words": [[*w, n] for n, l in enumerate(p, 1) for w in l["words"]]})
     return out
 
 
@@ -76,15 +122,16 @@ def locate(spoken: list[str], paras: list[dict]) -> list[dict]:
     return out
 
 
-def read(shot: str, hit: int, on: bool):
-    """Read a paragraph of the last OCR (or everything from it on) and report what is spoken where: first
-    a line of JSON with the places, then one for each change."""
+def read(paras: list[dict]):
+    """Read paragraphs of the screenshot and report what is spoken where: first a line of JSON with them and the
+    places, then one for each change."""
     from . import config
     from .cli import follow, request
     from .textprep import sentences
-    paras = json.loads(Path(shot + ".json").read_text(encoding="utf-8"))[hit:None if on else hit + 1]
     text = "\n\n".join(p["text"] for p in paras)
-    print(json.dumps({"places": locate(sentences(text, skip=config.skip()), paras)}), flush=True)
+    print(json.dumps({"paras": paras, "places": locate(sentences(text, skip=config.skip()), paras)}), flush=True)
+    if not paras:
+        return
     reply = request("say", text=text)
     if not reply.get("ok"):
         raise SystemExit("r4u look: " + reply.get("error", "failed"))
@@ -96,23 +143,63 @@ def read(shot: str, hit: int, on: bool):
             return
 
 
-def ocr(image: str) -> list[dict]:
+def _flat(shot: str, out: str, box: list[int] | None) -> tuple[int, int]:
+    """Save the screenshot (or a drawn box, with a margin so that a box drawn through a letter doesn't make up a
+    word) as dark text on white, and return where its corner was. Tesseract picks one threshold for the whole
+    picture and loses a dark window next to a light one, so each tile is compared to its own background."""
+    import numpy as np
+    import pymupdf
+    pic = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.Pixmap(shot))
+    grey = np.frombuffer(pic.samples_mv, np.uint8).reshape(pic.height, pic.stride)[:, :pic.width * pic.n:pic.n]
+    x = y = 0
+    if box:
+        x, y = max(0, box[0] - 40), max(0, box[1] - 40)
+        grey = grey[y:box[1] + box[3] + 40, x:box[0] + box[2] + 40]
+    (h, w), t = grey.shape, 32
+    tiles = np.pad(grey, ((0, -h % t), (0, -w % t)), mode="edge").reshape(-(-h // t), t, -(-w // t), t).astype(np.int16)
+    back = np.partition(tiles.transpose(0, 2, 1, 3).reshape(tiles.shape[0], tiles.shape[2], -1), t * t // 2)[:, :, t * t // 2]
+    # large letters fill whole tiles: where no one shade covers most of a tile, go by the tiles around it
+    clear = (abs(tiles - back[:, None, :, None]) < 16).mean(axis=(1, 3)) > .6
+    around = np.lib.stride_tricks.sliding_window_view(np.pad(np.where(clear, back, np.nan), 2, constant_values=np.nan), (5, 5))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # nothing clear around it either
+        near = np.nanmedian(around, axis=(2, 3))
+    back = np.where(clear | np.isnan(near), back, near).astype(np.int16)
+    flat = 255 - np.minimum(abs(tiles - back[:, None, :, None]) * 2, 255).reshape(tiles.shape[0] * t, -1)[:h, :w]
+    pymupdf.Pixmap(pymupdf.csGRAY, w, h, flat.astype(np.uint8).tobytes(), False).save(out)
+    return x, y
+
+
+def ocr(shot: str, box: list[int] | None = None) -> list[dict]:
+    """The paragraphs on the screenshot, or in a drawn box: only that part goes to tesseract, which is faster."""
     from .documents import ocr_langs
     langs = ocr_langs()
-    for psm in ("3", "11"):  # page layout first; a game or video scene has none, so look for loose text there
-        tsv = subprocess.run(["tesseract", image, "-", "-l", langs, "--psm", psm, "tsv"],
-                             capture_output=True, text=True, check=True).stdout
-        if found := paragraphs(tsv):
-            break
+    flat = shot + (".box.png" if box else ".flat.png")
+    try:
+        dx, dy = _flat(shot, flat, box)
+        for psm in ("3", "11"):  # page layout first; a game or video scene has none, so look for loose text there
+            tsv = subprocess.run(["tesseract", flat, "-", "-l", langs, "--psm", psm, "tsv"],
+                                 capture_output=True, text=True, check=True,
+                                 # one thread is as fast, and several at once would slow each other down badly
+                                 env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
+            if found := paragraphs(tsv, box and [box[0] - dx, box[1] - dy, *box[2:]]):
+                break
+    finally:
+        Path(flat).unlink(missing_ok=True)
+    for p in found:
+        p["x"], p["y"] = p["x"] + dx, p["y"] + dy
+        p["words"] = [[w[0] + dx, w[1] + dy, *w[2:]] for w in p["words"]]
     return found
 
 
-def _focused_output() -> str | None:
+def _focused_output() -> tuple[str | None, float]:
+    """The monitor in use and its scale."""
     try:
         out = subprocess.run(["niri", "msg", "-j", "focused-output"], capture_output=True, text=True, timeout=3)
-        return json.loads(out.stdout)["name"]
+        found = json.loads(out.stdout)
+        return found["name"], found["logical"]["scale"]
     except Exception:  # shortcut: other compositors capture the whole layout; right on one monitor, add hyprctl/swaymsg if asked
-        return None
+        return None, 1
 
 
 def _quickshell() -> str | None:
@@ -158,17 +245,22 @@ def caption():
         raise SystemExit("r4u caption: needs quickshell and a Wayland session")
     pidfile = state_file().with_name("caption.pid")
     if not _running(pidfile):
-        _show(QML.with_name("caption.qml"), _env(_focused_output()), pidfile)
+        _show(QML.with_name("caption.qml"), _env(_focused_output()[0]), pidfile)
 
 
 def main(args: list[str]):
+    if args[:1] in (["--ocr"], ["--read-box"]):  # another box was drawn: take tesseract along
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     if args[:1] == ["--ocr"]:
         found = json.dumps(ocr(args[1]), ensure_ascii=False)
         Path(args[1] + ".json").write_text(found, encoding="utf-8")
         print(found)
         return
     if args[:1] == ["--read"]:
-        return read(args[1], int(args[2]), "--on" in args)
+        hit = int(args[2])
+        return read(json.loads(Path(args[1] + ".json").read_text(encoding="utf-8"))[hit:None if "--on" in args else hit + 1])
+    if args[:1] == ["--read-box"]:
+        return read(ocr(args[1], [int(n) for n in args[2:6]]))
     qs = _quickshell()
     for need, name in ((shutil.which("grim"), "grim"), (shutil.which("tesseract"), "tesseract"), (qs, "quickshell")):
         if not need:
@@ -177,12 +269,13 @@ def main(args: list[str]):
     if pid := _running(pidfile):  # the hotkey again closes it
         os.kill(pid, signal.SIGTERM)
         return
-    output = _focused_output()
+    output, scale = _focused_output()
     fd, shot = tempfile.mkstemp(prefix="r4u-look-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR"))
     os.close(fd)
     try:
-        subprocess.run(["grim"] + (["-o", output] if output else []) + [shot], check=True)
-        _show(QML, {**_env(output), "R4U_SHOT": shot}, pidfile)
+        # twice the size: tesseract misses and misreads letters as small as a normal screen's
+        subprocess.run(["grim", "-s", str(max(2, scale))] + (["-o", output] if output else []) + [shot], check=True)
+        _show(QML, {**_env(output), "R4U_SHOT": shot, "R4U_BOX": "1" if "--box" in args else ""}, pidfile)
     finally:
-        for f in (shot, shot + ".json"):
-            Path(f).unlink(missing_ok=True)
+        for f in Path(shot).parent.glob(Path(shot).name + "*"):  # also what a reader that was cut off left behind
+            f.unlink(missing_ok=True)

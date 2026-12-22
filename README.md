@@ -101,6 +101,7 @@ Then add the keys to niri:
 Mod+Shift+R { spawn "r4u" "sel"; }
 Mod+Alt+R   { spawn "r4u" "clip"; }
 Mod+Shift+T { spawn "r4u" "look"; }
+Mod+Alt+T   { spawn "r4u" "box"; }
 ```
 
 Hover to read also needs Quickshell on niri's own PATH: add `pkgs.quickshell` to your packages.
@@ -193,6 +194,7 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u sel` | Read the highlighted text; again: stop. Bind this one to a key |
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
+| `r4u box` | Draw a box on the screen and hear the text in it; again: close |
 | `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey |
 | `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
@@ -242,6 +244,9 @@ Run `r4u look`, or press its key, and a glass bubble appears. Point at any text 
 paragraph. **Click** reads it, **Shift+click** reads everything from there on, and the sentence and word being
 read are marked. **Space** pauses, the **arrow keys** skip, **Esc** stops and closes, and a right click closes the
 glass but lets it read on.
+
+To choose yourself, **drag** a box around the text, like a screenshot of an area, and it reads what is in the box.
+`r4u box` (**Mod+Alt+T**) starts with that, without waiting for the whole screen, and closes once it has read it.
 
 It reads the text from a screenshot (`grim` and `tesseract`), so it works in every app, PDFs and images
 included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably: expect
