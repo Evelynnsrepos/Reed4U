@@ -6,6 +6,8 @@ import Quickshell.Wayland
 
 // `r4u look`: a glass box waits in the corner, morphs around the paragraph under the pointer and
 // reads it on click (shift+click: from there to the end), marking the sentence and the word being read.
+// Dragging draws a box, like a screenshot of an area, and reads the text in it. R4U_BOX (`r4u box`): only that,
+// and it closes once that is read.
 // While it reads: space pauses, the arrows skip, a click elsewhere reads that. Esc stops and closes,
 // right click closes and lets it read on.
 // R4U_SHOT is the screenshot taken just before (`grim`), R4U_OUTPUT the monitor it shows.
@@ -21,22 +23,28 @@ ShellRoot {
         const v = Qt.lighter(root.t[key] || fallback, 1.0);  // string -> color
         return alpha === undefined ? v : Qt.rgba(v.r, v.g, v.b, alpha);
     }
+    readonly property bool box: !!Quickshell.env("R4U_BOX")
     property var paras: []
-    property bool ready: false
+    property bool ready: box
+    property bool missed: false  // no text in the drawn box
 
-    // reading: which paragraph was clicked, where its sentences are, and what is being said
-    property int from: -1
+    // reading: the paragraphs that are read, where their sentences are, and what is being said
+    property var chosen: []
     property var places: []
     property var st: ({})
-    readonly property bool reading: st.speaking === true && from >= 0
+    readonly property bool reading: st.speaking === true && chosen.length > 0
     readonly property var place: reading ? places[st.i] || null : null
     readonly property var word: place && typeof st.word === "number" ? place.words[st.word] || null : null
 
-    function read(hit, on) {
+    function start(shown, args) {
         reader.running = false;
-        root.from = hit; root.places = []; root.st = { speaking: true, i: 0 };
-        reader.command = ["r4u", "look", "--read", root.shot, String(hit)].concat(on ? ["--on"] : []);
+        root.chosen = [shown]; root.places = []; root.missed = false; root.st = { speaking: true, i: 0 };
+        reader.command = ["r4u", "look"].concat(args);
         reader.running = true;
+    }
+    function read(hit, on) { start(paras[hit], ["--read", shot, String(hit)].concat(on ? ["--on"] : [])); }
+    function readBox(x, y, w, h) {
+        start({ x: x, y: y, w: w, h: h }, ["--read-box", shot].concat([x, y, w, h].map(n => String(Math.round(n)))));
     }
     function r4u(cmd) { Quickshell.execDetached(["r4u", cmd]); }
     function toggle() { r4u(root.st.paused ? "resume" : "pause"); }
@@ -47,27 +55,33 @@ ShellRoot {
             onRead: line => {
                 try {
                     const got = JSON.parse(line);
-                    if (got.places) root.places = got.places; else root.st = got;
+                    if (!got.places) root.st = got;
+                    else if (got.paras.length) { root.places = got.places; root.chosen = got.paras; }
                 } catch (e) {}
             }
         }
-        onExited: if (!running) root.st = ({})
+        onExited: {
+            if (running) return;  // another one was picked
+            root.missed = root.places.length === 0;
+            root.st = ({});
+            if (root.box && !root.missed) Qt.quit();
+        }
     }
     Timer {  // left open and forgotten
         id: idle
-        running: root.ready && root.paras.length > 0 && !root.reading; interval: 30000
+        running: root.ready && (root.box || root.paras.length > 0) && !root.reading; interval: 30000
         onTriggered: Qt.quit()
     }
 
     Process {
-        running: true
+        running: !root.box
         command: ["r4u", "look", "--ocr", root.shot]
         stdout: StdioCollector {
             onStreamFinished: { try { root.paras = JSON.parse(text); } catch (e) {} }
         }
         onExited: root.ready = true
     }
-    Timer { running: root.ready && root.paras.length === 0; interval: 2500; onTriggered: Qt.quit() }
+    Timer { running: root.ready && !root.box && root.paras.length === 0 && !root.reading && !win.drawing; interval: 2500; onTriggered: Qt.quit() }
 
     PanelWindow {
         id: win
@@ -87,13 +101,21 @@ ShellRoot {
         readonly property real k: frost.implicitWidth > 0 ? frost.implicitWidth / width : 1
         property int hit: -1
 
-        function find(mx, my) {
-            const x = mx * k, y = my * k, pad = 8 * k;
+        // the box being drawn, from where the button went down to the pointer
+        property bool drawing: false
+        property point a
+        property point b
+        readonly property rect sel: Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+
+        function find(mx, my) {  // the nearest paragraph; of two around the pointer the smaller one
+            const x = mx * k, y = my * k;
+            let best = -1, near = 24 * k, size = Infinity;
             for (let i = 0; i < root.paras.length; i++) {
                 const p = root.paras[i];
-                if (x >= p.x - pad && x <= p.x + p.w + pad && y >= p.y - pad && y <= p.y + p.h + pad) return i;
+                const d = Math.hypot(Math.max(p.x - x, 0, x - p.x - p.w), Math.max(p.y - y, 0, y - p.y - p.h));
+                if (d < near || (d === near && p.w * p.h < size)) { best = i; near = d; size = p.w * p.h; }
             }
-            return -1;
+            return best;
         }
 
         Item {
@@ -153,9 +175,24 @@ ShellRoot {
                 border { width: size; color: Qt.rgba(0, 0, 0, 0.62) }
             }
 
+            Rectangle {  // drawing a box: the rest of the screen goes a little darker
+                readonly property real size: Math.max(win.width, win.height)
+                visible: win.drawing || (root.box && !root.reading)
+                x: (win.drawing ? win.sel.x : 0) - size; y: (win.drawing ? win.sel.y : 0) - size
+                width: (win.drawing ? win.sel.width : 0) + 2 * size; height: (win.drawing ? win.sel.height : 0) + 2 * size
+                color: "transparent"
+                border { width: size; color: Qt.rgba(0, 0, 0, 0.35) }
+            }
+            Rectangle {
+                visible: win.drawing
+                x: win.sel.x; y: win.sel.y; width: win.sel.width; height: win.sel.height
+                color: "transparent"
+                border { width: 2; color: root.c("mark", "#ffd54a") }
+            }
+
             Item {
                 id: glass
-                readonly property var p: root.reading ? root.paras[root.from + (root.place ? root.place.para : 0)]
+                readonly property var p: root.reading ? root.chosen[root.place ? root.place.para : 0]
                     : win.hit >= 0 ? root.paras[win.hit] : null
                 readonly property real radius: Math.min(root.t.radius ?? 12, p ? 12 : height / 2)
                 x: p ? p.x / win.k - 10 : win.width - 76
@@ -235,8 +272,10 @@ ShellRoot {
                     color: root.c("text", "white")
                     font.family: root.t.font || "sans-serif"
                     text: root.reading ? (root.st.paused ? "Paused · space goes on" : "Space pauses · ← → skip · Esc stops · right click closes")
-                        : !root.ready ? "Reading the screen…"
-                        : root.paras.length ? "Point at text · click reads · shift+click reads on · Esc"
+                        : root.missed ? "No text in there · draw another box · Esc"
+                        : root.box ? "Draw a box around the text · Esc"
+                        : !root.ready ? "Finding the text… or draw a box around it"
+                        : root.paras.length ? "Click reads · shift+click reads on · drag draws a box · Esc"
                         : "No text found here"
                 }
             }
@@ -245,11 +284,21 @@ ShellRoot {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: win.hit >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onPositionChanged: mouse => { win.hit = win.find(mouse.x, mouse.y); idle.restart(); }
-                onClicked: mouse => {
+                cursorShape: root.box || win.drawing ? Qt.CrossCursor : win.hit >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onPressed: mouse => { win.a = win.b = Qt.point(mouse.x, mouse.y); }
+                onPositionChanged: mouse => {
+                    idle.restart();
+                    if (pressedButtons & Qt.LeftButton) {
+                        win.b = Qt.point(Math.max(0, Math.min(width, mouse.x)), Math.max(0, Math.min(height, mouse.y)));
+                        if (Math.max(win.sel.width, win.sel.height) > 8) win.drawing = true;
+                    }
+                    win.hit = win.drawing ? -1 : win.find(mouse.x, mouse.y);
+                }
+                onReleased: mouse => {
                     if (mouse.button === Qt.RightButton) return Qt.quit();
-                    if (win.hit >= 0) root.read(win.hit, !!(mouse.modifiers & Qt.ShiftModifier));
+                    if (win.drawing) root.readBox(win.sel.x * win.k, win.sel.y * win.k, win.sel.width * win.k, win.sel.height * win.k);
+                    else if (win.hit >= 0) root.read(win.hit, !!(mouse.modifiers & Qt.ShiftModifier));
+                    win.drawing = false;
                 }
             }
         }

@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -338,6 +339,46 @@ def test_look_groups_ocr_words_into_paragraphs():
         {"x": 10, "y": 20, "w": 180, "h": 28, "text": "The quick continued"},
         {"x": 10, "y": 100, "w": 70, "h": 14, "text": 'Hallo "Welt"'},
     ]
+
+
+def test_look_keeps_menus_columns_and_paragraphs_apart():
+    from read4u import look
+    head = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+
+    def line(n, x, y, *words):  # all in one tesseract paragraph; letters 10 wide, words 20 high; None: a wide gap
+        out = []
+        for w in words:
+            if w is None:
+                x += 100
+                continue
+            out.append(f"5\t1\t1\t1\t{n}\t1\t{x}\t{y}\t{10 * len(w)}\t20\t95\t{w}")
+            x += 10 * len(w) + 10
+        return out
+    texts = lambda box=None: [p["text"] for p in look.paragraphs("\n".join([head, *rows]), box)]
+    rows = line(1, 0, 0, "Home") + line(2, 0, 56, "Downloads") + line(3, 0, 112, "Help")
+    assert texts() == ["Home", "Downloads", "Help"]
+    rows = line(1, 0, 0, "left", "words", None, "right", "words") + line(2, 0, 28, "go", "on", "here", None, "too", "go", "on")
+    assert texts() == ["left words go on here", "right words too go on"]
+    rows = (line(1, 0, 0, "Someone") + line(2, 0, 28, "wrote", "a", "message", "that", "wraps", "around")
+            + line(3, 0, 56, "here.") + line(4, 0, 84, "Another", "paragraph", "starts", "on", "this", "line"))
+    assert texts() == ["Someone", "wrote a message that wraps around here.", "Another paragraph starts on this line"]
+    assert texts([0, 20, 160, 35]) == ["wrote a message"]  # a drawn box: only what is in it
+
+
+@pytest.mark.skipif(not shutil.which("tesseract"), reason="needs tesseract")
+def test_look_reads_only_the_drawn_box(tmp_path):
+    import pymupdf
+    from read4u import look
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=300)
+    for x, y, text in ((40, 60, "Leave this out"), (40, 150, "Read this line"), (340, 150, "Not this one")):
+        page.insert_text((x, y), text, fontsize=20)
+    shot = str(tmp_path / "shot.png")
+    page.get_pixmap(dpi=144).save(shot)
+    found = look.ocr(shot, [60, 250, 500, 80])
+    assert [p["text"] for p in found] == ["Read this line"]
+    assert abs(found[0]["x"] - 80) < 10 and abs(found[0]["words"][0][1] - found[0]["y"]) < 10  # places on the whole screen
+    assert look.ocr(shot, [700, 450, 300, 100]) == []
 
 
 def test_an_app_can_have_its_own_setup(tmp_path):

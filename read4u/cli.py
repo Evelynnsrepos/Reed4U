@@ -28,7 +28,9 @@ USAGE = """usage:
   r4u pronounce [WORD [SPOKEN | --remove]]   say a word your way: r4u pronounce niri neary; no WORD: list them
   r4u orca [on | off]   Linux: offer Read4U's voices to Orca and other screen readers (Speech Dispatcher)
   r4u look              hover to read: a glass box follows the text under the pointer, click reads it
-                        (shift+click: from there on), Esc closes. Needs grim, tesseract and quickshell
+                        (shift+click: from there on), dragging draws a box to read, Esc closes.
+                        Needs grim, tesseract and quickshell
+  r4u box               draw a box on the screen, like a screenshot of an area, and hear the text in it
   r4u caption [on|off]  a strip with the sentence being read: show it now, or always (or never) with the hotkey
   r4u follow            what is being read, as a line of JSON each time it changes, until it ends
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
@@ -403,9 +405,9 @@ def main(argv=None):
     if cmd == "tray":
         from . import win
         return win.tray(args[1:])
-    if cmd == "look":
+    if cmd in ("look", "box"):
         from . import look
-        return look.main(args[1:])
+        return look.main(["--box"] if cmd == "box" else args[1:])
     if cmd == "caption":
         from . import look, ui
         if args[1:] in (["on"], ["off"]):
