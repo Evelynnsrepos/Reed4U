@@ -76,6 +76,7 @@ ShellRoot {
                 sourceItem: frost
                 hideSource: true
                 sourceRect: Qt.rect(glass.x, glass.y, glass.width, glass.height)
+                width: glass.width; height: glass.height  // without a size there is nothing to blur
                 visible: false
             }
 
@@ -98,28 +99,42 @@ ShellRoot {
                     anchors.fill: parent
                     source: under
                     blurEnabled: true; blur: 1; blurMax: 40
+                    autoPaddingEnabled: false  // padding would let the blur spill past the edge
                     saturation: 0.25; brightness: 0.06
                     maskEnabled: true; maskSource: mask
                     opacity: glass.p ? 0 : 1  // over text it turns clear, so the text stays readable
                     Behavior on opacity { NumberAnimation { duration: 180 } }
                 }
-                Rectangle {  // tint, rim light and soft shadow
+                Rectangle {  // a light tint and a soft, low shadow
                     anchors.fill: parent
                     radius: glass.radius
-                    color: root.c("card", "#ffffff", glass.p ? 0.10 : 0.30)
-                    border.width: 1.5
-                    border.color: root.c("accent", "#ffffff", 0.85)
+                    color: root.c("card", "#ffffff", glass.p ? 0.05 : 0.16)
+                    Behavior on color { ColorAnimation { duration: 180 } }
                     layer.enabled: true
-                    layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.8; shadowOpacity: 0.35; shadowVerticalOffset: 3 }
+                    layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 1; shadowOpacity: 0.16; shadowVerticalOffset: 6 }
                 }
-                Rectangle {  // the sheen across the top
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1.5 }
-                    height: Math.min(parent.height / 2, 28)
-                    radius: glass.radius
+                // rim light: a 1px edge, bright at the top, almost gone at the sides, a hint of accent below
+                Rectangle {
+                    id: rimFill
+                    anchors.fill: parent; radius: glass.radius
+                    visible: false; layer.enabled: true
                     gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.22) }
-                        GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.5) }
+                        GradientStop { position: 0.35; color: Qt.rgba(1, 1, 1, 0.07) }
+                        GradientStop { position: 0.75; color: Qt.rgba(1, 1, 1, 0.04) }
+                        GradientStop { position: 1; color: root.c("accent", "#ffffff", 0.3) }
                     }
+                }
+                Item {
+                    id: rimHole
+                    anchors.fill: parent
+                    visible: false; layer.enabled: true
+                    Rectangle { anchors { fill: parent; margins: 1 } radius: Math.max(0, glass.radius - 1) }
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: rimFill
+                    maskEnabled: true; maskSource: rimHole; maskInverted: true
                 }
                 Text {
                     anchors.centerIn: parent
@@ -127,7 +142,6 @@ ShellRoot {
                     text: "Aa"
                     color: root.c("text", "white")
                     font { pixelSize: 17; bold: true; family: root.t.font || "sans-serif" }
-                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.35)
                     SequentialAnimation on opacity {  // breathes while the screen is being read
                         running: !root.ready; loops: Animation.Infinite
                         NumberAnimation { to: 0.35; duration: 600 } NumberAnimation { to: 1; duration: 600 }
@@ -139,8 +153,8 @@ ShellRoot {
                 visible: win.hit < 0
                 anchors { right: glass.left; rightMargin: 10; verticalCenter: glass.verticalCenter }
                 width: hint.implicitWidth + 20; height: 30; radius: Math.min(root.t.radius ?? 15, 15)
-                color: root.c("card", "#000000", 0.8)
-                border.color: root.c("accent", "#ffffff", 0.5)
+                color: root.c("card", "#000000", 0.72)
+                border.color: Qt.rgba(1, 1, 1, 0.12)
                 Text {
                     id: hint
                     anchors.centerIn: parent
