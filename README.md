@@ -58,6 +58,15 @@ a native install. It works on Wayland, not X11. Its settings live in
 `~/.var/app/io.github.evelynnsrepos.Read4U`, apart from a native install. The manifest builds offline,
 as Flathub requires; it is not on Flathub yet.
 
+For an AMD graphics card there is a second build, branch `rocm`, with the studio voice (VoxCPM2) on
+the GPU. It is about 6 GB bigger, so it is build-it-yourself only:
+
+```sh
+uv run --no-project --with packaging python flatpak/flatpak_sources.py --rocm
+flatpak-builder --user --install --force-clean build-dir flatpak/io.github.evelynnsrepos.Read4U.rocm.yml
+flatpak run io.github.evelynnsrepos.Read4U//rocm sel
+```
+
 ### Windows
 
 ```powershell
