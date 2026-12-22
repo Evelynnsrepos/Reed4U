@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 from . import config, engines
-from .textprep import sentences
+from .textprep import language, sentences
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
 
@@ -26,7 +26,7 @@ def state_file() -> Path:
 class Speaker:
     def __init__(self, profile="live"):
         self._profile = profile
-        self._engine = None
+        self._engines = {}  # one per language, loaded on first use
         self._synth_lock = threading.Lock()  # one synth at a time; engines aren't thread-safe
         self._gen = 0                        # bumped on every say/stop; old playback sees it and quits
         self._running = threading.Event()
@@ -34,21 +34,30 @@ class Speaker:
         self.current = ""
         self.speaking = False
 
-    @property
-    def engine(self):
+    def _load(self, lang: str):
+        v = config.voice(self._profile, lang=lang)
+        return engines.load(v.pop("engine"), **v)
+
+    def engine(self, lang: str):
         with self._synth_lock:
-            if self._engine is None:
-                v = config.voice(self._profile)
-                self._engine = engines.load(v.pop("engine"), **v)
-            return self._engine
+            if lang not in self._engines:
+                try:
+                    self._engines[lang] = self._load(lang)
+                except ImportError as e:  # extra not installed: a wrong accent beats silence
+                    if lang == "en":
+                        raise
+                    print(f"read4ud: no {lang} voice ({e}), using the default one", file=sys.stderr)
+                    self._engines[lang] = self._load("en")
+            return self._engines[lang]
 
     def say(self, text: str) -> int:
-        parts = sentences(text)
+        lang = language(text)
+        parts = sentences(text, lang)
         self._gen += 1
         self._running.set()
         if parts:
             self.speaking = True
-            threading.Thread(target=self._run, args=(self._gen, parts), daemon=True).start()
+            threading.Thread(target=self._run, args=(self._gen, parts, lang), daemon=True).start()
         return len(parts)
 
     def stop(self):
@@ -62,9 +71,9 @@ class Speaker:
     def resume(self):
         self._running.set()
 
-    def _run(self, gen: int, parts: list[str]):
+    def _run(self, gen: int, parts: list[str], lang: str):
         try:
-            engine = self.engine
+            engine = self.engine(lang)
             chunks: queue.Queue = queue.Queue(maxsize=2)  # synth the next sentence while one plays
 
             def produce():

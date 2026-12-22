@@ -97,3 +97,38 @@ def test_synth_raw_outputs_pcm():
     assert run("--info").stdout.strip() == b"24000"
     out = run("--raw", input=b"two words\none\n").stdout
     assert len(out) == 3 * 720 * 2  # 3 words x 30 ms at 24 kHz x 2 bytes
+
+
+def test_german_detection_and_cleanup():
+    from read4u.textprep import language
+    de = "Am 3. Oktober ging er z.B. mit dem Hund spazieren. Das ist nicht weit, d.h. ca. zwei Kilometer."
+    assert language(de) == "de" and language("The dog is not far from the house.") == "en"
+    assert sentences(de) == ["Am 3. Oktober ging er zum Beispiel mit dem Hund spazieren.",
+                             "Das ist nicht weit, das heißt circa zwei Kilometer."]
+    assert sentences("Wir sind auf Mallorca. Das steht auf S. 12 und nicht im ABS. Gut.") == [
+        "Wir sind auf Mallorca.", "Das steht auf Seite 12 und nicht im ABS.", "Gut."]
+    assert sentences("It was built in 1990. Then it was sold.") == ["It was built in 1990.", "Then it was sold."]
+
+
+def test_german_text_routes_to_german_voice(tmp_path, monkeypatch):
+    from read4u import config
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert config.voice("live", lang="de") == {"engine": "voxcpm"}
+    assert config.voice("live", lang="en") == {"engine": "kokoro"}
+    (tmp_path / "read4u").mkdir()
+    (tmp_path / "read4u" / "config.toml").write_text(
+        '[voices.me-de]\nengine = "qwen"\nlang = "German"\n[lang.de]\nstudio = "me-de"\n')
+    assert config.voice("studio", lang="de") == {"engine": "qwen", "lang": "German"}
+    assert config.voice("live", lang="de") == {"engine": "voxcpm"}  # only studio was overridden
+
+
+def test_german_falls_back_when_its_engine_is_missing(tmp_path, monkeypatch):
+    from read4u import daemon, engines
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+
+    def load(name, **_):
+        if name == "voxcpm":
+            raise ImportError("voxcpm")
+        return name
+    monkeypatch.setattr(engines, "load", load)
+    assert daemon.Speaker().engine("de") == "kokoro"

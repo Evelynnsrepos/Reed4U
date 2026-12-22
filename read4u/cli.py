@@ -18,7 +18,7 @@ USAGE = """usage:
   r4u stop | pause | resume | status | quit
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
-                        add --studio for the audiobook voice, or --voice LABEL
+                        add --studio for the audiobook voice, or --voice LABEL; --lang de for German
   r4u bench FILE|TEXT [--voices a,b] [--out DIR]
                         voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
                         (use ; between voices when a description contains commas)
@@ -58,22 +58,24 @@ def _opt(args: list[str], flag: str, default=None):
     return args[args.index(flag) + 1] if flag in args else default
 
 
-def _engine(label: str):
+def _engine(label: str, lang: str = "en"):
     from . import config, engines
-    v = config.voice(label)
+    v = config.voice(label, lang=lang)
     return engines.load(v.pop("engine"), **v)
 
 
 def synth(args: list[str]):
     from .textprep import sentences
-    engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"))
+    # explicit, not detected: --info must report the rate --raw will use, and lines are spoken as they arrive
+    lang = _opt(args, "--lang", "en")
+    engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"), lang)
     if "--info" in args:
         print(engine.rate)
         return
     import numpy as np
     out = sys.stdout.buffer
     for line in sys.stdin:
-        for s in sentences(line):
+        for s in sentences(line, lang):
             pcm = np.clip(engine.synth(s), -1, 1)
             out.write((pcm * 32767).astype("<i2").tobytes())
             out.flush()
@@ -84,14 +86,15 @@ def bench(args: list[str]):
     import wave
     import numpy as np
     from . import config
-    from .textprep import sentences
+    from .textprep import language, sentences
     src = " ".join(a for a in args if not a.startswith("--") and a not in
-                   (_opt(args, "--voices"), _opt(args, "--out")))
+                   (_opt(args, "--voices"), _opt(args, "--out"), _opt(args, "--lang")))
     text = sources.read_file(src) if Path(src).is_file() else src or (
         "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, "
         "silver under the moon. \"Forty years,\" he said quietly, \"and it never once let me down.\"")
+    lang = _opt(args, "--lang") or language(text)
     passage, n = [], 0
-    for s in sentences(text):  # about one minute of reading
+    for s in sentences(text, lang):  # about one minute of reading
         if n > 900:
             break
         passage.append(s)
@@ -102,7 +105,7 @@ def bench(args: list[str]):
     for label in labels:
         try:
             t0 = time.time()
-            engine = _engine(label)
+            engine = _engine(label, lang)
             t1 = time.time()
             audio = np.concatenate([engine.synth(s) for s in passage])
             t2 = time.time()
