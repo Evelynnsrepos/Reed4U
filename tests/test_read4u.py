@@ -55,6 +55,18 @@ def test_daemon_say_status_stop(running_daemon):
     assert request("status")["speaking"] is False
 
 
+def test_the_daemon_lets_go_of_an_apps_pipe(tmp_path):
+    """An app reads stderr through a pipe that closes with the command: a daemon that kept it died in the middle of
+    reporting an error, and `status` said "speaking" for good."""
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path),
+           "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
+    r4u = [sys.executable, "-c", "from read4u.cli import main; main()"]
+    try:  # the pipe only ends when nobody holds it any more
+        subprocess.run([*r4u, "One two three."], env=env, stderr=subprocess.PIPE, check=True, timeout=15)
+    finally:
+        subprocess.run([*r4u, "quit"], env=env)
+
+
 def test_long_text_is_not_taken_for_a_file_name(running_daemon):
     from read4u import cli
     cli.main(["A sentence that goes on. " * 100])
