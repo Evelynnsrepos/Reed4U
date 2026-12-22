@@ -12,6 +12,8 @@ complete -c r4u -n __fish_use_subcommand -a look -d 'Hover to read: point at tex
 complete -c r4u -n __fish_use_subcommand -a use -d 'Switch voice now (no name: list)'
 complete -c r4u -n __fish_use_subcommand -a device -d 'Run voices on auto, gpu or cpu'
 complete -c r4u -n '__fish_seen_subcommand_from device' -a 'auto gpu cpu'
+complete -c r4u -n __fish_use_subcommand -a theme -d 'Look of the window and the glass'
+complete -c r4u -n '__fish_seen_subcommand_from theme' -a 'material marathon custom follow-mrthn follow-noctalia'
 complete -c r4u -n '__fish_seen_subcommand_from use' -a '(r4u use 2>/dev/null | string sub -s 3)'
 complete -c r4u -n '__fish_seen_subcommand_from use' -l studio -d 'Audiobook voice'
 complete -c r4u -n '__fish_seen_subcommand_from use' -l lang -xa 'en de'

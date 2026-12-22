@@ -79,7 +79,10 @@ def main(args: list[str]):
     os.close(fd)
     try:
         subprocess.run(["grim"] + (["-o", output] if output else []) + [shot], check=True)
-        env = dict(os.environ, R4U_SHOT=shot, R4U_OUTPUT=output or "")
+        from . import themes
+        t = themes.resolve()
+        env = dict(os.environ, R4U_SHOT=shot, R4U_OUTPUT=output or "",
+                   R4U_THEME=json.dumps({**t["dark"], "radius": t["radius"], "font": t["font"].split(",")[0].strip(" '\"")}))  # QML takes one family
         p = subprocess.Popen([qs, "-p", str(QML)], env=env)
         pidfile.parent.mkdir(parents=True, exist_ok=True)
         pidfile.write_text(str(p.pid))

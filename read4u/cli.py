@@ -23,6 +23,7 @@ USAGE = """usage:
                         Win+Ctrl+Shift+R clipboard); --autostart starts it at login
   r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
+  r4u theme [material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
   r4u setup             clone your voice and choose who reads what (opens in a window of its own)
@@ -78,11 +79,14 @@ def use(args: list[str]):
     from . import config, ui
     cfg, lang = config.load(), _opt(args, "--lang", "en")
     rest = [a for a in args[1:] if not a.startswith("--") and a != _opt(args, "--lang")]
-    if args[0] == "device":
+    if args[0] in ("device", "theme"):
+        from . import themes
+        key = args[0]
+        choices, now = (config.DEVICES, cfg.get("device", "auto")) if key == "device" else (themes.NAMES, cfg.get("theme", "material"))
         if not rest:
-            print("\n".join(("* " if d == cfg.get("device", "auto") else "  ") + d for d in config.DEVICES))
+            print("\n".join(("* " if d == now else "  ") + d for d in choices))
             return
-        req = {"device": rest[0]}
+        req = {key: rest[0]}
     else:
         profile = "studio" if "--studio" in args else "live"
         if not rest:
@@ -231,7 +235,7 @@ def main(argv=None):
         return
     if cmd == "synth":
         return synth(args[1:])
-    if cmd in ("use", "device"):
+    if cmd in ("use", "device", "theme"):
         return use(args)
     if cmd == "info":  # for apps that connect to Read4U: what is set up, as JSON
         from . import __version__, ui

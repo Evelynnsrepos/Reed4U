@@ -11,6 +11,14 @@ ShellRoot {
     id: root
     readonly property string shot: Quickshell.env("R4U_SHOT")
     readonly property string output: Quickshell.env("R4U_OUTPUT") || ""
+    // the Read4U theme (`r4u theme`): colors, corner radius and font, chosen by look.py
+    readonly property var t: {
+        try { return JSON.parse(Quickshell.env("R4U_THEME") || "{}"); } catch (e) { return {}; }
+    }
+    function c(key, fallback, alpha) {
+        const v = Qt.lighter(root.t[key] || fallback, 1.0);  // string -> color
+        return alpha === undefined ? v : Qt.rgba(v.r, v.g, v.b, alpha);
+    }
     property var paras: []
     property bool ready: false
 
@@ -74,7 +82,7 @@ ShellRoot {
             Item {
                 id: glass
                 readonly property var p: win.hit >= 0 ? root.paras[win.hit] : null
-                readonly property real radius: p ? 12 : height / 2
+                readonly property real radius: Math.min(root.t.radius ?? 12, p ? 12 : height / 2)
                 x: p ? p.x / win.k - 10 : win.width - 76
                 y: p ? p.y / win.k - 8 : win.height - 76
                 width: p ? p.w / win.k + 20 : 52
@@ -98,9 +106,9 @@ ShellRoot {
                 Rectangle {  // tint, rim light and soft shadow
                     anchors.fill: parent
                     radius: glass.radius
-                    color: Qt.rgba(1, 1, 1, glass.p ? 0.07 : 0.14)
+                    color: root.c("card", "#ffffff", glass.p ? 0.10 : 0.30)
                     border.width: 1.5
-                    border.color: Qt.rgba(1, 1, 1, 0.6)
+                    border.color: root.c("accent", "#ffffff", 0.85)
                     layer.enabled: true
                     layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.8; shadowOpacity: 0.35; shadowVerticalOffset: 3 }
                 }
@@ -117,8 +125,8 @@ ShellRoot {
                     anchors.centerIn: parent
                     visible: !glass.p
                     text: "Aa"
-                    color: "white"
-                    font { pixelSize: 17; bold: true }
+                    color: root.c("text", "white")
+                    font { pixelSize: 17; bold: true; family: root.t.font || "sans-serif" }
                     style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.35)
                     SequentialAnimation on opacity {  // breathes while the screen is being read
                         running: !root.ready; loops: Animation.Infinite
@@ -130,13 +138,14 @@ ShellRoot {
             Rectangle {  // a short hint next to the resting glass
                 visible: win.hit < 0
                 anchors { right: glass.left; rightMargin: 10; verticalCenter: glass.verticalCenter }
-                width: hint.implicitWidth + 20; height: 30; radius: 15
-                color: Qt.rgba(0, 0, 0, 0.45)
-                border.color: Qt.rgba(1, 1, 1, 0.25)
+                width: hint.implicitWidth + 20; height: 30; radius: Math.min(root.t.radius ?? 15, 15)
+                color: root.c("card", "#000000", 0.8)
+                border.color: root.c("accent", "#ffffff", 0.5)
                 Text {
                     id: hint
                     anchors.centerIn: parent
-                    color: "white"
+                    color: root.c("text", "white")
+                    font.family: root.t.font || "sans-serif"
                     text: !root.ready ? "Reading the screen…"
                         : root.paras.length ? "Point at text · click reads · shift+click reads on · Esc"
                         : "No text found here"
