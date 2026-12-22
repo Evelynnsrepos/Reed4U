@@ -1,4 +1,4 @@
-"""`r4u setup`: a local page to clone voices and choose which voice reads what.
+"""The Read4U window (the launcher icon, or `r4u setup`): listen, clone voices, choose settings.
 
 The browser records or decodes the clip and sends WAV; this side checks it, saves it next to the
 config, edits config.toml (keeping comments) and synthesizes previews. 127.0.0.1 only, and every
@@ -12,6 +12,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import sys
 import threading
 import time
 import wave
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import config, engines, themes
+from . import config, engines, look, orca, parts, themes
 from .textprep import SKIP
 
 PASSAGES = {
@@ -47,7 +48,7 @@ KOKORO_MORE = {  # Kokoro's voices in the other languages, best first
 EXTRA = {"ja": "pyopenjtalk", "zh": "pypinyin"}  # languages that need an extra, and a module it brings
 LANGS = [*PASSAGES, *KOKORO_MORE]
 MODULES = {"voxcpm": "voxcpm", "pocket": "pocket_tts", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
-MAX_BODY = 32 << 20
+MAX_BODY = 280 << 20  # a 200 MB book as base64
 IDLE = 300  # seconds without the page's ping before the server quits
 
 
@@ -72,6 +73,16 @@ def _table(doc, key):
     return doc[key]
 
 
+def cloners() -> list[str]:
+    """The engines that can clone right now. Pocket TTS needs a Hugging Face login for that."""
+    def ready(engine):
+        if engine != "pocket":
+            return True
+        from huggingface_hub import get_token
+        return bool(get_token())
+    return [e for e, module in MODULES.items() if find_spec(module) and ready(e)]
+
+
 def state() -> dict:
     cfg = config.load()
     return {
@@ -83,6 +94,10 @@ def state() -> dict:
                  for lang, names in KOKORO_MORE.items()},
         "say": config.sayings(cfg),
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
+        "clone": cloners(),
+        "parts": {k: size for k, (_, size) in parts.available().items()},
+        "screen": look.available(),
+        "orca": None if sys.platform != "linux" or Path("/.flatpak-info").exists() else orca.starter().exists(),
         "passages": PASSAGES,
         "config": str(config.path()),
         "app": config.app(),
@@ -234,6 +249,64 @@ def set_reading(req: dict) -> dict:
     return {}
 
 
+TYPES = (".pdf", ".epub", ".docx", ".html", ".htm", ".txt", ".md")
+
+
+def chosen_file(req: dict) -> tuple[str, list[dict]]:
+    """(name, chapters) of a file the page sent."""
+    from . import sources
+    name = Path(str(req["name"])).name
+    if Path(name).suffix.lower() not in TYPES:
+        raise ValueError("Choose a PDF, EPUB, Word, HTML or text file.")
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / ("file" + Path(name).suffix.lower())
+        f.write_bytes(base64.b64decode(req["data"], validate=True))
+        return name, sources.book(str(f))[1]
+
+
+def read(req: dict) -> dict:
+    """Read what the page sends: a file, text, a link, or what is marked or copied ("what": sel or clip)."""
+    from .cli import request, source
+    what = req.get("what")
+    if req.get("name"):
+        name, chapters = chosen_file(req)
+        fields = {"chapters": chapters, "title": Path(name).stem, "key": "window:" + name}  # a browser hides the path
+    else:
+        fields = source(what if what in ("sel", "clip") else str(req.get("text", "")).strip())
+    reply = request("say", **fields, start_over=bool(req.get("start_over")))
+    if not reply.get("ok"):
+        raise ValueError(reply.get("error", "That did not work."))
+    if not reply["sentences"]:
+        raise ValueError({"sel": "No text is marked. Mark some text in any app first, then press this again.",
+                          "clip": "No text is copied. Copy some text first, then press this again."}.get(
+                              what, "There is nothing to read in that."))
+    return reply
+
+
+def control(req: dict) -> dict:
+    from .cli import request
+    cmd, after = req.get("cmd"), req.get("after")
+    if cmd == "sleep" and (after in ("end", "off") or type(after) is int and 1 <= after <= 1440):
+        return request(cmd, after=after)
+    if cmd in ("pause", "resume", "stop", "next", "back"):
+        return request(cmd)
+    raise ValueError("Unknown command.")
+
+
+def screen(req: dict) -> dict:
+    """Hover to read, or draw a box."""
+    if req.get("cmd") not in ("look", "box") or not look.available():
+        raise ValueError("Reading from the screen does not work on this desktop.")
+    subprocess.Popen([sys.executable, "-m", "read4u.cli", req["cmd"]], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {}
+
+
+def set_orca(req: dict) -> dict:
+    orca.main(["on" if req["on"] is True else "off"])
+    return {}
+
+
 class Preview:
     """Keeps the last tried voice loaded, so trying it again is quick."""
     def __init__(self):
@@ -261,25 +334,17 @@ class Preview:
 
 class Saver:
     """Turns one file or text at a time into an MP3 in the music folder, while the page shows how far it is."""
-    TYPES = (".pdf", ".epub", ".docx", ".html", ".htm", ".txt", ".md")
-
     def __init__(self, preview: Preview):
         self.preview, self.job = preview, {}
 
     def start(self, req: dict) -> dict:
-        from . import sources
         from .cli import one_file, save_audio
         from .textprep import language
         if self.job.get("running"):
             raise ValueError("Something is being saved already.")
-        name, text = Path(str(req.get("name", ""))).name, str(req.get("text", "")).strip()
-        if name:
-            if Path(name).suffix.lower() not in self.TYPES:
-                raise ValueError("Choose a PDF, EPUB, Word, HTML or text file.")
-            with tempfile.TemporaryDirectory() as d:
-                f = Path(d) / ("file" + Path(name).suffix.lower())
-                f.write_bytes(base64.b64decode(req["data"], validate=True))
-                _, chapters = sources.book(str(f))
+        name, text = "", str(req.get("text", "")).strip()
+        if req.get("name"):
+            name, chapters = chosen_file(req)
         else:
             chapters = [{"title": "", "text": text}]
         lang = language("\n".join(c["text"][:4000] for c in chapters[:5]))
@@ -314,11 +379,31 @@ def music() -> Path:
     return Path.home() / "Music"
 
 
-def make_server() -> tuple[ThreadingHTTPServer, str]:
-    token, preview = secrets.token_urlsafe(24), Preview()
+def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, str]:
+    token, preview = token or secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
     saver = Saver(preview)
-    actions = {"/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
+
+    def restart():  # new packages: main() starts the program again under the same address
+        server.restart = True
+        server.shutdown()
+    installer = parts.Installer(restart)
+
+    def now():
+        from .cli import request
+        st = request("status")
+        return {**st, "current": f"error: {server.failed}"} if server.failed and not st["speaking"] else st
+
+    def fresh(fn):
+        def run(req):
+            if installer.job.get("running"):
+                raise ValueError("Read4U is adding a new part. Reading works again when that is done.")
+            server.failed = ""
+            return fn(req)
+        return run
+    actions = {"/api/read": fresh(read), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
+               "/api/parts": installer.start,
+               "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
                "/api/reading": set_reading, "/api/say": set_saying}
 
     class Handler(BaseHTTPRequestHandler):
@@ -336,7 +421,7 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
 
         def api(self, fn):
             if not secrets.compare_digest(self.headers.get("X-Token", "").encode(), token.encode()):
-                return self.reply(403, b'{"error": "This page has expired. Run r4u setup again."}')
+                return self.reply(403, b'{"error": "This window is too old. Close it and open Read4U again."}')
             server.busy += 1
             try:
                 out = fn()
@@ -345,7 +430,7 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the page was closed while a preview was being made
             except (Exception, SystemExit) as e:
-                self.reply(400, json.dumps({"error": str(e) or type(e).__name__}).encode())
+                self.reply(400, json.dumps({"error": str(e).removeprefix("r4u: ") or type(e).__name__}).encode())
             finally:
                 server.busy -= 1
                 server.seen = time.monotonic()
@@ -357,6 +442,12 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
                 self.api(state)
             elif self.path == "/api/job":
                 self.api(lambda: saver.job)
+            elif self.path == "/api/now":
+                self.api(now)
+            elif self.path == "/api/parts":
+                self.api(installer.progress)
+            elif self.path == "/font" and Path(os.environ.get("READ4U_OPENDYSLEXIC", "")).is_file():
+                self.reply(200, Path(os.environ["READ4U_OPENDYSLEXIC"]).read_bytes(), "font/otf")
             else:
                 self.reply(404, b"{}")
 
@@ -364,7 +455,7 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
             size = int(self.headers.get("Content-Length") or 0)
             if size > MAX_BODY:
                 self.close_connection = True
-                return self.reply(413, b'{"error": "That clip is too large."}')
+                return self.reply(413, b'{"error": "That file is too large."}')
             body = self.rfile.read(size)
             if self.path == "/api/ping":
                 return self.api(dict)
@@ -374,9 +465,10 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
                 return self.api(lambda: actions[self.path](json.loads(body)))
             self.reply(404, b"{}")
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     server.busy, server.seen, server.saver = 0, time.monotonic(), saver
+    server.installer, server.restart, server.failed = installer, False, ""
     return server, token
 
 
@@ -392,19 +484,36 @@ def window(url: str):
     webbrowser.open(url)
 
 
-def main():
-    server, token = make_server()
+def main(files: list[str] = ()):
+    """The window; `files` (from "Open with" in a file manager) are read right away."""
+    port, _, token = os.environ.pop("READ4U_PAGE", "0:").partition(":")
+    server, token = make_server(int(port), token)
 
     def watch():
-        while server.busy or server.saver.job.get("running") or time.monotonic() - server.seen < IDLE:
+        while (server.busy or server.saver.job.get("running") or server.installer.job.get("running")
+               or time.monotonic() - server.seen < IDLE):
             time.sleep(5)
         server.shutdown()
     threading.Thread(target=watch, daemon=True).start()
+
+    def open_file():
+        try:
+            read({"text": files[0]})
+        except (Exception, SystemExit) as e:  # the page shows it
+            server.failed = str(e).removeprefix("r4u: ") or type(e).__name__
+    if files:
+        threading.Thread(target=open_file, daemon=True).start()
     # after "#", so the token never reaches a server log or a referrer
     url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
-    print(f"Voice setup: {url}\nIt closes by itself a few minutes after you close the page (or press Ctrl+C).", flush=True)
-    window(url)
+    print(f"Read4U: {url}\nIt closes by itself a few minutes after you close the page (or press Ctrl+C).", flush=True)
+    if port == "0":  # else the page is open already
+        window(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    server.server_close()
+    if server.restart:
+        run = [os.environ["READ4U_RUN"]] if os.environ.get("READ4U_RUN") else [sys.executable, "-m", "read4u.cli"]
+        env = {**os.environ, "READ4U_PAGE": f"{server.server_address[1]}:{token}"}
+        os.execve(run[0], [*run, "setup"], env)

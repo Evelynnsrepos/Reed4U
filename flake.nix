@@ -31,11 +31,27 @@
             export READ4U_OPENDYSLEXIC="${pkgs.open-dyslexic}/share/fonts/opentype/OpenDyslexic-Regular.otf"
             ${rx6000}
             # READ4U_EXTRA=voxcpm (or chatterbox, qwen) adds a studio engine, "voxcpm rocm" runs it on an AMD GPU
+            # the window's buttons (read4u/parts.py) keep their choice in the file `extras` and run this script again
+            READ4U_RUN="$(realpath "$0")"
+            READ4U_EXTRA="''${READ4U_EXTRA:-} $(cat "''${XDG_CONFIG_HOME:-$HOME/.config}/read4u/extras" 2>/dev/null || true)"
+            export READ4U_RUN READ4U_EXTRA
             extras=()
             # the fast German voice, unless chatterbox is wanted: they need different numpy versions
             case " ''${READ4U_EXTRA:-} " in *" chatterbox "*) ;; *) extras+=(--extra pocket) ;; esac
             for e in ''${READ4U_EXTRA:-}; do extras+=(--extra "$e"); done
-            exec uv run --quiet --frozen --no-dev --python 3.12 "''${extras[@]}" --project ${self} r4u "$@"
+            how=(--quiet --frozen --no-dev --python 3.12 "''${extras[@]}" --project ${self})
+            # the first start downloads for minutes; from an icon or a key nobody would see that
+            if [ ! -e "$UV_PROJECT_ENVIRONMENT/bin/r4u" ] && [ ! -t 2 ]; then
+              tell() { notify-send -a Read4U -t 20000 "$1" "$2" || true; }
+              tell "Read4U is getting ready" "The first start downloads a few GB. This can take several minutes. You will be told when it is done."
+              if uv sync "''${how[@]}"; then
+                tell "Read4U is ready" ""
+              else
+                tell "Read4U could not get ready" "Check the internet connection, then open Read4U again."
+                exit 1
+              fi
+            fi
+            exec uv run "''${how[@]}" r4u "$@"
           '';
         };
       });
@@ -44,9 +60,15 @@
       homeManagerModules.default = { pkgs, ... }: {
         home.packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
         xdg.desktopEntries.read4u = {
-          name = "Read4U voices";
-          comment = "High-quality, on-device screen reader";
-          exec = "r4u setup";
+          name = "Read4U";
+          comment = "Reads text, books and web pages to you";
+          exec = "r4u setup %f";
+          # "Open with" in a file manager. No text/html, or a system without a default browser may pick Read4U for links
+          mimeType = [ "application/pdf" "application/epub+zip" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ];
+          actions = {
+            sel = { name = "Read the marked text, or stop"; exec = "r4u sel"; };
+            clip = { name = "Read the copied text, or stop"; exec = "r4u clip"; };
+          };
           icon = "audio-input-microphone";
           categories = [ "Utility" "Accessibility" ];
         };

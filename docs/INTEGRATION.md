@@ -27,7 +27,7 @@ An app offers both and remembers the choice:
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
 | `r4u quality [auto\|best\|balanced\|fast]` | Lists or sets how much time voices may take. |
 | `r4u threads [N]` | Prints or sets how many processor threads voices may use, 0 to 256 (0 = automatic). |
-| `r4u setup` | Opens Read4U's own settings window: cloning, voices, who reads what. |
+| `r4u setup [FILE]` | Opens the Read4U window: listening, cloning, voices, settings. A file is read right away. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle`, `speaking: …` or, when the last reading failed, `error: …`. |
 | `r4u next` / `back` / `speed [N\|+\|-]` | Skip a sentence, go back one, print or set the reading speed (0.5 to 4). |
 | `r4u follow` | One line of JSON per change until the reading ends: `{speaking, paused, current, i, n, word, speed, title, sleep, queue}`. `i` of `n` is the sentence, `word` the number of the word in `current` split at spaces (null when the voice has no word timing), `sleep` the minutes left, `end` or null, `queue` the titles waiting. |

@@ -173,7 +173,7 @@ def web(url: str) -> tuple[str, list[dict]]:
     import trafilatura
     page = trafilatura.bare_extraction(data, url=url, include_comments=False, include_tables=False, with_metadata=True)
     if not page or not page.text:
-        raise SystemExit("r4u: found no article on that page. Highlight the text and use `r4u sel` instead")
+        raise SystemExit("r4u: found no article on that page. Mark the text on it and have that read instead")
     return page.title or url, [{"title": page.title or "", "text": page.text.replace("\n", "\n\n")}]
 
 
