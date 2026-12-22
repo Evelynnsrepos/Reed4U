@@ -23,6 +23,8 @@ USAGE = """usage:
                         Win+Ctrl+Shift+R clipboard); --autostart starts it at login
   r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
+  r4u quality [auto|best|balanced|fast]     how much time voices may take; auto: hotkey balanced, audiobooks best
+  r4u threads [N]       processor threads for the voices; 0: automatic
   r4u theme [material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
@@ -34,7 +36,7 @@ USAGE = """usage:
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given
   r4u extract BOOK.pdf  chapters (from the PDF outline) as JSON sentences, for audiobook makers
-  r4u bench FILE|TEXT [--voices a,b] [--out DIR]
+  r4u bench FILE|TEXT [--voices a,b] [--quality best,fast] [--out DIR]
                         voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
                         (use ; between voices when a description contains commas)
                         read the same passage with every voice in your config, save WAVs to compare"""
@@ -79,10 +81,16 @@ def use(args: list[str]):
     from . import config, ui
     cfg, lang = config.load(), _opt(args, "--lang", "en")
     rest = [a for a in args[1:] if not a.startswith("--") and a != _opt(args, "--lang")]
-    if args[0] in ("device", "theme"):
+    if args[0] == "threads":
+        if not rest:
+            print(cfg.get("threads", 0))
+            return
+        req = {"threads": int(rest[0]) if rest[0].isdecimal() else -1}  # -1: refused with the reason
+    elif args[0] in ("device", "theme", "quality"):
         from . import themes
         key = args[0]
-        choices, now = (config.DEVICES, cfg.get("device", "auto")) if key == "device" else (themes.NAMES, cfg.get("theme", "material"))
+        choices = {"device": config.DEVICES, "theme": themes.NAMES, "quality": config.QUALITIES}[key]
+        now = cfg.get(key, "material" if key == "theme" else "auto")
         if not rest:
             print("\n".join(("* " if d == now else "  ") + d for d in choices))
             return
@@ -101,9 +109,9 @@ def use(args: list[str]):
         raise SystemExit(f"r4u: {e}")
 
 
-def _engine(label: str, lang: str = "en"):
+def _engine(label: str, lang: str = "en", quality: str | None = None):
     from . import config, engines
-    v = config.voice(label, lang=lang)
+    v = config.voice(label, config.load() | {"quality": quality} if quality else None, lang)
     return engines.load(v.pop("engine"), **v)
 
 
@@ -182,7 +190,7 @@ def bench(args: list[str]):
     from . import config, engines
     from .textprep import language, sentences
     src = " ".join(a for a in args if not a.startswith("--") and a not in
-                   (_opt(args, "--voices"), _opt(args, "--out"), _opt(args, "--lang")))
+                   (_opt(args, "--voices"), _opt(args, "--out"), _opt(args, "--lang"), _opt(args, "--quality")))
     text = sources.read_file(src) if os.path.isfile(src) else src or (
         "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, "
         "silver under the moon. \"Forty years,\" he said quietly, \"and it never once let me down.\"")
@@ -196,18 +204,22 @@ def bench(args: list[str]):
     labels = (_opt(args, "--voices") or ",".join(config.load()["voices"])).split(";" if ";" in (_opt(args, "--voices") or "") else ",")
     out = Path(_opt(args, "--out", "read4u-bench")).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    for label in labels:
+    qualities = _opt(args, "--quality", "").split(",")
+    if set(qualities) - {"", *config.QUALITIES}:
+        raise SystemExit(f"r4u: quality is one of {', '.join(config.QUALITIES)}")
+    for label, quality in ((v, q) for v in labels for q in qualities):
         engine = None
         gc.collect()  # two studio voices don't fit on one GPU
         try:
             t0 = time.time()
-            engine = _engine(label, lang)
+            engine = _engine(label, lang, quality)
             t1 = time.time()
             audio = np.concatenate([engine.synth(s) for s in passage])
             t2 = time.time()
         except (Exception, SystemExit) as e:
             print(f"{label:16} failed: {e}")
             continue
+        label = f"{label} {quality}".strip()
         name = re.sub(r"[^\w.-]+", "_", label)[:60]
         (out / f"{name}.wav").write_bytes(engines.wav_bytes(audio, engine.rate))
         secs = len(audio) / engine.rate
@@ -235,7 +247,7 @@ def main(argv=None):
         return
     if cmd == "synth":
         return synth(args[1:])
-    if cmd in ("use", "device", "theme"):
+    if cmd in ("use", "device", "theme", "quality", "threads"):
         return use(args)
     if cmd == "info":  # for apps that connect to Read4U: what is set up, as JSON
         from . import __version__, ui

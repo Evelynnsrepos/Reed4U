@@ -17,6 +17,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The fast German voice, real time on a processor. The Nix package always adds it, except with chatterbox
+pocket = ["pocket-tts>=4.0.1"]
 # Studio voices (see `r4u bench`). Each brings its own torch/transformers pins.
 chatterbox = ["chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox@ab55923c27757c90cfcc407baa57dc25a7d25217"]
 voxcpm = ["voxcpm>=2.0.3"]
@@ -35,6 +37,7 @@ rocm = [
 # chatterbox also pins torch 2.6, which has no wheel for this ROCm version
 conflicts = [
   [{ extra = "chatterbox" }, { extra = "qwen" }],
+  [{ extra = "chatterbox" }, { extra = "pocket" }],  # numpy 1 against numpy 2
   [{ extra = "chatterbox" }, { extra = "rocm" }],
   [{ extra = "pypi-torch" }, { extra = "rocm" }],
 ]

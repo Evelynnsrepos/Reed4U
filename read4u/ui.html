@@ -17,7 +17,7 @@
   p { margin: .25rem 0 .75rem; } .dim { color: var(--dim); }
   section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-top: 1.25rem; }
   label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
-  input[type=text], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
+  input[type=text], input[type=number], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
     font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--control); }
   input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .25rem; accent-color: var(--accent); }
   button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .4rem 1rem; border-radius: var(--control); border: 1px solid var(--line);
@@ -83,6 +83,21 @@
     </form>
   </section>
 
+  <section aria-labelledby="h-speed">
+    <h2 id="h-speed">Speed</h2>
+    <p class="dim">For slower computers. <code>r4u bench --quality best,balanced,fast</code> lets you hear and time each level on this one.</p>
+    <form id="speed">
+      <div class="grid">
+        <label>Quality <select id="quality">
+          <option value="auto">Automatic (hotkey balanced, audiobooks best)</option><option value="best">Best, slowest</option>
+          <option value="balanced">Balanced</option><option value="fast">Fastest</option></select></label>
+        <label>Processor threads (0 is automatic) <input type="number" id="threads" min="0" max="256" step="1" required></label>
+      </div>
+      <button class="main">Save speed</button>
+      <p class="msg" id="speed-msg" role="status"></p>
+    </form>
+  </section>
+
   <section aria-labelledby="h-look">
     <h2 id="h-look">Look</h2>
     <p class="dim">For this window and the hover-to-read glass.</p>
@@ -107,7 +122,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
-const ENGINES = { voxcpm: "VoxCPM2 (best match)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
+const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast, needs a free Hugging Face login)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese." };
 let S, wav = null, stopRecording = null, busy = false;
 
@@ -137,7 +152,7 @@ async function refresh() {
   S = await api("state");
   $("config").textContent = S.config;
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
-  $("device").value = S.device;
+  $("device").value = S.device; $("quality").value = S.quality; $("threads").value = S.threads;
   look(S.theme);
   $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
   const engine = $("engine").value;
@@ -272,6 +287,11 @@ $("profiles").onsubmit = async ev => {
   const device = $("device").value !== S.device ? $("device").value : undefined;
   try { await api("profiles", { profiles, device }); await refresh(); say("profiles-msg", "Saved. The next thing you read uses it."); }
   catch (e) { say("profiles-msg", e.message, true); }
+};
+$("speed").onsubmit = async ev => {
+  ev.preventDefault();
+  try { await api("profiles", { quality: $("quality").value, threads: Number($("threads").value) }); await refresh(); say("speed-msg", "Saved. The next thing you read uses it."); }
+  catch (e) { say("speed-msg", e.message, true); }
 };
 $("sample").value = SAMPLE.en;
 refresh().then(() => $("lang").onchange()).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });
