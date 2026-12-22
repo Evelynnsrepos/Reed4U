@@ -54,6 +54,12 @@ def test_daemon_say_status_stop(running_daemon):
     assert request("status")["speaking"] is False
 
 
+def test_long_text_is_not_taken_for_a_file_name(running_daemon):
+    from read4u import cli
+    cli.main(["A sentence that goes on. " * 100])
+    assert cli.request("status")["speaking"]
+
+
 def test_daemon_rejects_bad_token(running_daemon):
     import socket
     port = json.loads(daemon.state_file().read_text())["port"]
