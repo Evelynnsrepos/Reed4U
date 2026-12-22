@@ -114,7 +114,7 @@ def use(args: list[str]):
         profile = "studio" if "--studio" in args else "live"
         if not rest:
             now = config.label(profile, cfg, lang)
-            choices = list(cfg["voices"]) + (ui.state()["builtin"] if lang == "en" else [f"kokoro:{v}" for v in ui.KOKORO_MORE.get(lang, [])])
+            choices = list(cfg["voices"]) + ui.presets(lang)
             print("\n".join(("* " if v == now else "  ") + v for v in choices))
             return
         req = {"profiles": {lang: {profile: rest[0]}}}

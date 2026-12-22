@@ -43,6 +43,8 @@
   #line { font-size: 1.4rem; min-height: 4.5rem; margin: .5rem 0 1rem; } #line mark { background: var(--accent); color: var(--on); border-radius: 4px; padding: 0 .15em; }
   .steps { display: flex; gap: .5rem; list-style: none; margin: .5rem 0 1rem; padding: 0; } .steps li { flex: 1; border: 0; border-top: .4rem solid var(--line); padding: .3rem 0; font-weight: 600; display: block; }
   .steps li.on { border-color: var(--accent); }
+  .now { position: sticky; top: 0; background: var(--card); padding: .5rem 0; z-index: 1; }  /* stays in sight down the list */
+  .presets b { display: block; }
   [hidden], .away { display: none !important; }
 </style>
 </head>
@@ -232,14 +234,18 @@
   </section>
 
   <section aria-labelledby="h-voices" data-view="voices">
-    <h2 id="h-voices">Try the voices</h2>
-    <div class="grid">
-      <label>Text <input type="text" id="sample"></label>
-      <label>Language <select id="sample-lang"></select></label>
+    <h2 id="h-voices">Voice samples</h2>
+    <p>Press Play to hear a voice. Press Use when you like it.</p>
+    <label>Language <select id="sample-lang"></select></label>
+    <div class="now">
+      <audio id="player" controls hidden aria-label="Voice sample"></audio>
+      <p class="msg" id="voices-msg" role="status"></p>
     </div>
-    <audio id="player" controls hidden aria-label="Preview"></audio>
-    <p class="msg" id="voices-msg" role="status"></p>
-    <ul id="voices"></ul>
+    <div id="voices" class="presets"></div>
+    <details><summary>Hear them say something else</summary>
+      <label>Your text <input type="text" id="sample" maxlength="1000"></label>
+      <p class="dim">Your own text has to be spoken first, so it takes longer.</p>
+    </details>
   </section>
   <section aria-labelledby="h-keys" data-view="settings">
     <h2 id="h-keys">Keys and other apps</h2>
@@ -254,10 +260,6 @@ const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
 const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const LANG = { en: "English", de: "German", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", hi: "Hindi", ja: "Japanese", zh: "Chinese" };
-const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese.",
-  es: "¡Hola! Así sueno cuando te leo.", fr: "Bonjour ! Voici ma voix quand je te fais la lecture.", it: "Ciao! Ecco come suono quando ti leggo qualcosa.",
-  pt: "Olá! É assim que eu soo quando leio para você.", hi: "नमस्ते! जब मैं आपके लिए पढ़ती हूँ, तो मेरी आवाज़ ऐसी है।",
-  ja: "こんにちは。私の読み上げる声はこんな感じです。", zh: "你好！我为你朗读的时候，就是这个声音。" };
 const READING = ["speed", "caption", "text_size", "font", "focus"];
 const TOO_BIG = "That file is too big. It can be up to 200 MB.";
 let S, wav = null, stopRecording = null, busy = false;
@@ -268,11 +270,20 @@ async function api(path, body) {
     r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": token }, body: body && JSON.stringify(body) });
   } catch { throw new Error("Read4U has stopped. Close this window and open Read4U again."); }
   if (!r.ok) throw new Error((await r.json()).error);
-  return r.headers.get("Content-Type") === "audio/wav" ? r.blob() : r.json();
+  return r.headers.get("Content-Type")?.startsWith("audio/") ? r.blob() : r.json();
 }
 function say(id, text, bad) { $(id).textContent = text; $(id).classList.toggle("bad", !!bad); }
 function option(value, text) { return new Option(text ?? value, value); }
-function nice(label) { return label === "live" ? "your reading voice" : label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
+const MEN = ["charles", "george", "marius", "michael", "peter_yearsley", "stuart_bell", "juergen"];  // of Pocket's voices
+function describe(label) {  // a preset's label -> [name, what it is like]; [label, ""] for your own voices
+  const at = label.indexOf(":"), engine = label.slice(0, at), id = label.slice(at + 1);
+  const name = s => s.split("_").map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
+  if (engine === "kokoro") return [name(id.slice(3)), ({ a: "American ", b: "British " }[id[0]] ?? "") + (id[1] === "f" ? "woman" : "man")];
+  if (engine === "pocket") return [id === "juergen" ? "Jürgen" : name(id), MEN.includes(id) ? "man" : "woman"];
+  if (engine === "voxcpm") return [id[0].toUpperCase() + id.slice(1), ""];
+  return [label, ""];
+}
+function nice(label) { const [name, like] = describe(label); return label === "live" ? "your reading voice" : name + (like && ` (${like})`); }
 
 function look(t) {  // the theme's colors become the page's CSS variables; light-dark() follows the system
   const root = document.documentElement.style;
@@ -337,25 +348,43 @@ async function refresh() {
 }
 // Kokoro's plain voices speak English only, the ones of another language just that one
 function ownVoices(lang) { return S.voices.filter(v => v.label === "pocket-de" ? lang === "de" : lang === "en" || v.engine !== "kokoro").map(v => v.label); }
-function builtin(lang) { return lang === "en" ? S.builtin : S.more[lang]?.voices ?? []; }
+function builtin(lang) { return S.presets[lang]; }
 function voices() {
-  const lang = $("sample-lang").value;
-  $("voices").replaceChildren(...[...ownVoices(lang), ...builtin(lang)].map(label => {
-    const li = document.createElement("li"), name = document.createElement("span"), v = S.voices.find(x => x.label === label);
-    name.textContent = nice(label) + (v?.clone ? " (cloned)" : "");
-    const b = document.createElement("button"); b.textContent = "Try"; b.className = "try"; b.disabled = busy;
-    b.setAttribute("aria-label", "Try " + nice(label)); b.onclick = () => preview(label, $("sample-lang").value, $("sample").value, "voices-msg");
-    li.append(name, b);
-    if (v?.clone) {
-      const d = document.createElement("button"); d.textContent = "Delete"; d.setAttribute("aria-label", "Delete " + label);
-      d.onclick = async () => {
-        if (!confirm(`Delete the voice “${label}”? If you recorded it here, the recording is deleted too. This can't be undone.`)) return;
-        try { await api("delete", { label }); await refresh(); say("voices-msg", `Deleted ${label}.`); } catch (e) { say("voices-msg", e.message, true); }
-      };
-      li.append(d);
-    }
-    return li;
+  const lang = $("sample-lang").value, all = builtin(lang), slow = all.filter(v => v.startsWith("voxcpm:"));
+  if (!$("sample").value || Object.values(S.samples).includes($("sample").value)) $("sample").value = S.samples[lang];
+  const groups = [["Fast voices", "They start right away.", all.filter(v => !slow.includes(v))],
+    ["Most natural voices", "They need a while to start.", slow], ["Your voices and the standard ones", "", ownVoices(lang)]];
+  $("voices").replaceChildren(...groups.filter(g => g[2].length).flatMap(([title, hint, labels]) => {
+    const h = document.createElement("h3"), p = document.createElement("p"), ul = document.createElement("ul");
+    h.textContent = title; p.textContent = hint; p.className = "dim"; p.hidden = !hint;
+    ul.append(...labels.map(label => row(label, lang)));
+    return [h, p, ul];
   }));
+}
+function row(label, lang) {
+  const li = document.createElement("li"), text = document.createElement("span"), name = document.createElement("b");
+  const v = S.voices.find(x => x.label === label), like = v?.clone ? "cloned" : describe(label)[1], used = S.profiles[lang].live === label;
+  name.textContent = describe(label)[0]; text.append(name, like && like[0].toUpperCase() + like.slice(1));
+  const button = (caption, act) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = caption; b.onclick = act;
+    b.setAttribute("aria-label", `${caption} ${nice(label)}`); return b;
+  };
+  const play = button("▶ Play", () => preview(label, lang, $("sample").value, "voices-msg"));
+  play.className = "try"; play.disabled = busy; play.setAttribute("aria-label", "Play " + nice(label));
+  const use = button(used ? "✓ In use" : "Use", async () => {
+    try {
+      await api("profiles", { profiles: { [lang]: { live: label } } }); await refresh();
+      say("voices-msg", `${nice(label)} now reads ${LANG[lang]} to you.` + (label.startsWith("voxcpm:") ? " It needs a few minutes to start the first time." : ""));
+      $("voices").querySelector(`[aria-label="Play ${nice(label)}"]`)?.focus();  // the list is new, so the old button is gone
+    } catch (e) { say("voices-msg", e.message, true); }
+  });
+  use.disabled = used; if (!used) use.className = "main";
+  li.append(text, play, use);
+  if (v?.clone) li.append(button("Delete", async () => {
+    if (!confirm(`Delete the voice “${label}”? If you recorded it here, the recording is deleted too. This can't be undone.`)) return;
+    try { await api("delete", { label }); await refresh(); say("voices-msg", `Deleted ${label}.`); } catch (e) { say("voices-msg", e.message, true); }
+  }));
+  return li;
 }
 
 async function preview(label, lang, text, msg) {
@@ -367,7 +396,7 @@ async function preview(label, lang, text, msg) {
     const p = $("player"); URL.revokeObjectURL(p.src);
     p.src = URL.createObjectURL(await api("preview", { label, lang, text })); p.hidden = false;
     clearInterval(timer); say(msg, `This is ${nice(label)}.`);
-    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play below, under “Try the voices”.`));
+    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play below, under “Voice samples”.`));
   } catch (e) { say(msg, e.message, true); }
   finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
 }
@@ -433,7 +462,7 @@ $("lang").onchange = () => {
   if (wav && !$("text-row").dataset.own) { wav = null; $("take").hidden = true; $("save").disabled = $("to-save").disabled = true; say("take-msg", "The text changed, so please record again."); }
 };
 $("sample-lang").append(...Object.entries(LANG).map(([k, v]) => option(k, v)));
-$("sample-lang").onchange = () => { voices(); if (Object.values(SAMPLE).includes($("sample").value)) $("sample").value = SAMPLE[$("sample-lang").value]; };
+$("sample-lang").onchange = voices;
 
 $("clone").onsubmit = async ev => {
   ev.preventDefault();
@@ -447,7 +476,7 @@ $("clone").onsubmit = async ev => {
     wav = null; $("to-save").disabled = true; $("clone").reset(); $("take").hidden = true; $("text-row").hidden = true; $("lang").onchange(); say("take-msg", "");
     step(1); say("clone-msg", ""); $("cloned").hidden = false; Object.assign($("cloned").dataset, { label, lang });
     await refresh(); $("cloned").querySelector("button").focus();
-    await preview(label, lang, SAMPLE[lang], "parts-msg");
+    await preview(label, lang, S.samples[lang], "parts-msg");
   } catch (e) { say("clone-msg", e.message, true); $("save").disabled = !wav; }
 };
 $("profiles").onsubmit = async ev => {
@@ -508,7 +537,6 @@ $("power").onsubmit = async ev => {
   try { await api("profiles", { quality: $("quality").value, threads: Number($("threads").value) }); await refresh(); say("power-msg", "Saved. The next thing you read uses it."); }
   catch (e) { say("power-msg", e.message, true); }
 };
-$("sample").value = SAMPLE.en;
 
 // Listen, Voices, Settings
 function show(view) {
