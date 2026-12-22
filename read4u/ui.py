@@ -9,6 +9,9 @@ import json
 import os
 import re
 import secrets
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 import wave
@@ -20,6 +23,7 @@ from pathlib import Path
 import tomlkit
 
 from . import config, engines, themes
+from .textprep import SKIP
 
 PASSAGES = {
     "en": "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, silver under "
@@ -169,6 +173,7 @@ READING = {  # setting -> is this value fine?
     "text_size": lambda v: type(v) is int and 14 <= v <= 60,
     "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
     "focus": lambda v: type(v) is bool,
+    "skip": lambda v: isinstance(v, list) and all(x in SKIP for x in v),
 }
 
 
@@ -188,25 +193,86 @@ class Preview:
     def __init__(self):
         self.lock, self.key, self.engine = threading.Lock(), None, None
 
+    def load(self, label: str, lang: str):
+        """Call it with the lock held."""
+        opts = config.voice(label, lang=lang)
+        if self.key != opts:
+            self.key = self.engine = None  # free the old model before loading the next
+            kw = dict(opts)
+            self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
+        return self.engine
+
     def wav(self, label: str, lang: str, text: str) -> bytes:
         import numpy as np
         from .textprep import sentences
         with self.lock:
-            opts = config.voice(label, lang=lang)
-            if self.key != opts:
-                self.key = self.engine = None  # free the old model before loading the next
-                kw = dict(opts)
-                self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
+            self.load(label, lang)
             parts = [self.engine.synth(s) for s in sentences(text[:1000], lang)]
             if not parts:
                 raise ValueError("Type something to read.")
             return engines.wav_bytes(np.concatenate(parts), self.engine.rate)
 
 
+class Saver:
+    """Turns one file or text at a time into an MP3 in the music folder, while the page shows how far it is."""
+    TYPES = (".pdf", ".epub", ".docx", ".html", ".htm", ".txt", ".md")
+
+    def __init__(self, preview: Preview):
+        self.preview, self.job = preview, {}
+
+    def start(self, req: dict) -> dict:
+        from . import sources
+        from .cli import one_file, save_audio
+        from .textprep import language
+        if self.job.get("running"):
+            raise ValueError("Something is being saved already.")
+        name, text = Path(str(req.get("name", ""))).name, str(req.get("text", "")).strip()
+        if name:
+            if Path(name).suffix.lower() not in self.TYPES:
+                raise ValueError("Choose a PDF, EPUB, Word, HTML or text file.")
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / ("file" + Path(name).suffix.lower())
+                f.write_bytes(base64.b64decode(req["data"], validate=True))
+                _, chapters = sources.book(str(f))
+        else:
+            chapters = [{"title": "", "text": text}]
+        lang = language("\n".join(c["text"][:4000] for c in chapters[:5]))
+        lines = one_file(chapters, lang)
+        if not lines:
+            raise ValueError("There is nothing to read in that.")
+        title = Path(name).stem or text[:40]
+        stem = re.sub(r"[^\w .-]+", "", title).strip(" .")[:80] or "Read4U"
+        folder = music() / "Read4U"
+        folder.mkdir(parents=True, exist_ok=True)
+        out = next(p for n in range(1, 10000) if not (p := folder / (stem + (f" ({n})" if n > 1 else "") + ".mp3")).exists())
+        self.job = job = {"running": True, "done": 0, "total": len(lines), "path": str(out)}
+        label = str(req.get("voice") or "studio")
+        config.voice(label, lang=lang)  # an unknown voice shows up now, not in the thread
+
+        def run():
+            try:
+                with self.preview.lock:
+                    save_audio(self.preview.load(label, lang), title, lines, out, lambda done, _: job.update(done=done))
+            except (Exception, SystemExit) as e:
+                job["error"] = str(e) or type(e).__name__
+            job["running"] = False
+        threading.Thread(target=run, daemon=True).start()
+        return job
+
+
+def music() -> Path:
+    if shutil.which("xdg-user-dir"):
+        found = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True).stdout.strip()
+        if found and Path(found) != Path.home():  # that is its answer when none is set
+            return Path(found)
+    return Path.home() / "Music"
+
+
 def make_server() -> tuple[ThreadingHTTPServer, str]:
     token, preview = secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
-    actions = {"/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
+    saver = Saver(preview)
+    actions = {"/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
                "/api/reading": set_reading}
 
     class Handler(BaseHTTPRequestHandler):
@@ -243,6 +309,8 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
                 self.reply(200, page, "text/html; charset=utf-8")
             elif self.path == "/api/state":
                 self.api(state)
+            elif self.path == "/api/job":
+                self.api(lambda: saver.job)
             else:
                 self.reply(404, b"{}")
 
@@ -262,14 +330,12 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
-    server.busy, server.seen = 0, time.monotonic()
+    server.busy, server.seen, server.saver = 0, time.monotonic(), saver
     return server, token
 
 
 def window(url: str):
     """The page in a window of its own (a Chromium-family browser's app mode), else a browser tab."""
-    import shutil
-    import subprocess
     edge = Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"
     for exe in ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "vivaldi", "msedge"):
         found = shutil.which(exe) or (str(edge) if exe == "msedge" and edge.exists() else None)
@@ -284,7 +350,7 @@ def main():
     server, token = make_server()
 
     def watch():
-        while server.busy or time.monotonic() - server.seen < IDLE:
+        while server.busy or server.saver.job.get("running") or time.monotonic() - server.seen < IDLE:
             time.sleep(5)
         server.shutdown()
     threading.Thread(target=watch, daemon=True).start()

@@ -19,6 +19,8 @@
   label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
   input[type=text], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
     font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--control); }
+  fieldset { border: 1px solid var(--line); border-radius: var(--control); margin: .75rem 0; } legend { font-weight: 600; }
+  progress { width: 100%; height: 1rem; margin-top: .75rem; accent-color: var(--accent); }
   input[type=range] { display: block; width: 100%; height: 2rem; accent-color: var(--accent); }
   input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .25rem; accent-color: var(--accent); }
   button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .4rem 1rem; border-radius: var(--control); border: 1px solid var(--line);
@@ -96,7 +98,25 @@
         <datalist id="fonts"><option value="OpenDyslexic"><option value="Atkinson Hyperlegible"><option value="Lexend"></datalist></label>
     </div>
     <label class="check"><input type="checkbox" id="focus"> Hover to read: darken everything but the line being read</label>
+    <fieldset><legend>Leave out</legend>
+      <label class="check"><input type="checkbox" data-skip="citations"> Citations, like [12] or (Smith, 2020)</label>
+      <label class="check"><input type="checkbox" data-skip="urls"> Web addresses</label>
+      <label class="check"><input type="checkbox" data-skip="brackets"> Everything in brackets</label>
+    </fieldset>
     <p class="msg" id="reading-msg" role="status"></p>
+  </section>
+
+  <section aria-labelledby="h-save">
+    <h2 id="h-save">Save as audio</h2>
+    <p class="dim">Makes an MP3 in your music folder. Long books take a while; you can close this page meanwhile.</p>
+    <form id="saving">
+      <label>Text <textarea id="save-text" rows="3"></textarea></label>
+      <label>Or a file (PDF, EPUB, Word, HTML, text) <input type="file" id="save-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md"></label>
+      <label>Voice <select id="save-voice"></select></label>
+      <button class="main" id="save-go">Save as MP3</button>
+      <progress id="save-bar" hidden aria-label="How far it is"></progress>
+      <p class="msg" id="save-msg" role="status"></p>
+    </form>
   </section>
 
   <section aria-labelledby="h-look">
@@ -157,6 +177,10 @@ async function refresh() {
   $("device").value = S.device;
   for (const k of READING) $(k)[$(k).type === "checkbox" ? "checked" : "value"] = S[k];
   $("speed").oninput(); $("text_size").oninput();
+  document.querySelectorAll("[data-skip]").forEach(b => b.checked = S.skip.includes(b.dataset.skip));
+  const chosen = $("save-voice").value;
+  $("save-voice").replaceChildren(option("", "The audiobook voice"), ...[...S.voices.map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
+  $("save-voice").value = chosen;
   look(S.theme);
   $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
   const engine = $("engine").value;
@@ -274,7 +298,7 @@ $("clone").onsubmit = async ev => {
   $("save").disabled = true;
   const lang = $("lang").value;
   try {
-    const b64 = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1]); f.onerror = no; f.readAsDataURL(wav); });
+    const b64 = await base64(wav);
     const { label } = await api("voice", { name: $("name").value, engine: $("engine").value, lang, wav: b64,
       text: $("text-row").dataset.own ? $("text").value : S.passages[lang] });
     wav = null; $("clone").reset(); $("take").hidden = true; $("text-row").hidden = true; $("lang").onchange(); say("take-msg", "");
@@ -299,8 +323,34 @@ for (const k of READING) $(k).onchange = async () => {  // each one saves itself
   try { await api("reading", { [k]: v }); say("reading-msg", "Saved."); }
   catch (e) { say("reading-msg", e.message, true); }
 };
+document.querySelectorAll("[data-skip]").forEach(b => b.onchange = async () => {
+  const skip = [...document.querySelectorAll("[data-skip]:checked")].map(x => x.dataset.skip);
+  try { await api("reading", { skip }); say("reading-msg", "Saved."); } catch (e) { say("reading-msg", e.message, true); }
+});
+const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1] ?? ""); f.onerror = no; f.readAsDataURL(blob); });
+async function watchSave() {
+  let job;
+  do {
+    job = await api("job");
+    if (!job.path) return;
+    $("save-go").disabled = job.running; $("save-bar").hidden = !job.running; $("save-bar").max = job.total; $("save-bar").value = job.done;
+    if (job.running) { say("save-msg", job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
+  } while (job.running);
+  say("save-msg", job.error || `Saved: ${job.path}`, !!job.error);
+}
+$("saving").onsubmit = async ev => {
+  ev.preventDefault();
+  const file = $("save-file").files[0], text = $("save-text").value;
+  if (!file && !text.trim()) return say("save-msg", "Type something or choose a file first.", true);
+  if (file && file.size > 24e6) return say("save-msg", "That file is too large for this page. Use: r4u save FILE OUT.mp3", true);
+  $("save-go").disabled = true; say("save-msg", "Opening it…");
+  try {
+    await api("save", { voice: $("save-voice").value, ...(file ? { name: file.name, data: await base64(file) } : { text }) });
+    await watchSave();
+  } catch (e) { say("save-msg", e.message, true); $("save-go").disabled = false; }
+};
 $("sample").value = SAMPLE.en;
-refresh().then(() => $("lang").onchange()).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });
+refresh().then(() => { $("lang").onchange(); return watchSave(); }).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
 $("theme").onchange = async () => {
   try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }

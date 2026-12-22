@@ -10,6 +10,8 @@ dependencies = [
   "numpy",
   "sounddevice",
   "pymupdf",
+  "soundfile",    # `r4u save`: mp3, ogg, flac
+  "trafilatura",  # the article on a web page, without the menus
   "dbus-fast; sys_platform == 'linux'",  # media keys (MPRIS)
   "tomlkit",  # `r4u setup` edits config.toml without losing comments
   "pystray; sys_platform == 'win32'",  # `r4u tray`

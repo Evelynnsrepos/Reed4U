@@ -7,6 +7,7 @@
     text_size = 26           # in that strip, 14 to 60
     font = "OpenDyslexic"    # in that strip; empty: the theme's font
     focus = false            # hover to read: darken everything but the line being read
+    skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
     theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
@@ -29,7 +30,7 @@ import tomllib
 from pathlib import Path
 
 DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
-DEFAULT = {"live": "kokoro", "device": "auto", "caption": True, "text_size": 26, "font": "", "focus": False,
+DEFAULT = {"live": "kokoro", "device": "auto", "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
            "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"}}}
 
@@ -71,6 +72,11 @@ def speed(cfg: dict | None = None) -> float:
         return min(max(float((cfg or load()).get("speed", 1)), .5), 4.0)
     except (TypeError, ValueError):
         return 1.0
+
+
+def skip(cfg: dict | None = None) -> tuple:
+    chosen = (cfg or load())["skip"]
+    return tuple(chosen) if isinstance(chosen, list) else ()
 
 
 def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:

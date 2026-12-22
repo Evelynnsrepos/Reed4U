@@ -13,7 +13,12 @@ from .daemon import state_file
 
 USAGE = """usage:
   r4u "text"            read text            cmd | r4u     read piped text
-  r4u FILE [--pages 3-10]                    read a .pdf, .txt or .md file
+  r4u FILE|URL [--pages 3-10] [--start]      read a PDF, EPUB, Word, HTML or text file, or a web page;
+                        goes on where you stopped, --start reads from the beginning
+  r4u add FILE|URL|TEXT|sel|clip             read this after what is being read now
+  r4u queue [next | clear]                   what comes after it; go on with the next one; empty it
+  r4u save FILE|URL|TEXT OUT.mp3 [--voice LABEL] [--lang de] [--force]
+                        save as audio with the audiobook voice (mp3, ogg, opus, flac, wav)
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
@@ -37,7 +42,7 @@ USAGE = """usage:
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given
-  r4u extract BOOK.pdf  chapters (from the PDF outline) as JSON sentences, for audiobook makers
+  r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers
   r4u bench FILE|TEXT [--voices a,b] [--out DIR]
                         voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
                         (use ; between voices when a description contains commas)
@@ -49,6 +54,7 @@ def request(cmd: str, **kw) -> dict:
         try:
             st = json.loads(state_file().read_text())
             with socket.create_connection(("127.0.0.1", st["port"]), timeout=5) as s:
+                s.settimeout(60)  # a whole book takes the daemon a moment to split
                 s.sendall(json.dumps({"cmd": cmd, "token": st["token"], **kw}).encode() + b"\n")
                 return json.loads(s.makefile().readline())
         except (OSError, ValueError, KeyError):
@@ -150,7 +156,7 @@ LEAD_IN, AFTER_TITLE, TAIL = 0.75, 1.6, 2.0
 
 
 def synth(args: list[str]):
-    from .textprep import language, script
+    from .textprep import language
     lang = _opt(args, "--lang")
     if "--info" not in args:
         text = sys.stdin.read()  # whole chapter: paragraphs (blank lines) set the pauses
@@ -175,41 +181,107 @@ def synth(args: list[str]):
         out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int(pause * r)))
         out.flush()
 
-    lines = script(text, lang)
-    title = _opt(args, "--title")
-    if title:  # a chapter, read like an audiobook: lead-in, title, a breath, the text, a longer tail
-        if lines and re.sub(r"\W", "", lines[0][0]).lower() == re.sub(r"\W", "", title).lower():
-            lines = lines[1:]  # the chapter text starts with its own title already
-        say("", LEAD_IN)
-        if not re.fullmatch(r"Start|Pages \d+-\d+", title):  # names extract made up, not the book's
-            say(title, AFTER_TITLE)
-    for s, pause in lines:
+    for s, pause in narration([{"title": _opt(args, "--title") or "", "text": text}], lang):
         say(s, pause)
-    if title:
-        say("", TAIL)
 
 
-def _with_paragraphs(text: str, lang: str) -> list[str]:
+def narration(chapters: list[dict], lang: str) -> list[tuple[str, float]]:
+    """(sentence, pause after it) the way an audiobook goes. A chapter with a title gets a lead-in, the title,
+    a breath, the text and a longer tail; an empty sentence is just the pause."""
+    from . import config
+    from .textprep import chapter
+    out = []
+    for c in chapters:
+        name, lines = chapter(c["title"], c["text"], lang, config.skip())
+        if c["title"]:
+            out += [("", LEAD_IN)] + ([(name, AFTER_TITLE)] if name else []) + lines + [("", TAIL)]
+        else:
+            out += lines
+    return out
+
+
+FORMATS = {".mp3": ("MP3", None), ".ogg": ("OGG", "VORBIS"), ".opus": ("OGG", "OPUS"), ".flac": ("FLAC", None), ".wav": ("WAV", None)}
+
+
+def one_file(chapters: list[dict], lang: str) -> list[tuple[str, float]]:
+    """narration() for a single audio file: no breaks where `sources` only cut a PDF into parts."""
+    from .textprep import MADE_UP
+    return narration([{**c, "title": "" if MADE_UP.fullmatch(c["title"]) else c["title"]} for c in chapters], lang)
+
+
+def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, progress=lambda done, total: None):
+    """Written next to `out` first, so a half-finished file never looks like a whole one."""
+    import numpy as np
+    import soundfile
+    kind, subtype = FORMATS[out.suffix.lower()]
+    tmp = out.with_name(f".{out.name}.part")
+    try:
+        with soundfile.SoundFile(str(tmp), "w", engine.rate, 1, subtype=subtype, format=kind) as f:
+            if title:
+                f.title = title
+            for i, (s, pause) in enumerate(lines):
+                progress(i, len(lines))
+                if s:
+                    f.write(np.clip(engine.synth(s), -1, 1))
+                f.write(np.zeros(int(pause * engine.rate), np.float32))
+        os.replace(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save(args: list[str]):
+    from .textprep import language
+    rest = [a for i, a in enumerate(args) if not a.startswith("--") and (not i or args[i - 1] not in ("--voice", "--lang"))]
+    if len(rest) != 2 or Path(rest[1]).suffix.lower() not in FORMATS:
+        raise SystemExit("r4u: like this: r4u save notes.pdf notes.mp3 (or .ogg, .opus, .flac, .wav)")
+    out = Path(rest[1]).expanduser()
+    if out.exists() and "--force" not in args:
+        raise SystemExit(f"r4u: {out} is already there; add --force to replace it")
+    what = source(rest[0])
+    chapters = what.get("chapters") or [{"title": "", "text": what["text"]}]
+    lang = _opt(args, "--lang") or language("\n".join(c["text"][:4000] for c in chapters[:5]))
+    lines = one_file(chapters, lang)
+    if not lines:
+        raise SystemExit("r4u: there is nothing to read in that")
+
+    def progress(done, total):
+        print(f"\rr4u: sentence {done + 1} of {total}", end="", file=sys.stderr, flush=True)
+    save_audio(_engine(_opt(args, "--voice") or "studio", lang), what.get("title", ""), lines, out, progress)
+    print(f"\rSaved {out}" + " " * 20, file=sys.stderr)
+
+
+def source(what: str, pages: str | None = None) -> dict:
+    """What a person points at, as the fields of a `say` request: a file, a web address, sel, clip or plain text."""
+    from .documents import URL
+    if what in ("sel", "clip"):
+        return {"text": sources.selection(primary=what == "sel")}
+    if URL.fullmatch(what) or os.path.isfile(what):  # not Path.is_file(): long text raises there
+        title, chapters = sources.book(what, pages)
+        key = what if URL.fullmatch(what) else str(Path(what).resolve())
+        return {"chapters": chapters, "title": title, "key": key + (f"#{pages}" if pages else "")}
+    return {"text": what}
+
+
+def _with_paragraphs(text: str, lang: str, skip=()) -> list[str]:
     """Sentences with "" after each paragraph: joined by newlines that is a blank line, which synth
     turns back into a paragraph pause."""
     from .textprep import PARAGRAPH, script
     out = []
-    for s, pause in script(text, lang):
+    for s, pause in script(text, lang, skip):
         out += [s, ""] if pause >= PARAGRAPH else [s]
     return out[:-1] if out and out[-1] == "" else out
 
 
 def extract(args: list[str]):
     """Book -> JSON chapters of clean sentences, for apps (Tympanicz) that turn it into an audiobook."""
-    from .textprep import language, sentences
+    from . import config
+    from .textprep import language
     path = next(a for a in args if not a.startswith("--"))
-    if path.lower().endswith(".pdf"):
-        title, chapters = sources.pdf_chapters(path)
-    else:
-        title, chapters = Path(path).stem, [{"title": Path(path).stem, "text": sources.read_file(path)}]
+    title, chapters = sources.book(path)
+    chapters = [{**c, "title": c["title"] or title} for c in chapters]
     lang = _opt(args, "--lang") or language(" ".join(c["text"][:2000] for c in chapters[:5]))
     json.dump({"title": title, "lang": lang,
-               "chapters": [{"title": c["title"], "sentences": _with_paragraphs(c["text"], lang)} for c in chapters]},
+               "chapters": [{"title": c["title"], "sentences": _with_paragraphs(c["text"], lang, config.skip())} for c in chapters]},
               sys.stdout, ensure_ascii=False)
 
 
@@ -304,6 +376,21 @@ def main(argv=None):
         return
     if cmd == "extract":
         return extract(args[1:])
+    start_over = "--start" in args
+    if start_over:
+        args.remove("--start")
+        cmd = args[0] if args else None
+    if cmd == "save":
+        return save(args[1:])
+    if cmd == "queue":
+        if args[1:] not in ([], ["next"], ["clear"]):
+            raise SystemExit("r4u: r4u queue, r4u queue next or r4u queue clear")
+        if args[1:]:
+            request("queue", what=args[1])
+        else:
+            st = request("status")
+            print("\n".join([f"now: {st['title'] or st['current']}"] * bool(st["speaking"]) + st.get("queue", [])) or "nothing is waiting")
+        return
     if cmd == "speed":
         return speed(args[1] if len(args) > 1 else None)
     if cmd in ("stop", "pause", "resume", "quit", "next", "back"):
@@ -317,10 +404,14 @@ def main(argv=None):
         reply = toggle(lambda: sources.selection(primary=False))
     elif cmd is None:
         reply = request("say", text=sys.stdin.read())
-    elif len(args) == 1 and os.path.isfile(cmd):  # not Path.is_file(): long text raises there
-        reply = request("say", text=sources.read_file(cmd, pages), title=Path(cmd).stem)
+    elif cmd == "add" and len(args) > 1:
+        reply = request("say", **source(args[1] if len(args) == 2 else " ".join(args[1:]), pages), queue=True)
+        if reply.get("queued"):
+            print(f"{reply['queued']} waiting")
     else:
-        reply = request("say", text=" ".join(args))
+        reply = request("say", **source(cmd if len(args) == 1 else " ".join(args), pages), start_over=start_over)
+        if reply.get("from"):
+            print(f"Going on at sentence {reply['from'] + 1} of {reply['sentences']} (--start reads from the beginning)")
     if cmd in ("sel", "clip") and reply.get("sentences"):
         caption()
     if not reply.get("ok"):

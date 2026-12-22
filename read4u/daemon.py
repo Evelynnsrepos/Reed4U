@@ -8,6 +8,7 @@ import secrets
 import socketserver
 import sys
 import threading
+import zlib
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import config, engines
-from .textprep import language, script
+from .textprep import HEADING, chapter, language
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
 
@@ -34,7 +35,57 @@ class Doc:
     parts: list            # (sentence, pause after it)
     lang: str = "en"
     title: str = ""
+    key: str = ""          # the file or address, to go on where it stopped; empty: not kept
     audio: dict = field(default_factory=dict)  # the sentences around the current one, so going back is instant
+
+
+def make_doc(chapters: list[dict], title: str = "", key: str = "") -> Doc:
+    lang, skip, parts = language("\n".join(c["text"][:4000] for c in chapters[:5])), config.skip(), []
+    for c in chapters:
+        name, lines = chapter(c["title"], c["text"], lang, skip)
+        parts += ([(name, HEADING)] if name else []) + lines
+    return Doc(parts, lang, title, key)
+
+
+class Places:
+    """Where you stopped in each file, by path. Only the number of the sentence and a checksum of it are
+    kept; when the file has changed, the sentence is looked for again."""
+    KEEP = 200
+    SHORT = 10  # sentences: such a text just starts over
+
+    def __init__(self):
+        self.path = state_file().with_name("places.json")
+
+    def _all(self) -> dict:
+        try:
+            got = json.loads(self.path.read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def _sum(sentence: str) -> int:
+        return zlib.crc32(sentence.encode())
+
+    def find(self, doc: Doc) -> int:
+        i, checksum = self._all().get(doc.key) or (0, 0)
+        if not i or (i < len(doc.parts) and self._sum(doc.parts[i][0]) == checksum):
+            return i
+        same = [n for n, (s, _) in enumerate(doc.parts) if self._sum(s) == checksum]
+        return min(same, key=lambda n: abs(n - i), default=0)
+
+    def keep(self, doc: Doc, i: int | None):
+        """None: read to the end, so it starts over next time."""
+        if not doc.key or len(doc.parts) < self.SHORT:
+            return
+        got = self._all()
+        got.pop(doc.key, None)
+        if i:
+            got[doc.key] = [i, self._sum(doc.parts[i][0])]
+        tmp = self.path.with_name("places.json.tmp")
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(dict(list(got.items())[-self.KEEP:]), f)
+        os.replace(tmp, self.path)
 
 
 class Speaker:
@@ -48,6 +99,8 @@ class Speaker:
         self._running.set()
         self.doc = None
         self.index = 0
+        self.queue: list[Doc] = []
+        self.places = Places()
         self.speed = config.speed()
         self._played = 0.0   # seconds of the current sentence that have been heard
         self._words = []     # [(seconds, word number)] of the current sentence
@@ -74,15 +127,30 @@ class Speaker:
     def paused(self) -> bool:
         return self.speaking and not self._running.is_set()
 
-    def say(self, text: str, title: str = "") -> int:
-        lang = language(text)
-        doc = Doc(script(text, lang), lang, title)
+    def say(self, doc: Doc, start_over=False, queue=False) -> dict:
         with self._lock:
+            if queue and self.speaking:
+                if doc.parts:
+                    self.queue.append(doc)
+                return {"sentences": len(doc.parts), "queued": len(self.queue)}
             self.stop()
-            if doc.parts:
-                self.doc = doc
-                self._play(0)
-        return len(doc.parts)
+            if start_over:
+                self.places.keep(doc, None)
+            return {"sentences": len(doc.parts), "from": self._begin(doc) if doc.parts else 0}
+
+    def _begin(self, doc: Doc) -> int:
+        self.doc = doc
+        i = self.places.find(doc) if doc.key else 0
+        self._play(i)
+        return i
+
+    def next_doc(self):
+        """What waits in the queue, or silence."""
+        with self._lock:
+            if self.queue:
+                self._begin(self.queue.pop(0))
+            else:
+                self.stop()
 
     def _play(self, i: int):
         """(Re)start the current doc at sentence i."""
@@ -99,6 +167,7 @@ class Speaker:
             self._running.set()
             self.speaking = False
             self.current = ""
+            self.queue.clear()
 
     def pause(self):
         self._running.clear()
@@ -107,7 +176,7 @@ class Speaker:
         self._running.set()
 
     def skip(self, by: int):
-        """by sentences, back or forward; past the end it stops."""
+        """by sentences, back or forward; past the end comes the next in the queue."""
         with self._lock:
             if not self.speaking:
                 return
@@ -115,7 +184,8 @@ class Speaker:
             if i < len(self.doc.parts):
                 self._play(i)
             else:
-                self.stop()
+                self.places.keep(self.doc, None)
+                self.next_doc()
 
     def set_speed(self, speed: float):
         with self._lock:
@@ -179,6 +249,10 @@ class Speaker:
                             break
                         self.index, self.current = i, doc.parts[i][0]
                         self._played, self._words = 0.0, words
+                    try:
+                        self.places.keep(doc, i)
+                    except OSError as e:  # a full disk is no reason to stop reading
+                        print(f"read4ud: can't keep the place: {e}", file=sys.stderr)
                     for at in range(0, len(audio), BLOCK):
                         self._running.wait()
                         if gen != self._gen:
@@ -195,7 +269,8 @@ class Speaker:
             return
         with self._lock:
             if gen == self._gen:
-                self.speaking, self.current = False, ""
+                self.places.keep(doc, None)
+                self.next_doc()
 
     def status(self) -> dict:
         with self._lock:
@@ -203,7 +278,8 @@ class Speaker:
             return {"speaking": self.speaking, "paused": self.paused, "current": self.current, "speed": self.speed,
                     "title": self.doc.title if self.speaking else "", "i": self.index,
                     "word": self._words[max(word, 0)][1] if self._words else None,
-                    "n": len(self.doc.parts) if self.speaking else 0}
+                    "n": len(self.doc.parts) if self.speaking else 0,
+                    "queue": [d.title or d.parts[0][0] for d in self.queue]}
 
 
 class _SilentOut:
@@ -234,12 +310,20 @@ def _output(rate: int):
 def handle(speaker: Speaker, req: dict) -> dict:
     cmd = req.get("cmd")
     if cmd == "say":
-        return {"ok": True, "sentences": speaker.say(str(req.get("text", "")), str(req.get("title", "")))}
+        chapters = req.get("chapters") or [{"title": "", "text": str(req.get("text", ""))}]
+        doc = make_doc(chapters, str(req.get("title", "")), str(req.get("key", "")))
+        return {"ok": True, **speaker.say(doc, bool(req.get("start_over")), bool(req.get("queue")))}
     if cmd in ("stop", "pause", "resume"):
         getattr(speaker, cmd)()
         return {"ok": True}
     if cmd in ("next", "back"):
         speaker.skip(1 if cmd == "next" else -1)
+        return {"ok": True}
+    if cmd == "queue":  # what: "next" goes on with the next one, "clear" empties it
+        if req.get("what") == "next" and speaker.speaking:
+            speaker.next_doc()
+        elif req.get("what") == "clear":
+            speaker.queue.clear()
         return {"ok": True}
     if cmd == "speed":
         speaker.set_speed(float(req["speed"]))
@@ -259,7 +343,7 @@ def serve():
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
             try:
-                req = json.loads(self.rfile.readline(1 << 22))
+                req = json.loads(self.rfile.readline(1 << 26))
             except ValueError:
                 return
             if not secrets.compare_digest(str(req.get("token", "")), token):

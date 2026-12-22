@@ -501,3 +501,189 @@ def test_reading_settings_are_checked(setup_page):
     for bad in ({"speed": 9}, {"speed": True}, {"font": "x; }"}, {"live": "nobody"}, {"text_size": 500}):
         assert call("/api/reading", bad)[0] == 400
     assert json.loads(call("/api/state")[1])["font"] == "OpenDyslexic"
+
+
+def _make_epub(path, drm=False):
+    import zipfile
+    page = lambda body: f"<html><head><title>x</title><style>p{{}}</style></head><body>{body}</body></html>"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                   '<rootfile full-path="OEBPS/book.opf"/></rootfiles></container>')
+        items = "".join(f'<item id="c{i}" href="text/c%20{i}.xhtml" media-type="application/xhtml+xml"/>' for i in (1, 2, 3))
+        z.writestr("OEBPS/book.opf", '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                   f'<dc:title>Two Tales</dc:title></metadata><manifest>{items}<item id="nav" href="nav.xhtml" properties="nav" '
+                   'media-type="application/xhtml+xml"/></manifest><spine><itemref idref="nav"/>'
+                   '<itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/></spine></package>')
+        z.writestr("OEBPS/nav.xhtml", page('<nav><a href="text/c%201.xhtml#top">The <b>First</b></a><a href="text/c%203.xhtml">The Second</a></nav>'))
+        z.writestr("OEBPS/text/c 1.xhtml", page('<h1>The First</h1><p>It be<em>gan</em>.<sup>1</sup></p><script>no()</script><p>Then <br/>more.</p>'))
+        z.writestr("OEBPS/text/c 2.xhtml", page("<p>It went on.</p>"))
+        z.writestr("OEBPS/text/c 3.xhtml", page("<h1>The Second</h1><p>The end &amp; all.</p>"))
+        if drm:
+            z.writestr("META-INF/rights.xml", "<rights/>")
+
+
+def test_epub_chapters(tmp_path):
+    from read4u import sources
+    _make_epub(tmp_path / "b.epub")
+    title, chapters = sources.book(str(tmp_path / "b.epub"))
+    assert title == "Two Tales" and [c["title"] for c in chapters] == ["The First", "The Second"]
+    assert sentences(chapters[0]["text"]) == ["The First", "It began.", "Then more.", "It went on."]
+    assert sentences(chapters[1]["text"]) == ["The Second", "The end & all."]
+    _make_epub(tmp_path / "locked.epub", drm=True)
+    with pytest.raises(SystemExit, match="DRM"):
+        sources.book(str(tmp_path / "locked.epub"))
+    (tmp_path / "bad.epub").write_text("nope")
+    with pytest.raises(SystemExit):
+        sources.book(str(tmp_path / "bad.epub"))
+
+
+def test_word_file(tmp_path):
+    import zipfile
+    from read4u import sources
+    p = lambda text, style="": f'<w:p><w:pPr>{style and f"""<w:pStyle w:val="{style}"/>"""}</w:pPr><w:r><w:t>{text[:3]}</w:t></w:r><w:r><w:t>{text[3:]}</w:t></w:r></w:p>'
+    with zipfile.ZipFile(tmp_path / "a.docx", "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                   + p("Before it.") + p("Teil Eins", "berschrift1") + p("Hello there.") + p("Bye.") + "</w:body></w:document>")
+    title, chapters = sources.book(str(tmp_path / "a.docx"))
+    assert title == "a" and [c["title"] for c in chapters] == ["Start", "Teil Eins"]
+    assert sentences(chapters[1]["text"]) == ["Hello there.", "Bye."]
+    (tmp_path / "x.bin").write_bytes(b"\0\1\2")
+    with pytest.raises(SystemExit, match="can't read .bin"):
+        sources.book(str(tmp_path / "x.bin"))
+
+
+def test_web_page_without_its_menus(tmp_path):
+    import http.server
+    import threading
+    from read4u import sources
+    body = " ".join(["The lamp had burned for forty years and nobody thought it would ever stop."] * 6)
+    page = (f"<html><head><title>The Lamp</title></head><body><nav><a href='/'>Home</a><a href='/x'>Subscribe now</a></nav>"
+            f"<article><h1>The Lamp</h1><p>{body}</p><p>{body}</p></article><footer>Cookie settings</footer></body></html>").encode()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200 if self.path == "/a" else 404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, *_):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    os.environ["no_proxy"] = "127.0.0.1"
+    title, [chapter] = sources.book(base + "/a")
+    assert title == "The Lamp" and "forty years" in chapter["text"]
+    assert "Subscribe" not in chapter["text"] and "Cookie" not in chapter["text"]
+    with pytest.raises(SystemExit, match="can't open"):
+        sources.book(base + "/missing")
+    server.shutdown()
+
+
+@pytest.mark.skipif(not __import__("shutil").which("tesseract"), reason="needs tesseract")
+def test_scanned_pdf(tmp_path, monkeypatch):
+    import pymupdf
+    from read4u import documents, sources
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    plain, scan = pymupdf.open(), pymupdf.open()
+    for text in ("The first page was scanned.", "The second page as well."):
+        plain.new_page().insert_text((72, 100), text, fontsize=20)
+        scan.new_page().insert_image(plain[-1].rect, pixmap=plain[-1].get_pixmap(dpi=150))
+    scan.save(tmp_path / "scan.pdf")
+    want = ["The first page was scanned.", "The second page as well."]
+    assert sentences(sources.read_file(str(tmp_path / "scan.pdf"))) == want
+    monkeypatch.setattr(documents.subprocess, "run", None)  # the second time it is known
+    assert sentences(sources.read_file(str(tmp_path / "scan.pdf"))) == want
+    assert sentences(sources.read_file(str(tmp_path / "scan.pdf"), "2")) == want[1:]
+    with pytest.raises(SystemExit, match="2 pages"):
+        sources.read_file(str(tmp_path / "scan.pdf"), "7")
+
+
+def test_leaving_things_out():
+    text = ("It works [12], as shown (Smith, 2020; Lee et al., 2021, p. 4). See https://example.org/a(b)?q=x. "
+            "The rest (all of it) stays (in May 2020 too) [3, 5-7].")
+    assert sentences(text, "en")[-2:] == ["See https://example.org/a(b)?q=x.",
+                                      "The rest (all of it) stays (in May 2020 too) [3, 5-7]."]
+    assert " ".join(sentences(text, "en", ("citations", "urls"))) == "It works, as shown. See. The rest (all of it) stays (in May 2020 too)."
+    assert " ".join(sentences(text, "en", ("urls", "brackets"))) == "It works, as shown. See. The rest stays."
+
+
+def test_goes_on_where_it_stopped(running_daemon, tmp_path):
+    from read4u import cli
+    book = tmp_path / "notes.txt"
+    lines = [f"Line number {i} " + "word " * 30 + "end." for i in range(20)]
+    book.write_text("\n\n".join(lines))
+    say = lambda **kw: request("say", **cli.source(str(book)), **kw)
+    assert say()["from"] == 0
+    for _ in range(7):
+        request("next")
+    assert _wait(lambda s: s["i"] == 7 and s["title"] == "notes")
+    time.sleep(.3)
+    request("stop")
+    assert say()["from"] == 7
+    request("stop")
+    book.write_text("\n\n".join(["Something new.", "And more."] + lines))
+    assert say()["from"] == 9  # the same sentence, now further down
+    request("stop")
+    assert say(start_over=True)["from"] == 0
+    for _ in range(25):
+        request("next")
+    assert not request("status")["speaking"] and say()["from"] == 0  # read to the end: starts over
+    kept = tmp_path / "read4u" / "places.json"
+    assert kept.stat().st_mode & 0o777 == 0o600 and "Line number" not in kept.read_text()
+
+
+def test_queue(running_daemon):
+    request("say", text="First one. " + "word " * 100)
+    assert request("say", text="Second one. " * 3, queue=True)["queued"] == 1
+    assert request("say", text="Third.", title="The Third", queue=True)["queued"] == 2
+    assert request("status")["queue"] == ["Second one.", "The Third"]
+    request("queue", what="next")
+    assert request("status")["current"].startswith("Second") and request("status")["queue"] == ["The Third"]
+    assert _wait(lambda s: s["title"] == "The Third") and _wait(lambda s: not s["speaking"])
+    assert "queued" not in request("say", text="word " * 100, queue=True)  # nothing was being read
+    request("say", text="Later.", queue=True)
+    request("stop")
+    assert request("status")["queue"] == [] and not request("status")["speaking"]
+
+
+def test_save_as_audio(tmp_path):
+    import soundfile
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "save", *a], env=env, capture_output=True, text=True)
+    _make_epub(tmp_path / "b.epub")
+    for kind in ("mp3", "ogg", "opus", "flac", "wav"):
+        out = tmp_path / f"b.{kind}"
+        assert r4u(str(tmp_path / "b.epub"), str(out)).returncode == 0
+        assert 10 < soundfile.info(str(out)).duration < 14  # two chapters: 2 x (0.75 + 1.6 + 2) of silence and more
+    assert soundfile.SoundFile(str(tmp_path / "b.mp3")).title == "Two Tales"
+    assert "already there" in r4u("Hello.", str(tmp_path / "b.mp3")).stderr
+    assert r4u("Hello.", str(tmp_path / "b.mp3"), "--force").returncode == 0
+    assert r4u("Hello.", str(tmp_path / "b.doc")).returncode != 0
+    assert r4u("Hello.", str(tmp_path / "c.mp3"), "--voice", "nobody").returncode != 0
+    assert not list(tmp_path.glob("*.part")) and not list(tmp_path.glob(".*.part")) and not (tmp_path / "c.mp3").exists()
+
+
+def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
+    import base64
+    from pathlib import Path
+    from read4u import ui
+    call, _ = setup_page
+    monkeypatch.setattr(ui, "music", lambda: tmp_path / "Music")
+
+    def save(**req):
+        status, body = call("/api/save", req)
+        for _ in range(100):
+            job = json.loads(call("/api/job")[1])
+            if not job.get("running"):
+                break
+            time.sleep(.05)
+        return status, job
+    data = base64.b64encode(b"Hello there.").decode()
+    status, job = save(name="../../My notes.txt", data=data)
+    assert status == 200 and "error" not in job and Path(job["path"]) == tmp_path / "Music" / "Read4U" / "My notes.mp3"
+    assert Path(job["path"]).stat().st_size > 100
+    assert save(name="My notes.txt", data=data)[1]["path"].endswith("My notes (2).mp3")
+    assert save(text="Hi: you/there!")[1]["path"].endswith("Hi youthere.mp3")
+    assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400

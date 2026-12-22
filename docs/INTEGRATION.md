@@ -28,10 +28,13 @@ An app offers both and remembers the choice:
 | `r4u setup` | Opens Read4U's own settings window: cloning, voices, who reads what. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle` or `speaking: …`. |
 | `r4u next` / `back` / `speed [N\|+\|-]` | Skip a sentence, go back one, print or set the reading speed (0.5 to 4). |
-| `r4u follow` | One line of JSON per change until the reading ends: `{speaking, paused, current, i, n, word, speed, title}`. `i` of `n` is the sentence, `word` the number of the word in `current` split at spaces (null when the voice has no word timing). |
+| `r4u follow` | One line of JSON per change until the reading ends: `{speaking, paused, current, i, n, word, speed, title, queue}`. `i` of `n` is the sentence, `word` the number of the word in `current` split at spaces (null when the voice has no word timing), `queue` the titles waiting. |
+| `r4u FILE\|LINK\|TEXT [--start]` | Read a PDF, EPUB, Word, HTML or text file or a web page; goes on where it stopped, `--start` starts over. |
+| `r4u add FILE\|LINK\|TEXT\|sel\|clip` / `r4u queue [next\|clear]` | Read it next / print the queue, skip to the next one, empty it. |
+| `r4u save FILE\|LINK\|TEXT OUT.mp3 [--voice LABEL] [--lang de] [--force]` | Save as audio (mp3, ogg, opus, flac, wav). |
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
-| `r4u extract BOOK.pdf` | `{title, lang, chapters: [{title, sentences}]}` as JSON. |
+| `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. |
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
 `pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `next`,

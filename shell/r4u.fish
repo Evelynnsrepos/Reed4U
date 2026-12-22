@@ -12,6 +12,13 @@ complete -c r4u -n __fish_use_subcommand -a speed -d 'Reading speed: 0.5 to 4, +
 complete -c r4u -n __fish_use_subcommand -a caption -d 'Show the sentence being read (on, off: with the hotkey)'
 complete -c r4u -n '__fish_seen_subcommand_from caption' -a 'on off'
 complete -c r4u -n __fish_use_subcommand -a follow -d 'What is being read, as JSON lines'
+complete -c r4u -n __fish_use_subcommand -a add -d 'Read this next'
+complete -c r4u -n '__fish_seen_subcommand_from add' -F -a 'sel clip'
+complete -c r4u -n __fish_use_subcommand -a queue -d 'What is waiting to be read'
+complete -c r4u -n '__fish_seen_subcommand_from queue' -a 'next clear'
+complete -c r4u -n __fish_use_subcommand -a save -d 'Save a file, link or text as audio'
+complete -c r4u -n '__fish_seen_subcommand_from save' -F
+complete -c r4u -l start -d 'Read from the beginning'
 complete -c r4u -n __fish_use_subcommand -a quit -d 'Stop the background daemon'
 complete -c r4u -n __fish_use_subcommand -a setup -d 'Clone your voice, choose voices'
 complete -c r4u -n __fish_use_subcommand -a look -d 'Hover to read: point at text, click'

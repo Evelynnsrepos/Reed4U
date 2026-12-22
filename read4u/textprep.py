@@ -23,14 +23,29 @@ COMMA, PARAGRAPH, HEADING = .12, .8, 1.2   # a long sentence cut at a comma, end
 _HEADING = re.compile(r"(?m)(?:\A|(?<=[.!?…:\"”»]\n)|(?<=\n\n))[ \t]*([^\n.!?…;,]{1,50}?)[ \t]*\n(?=\s*[\"„“«(\[]?[A-ZÄÖÜ0-9])")
 
 
+# What `skip` in config.toml can leave out. The lengths keep a stray bracket from swallowing a page.
+SKIP = {
+    "urls": re.compile(r"(?:https?://|www\.)[^\s<>\"]*[^\s<>\".,;:!?)\]}']"),
+    "citations": re.compile(r"\[\d+(?:\s*[,;–-]\s*\d+){0,20}\]"  # [12], [3, 5-7], (Smith, 2020; Lee et al., 2021, p. 4)
+                            r"|\([^()\d]{2,200}?(?:,|et al\.?|&)\s*(?:1[89]|20)\d\d[a-z]?(?:[,;:][^()]{0,200})?\)"),
+    "brackets": re.compile(r"\([^()]{0,400}\)|\[[^\[\]]{0,400}\]"),
+}
+MADE_UP = re.compile(r"Start|Pages \d+-\d+")  # chapter titles `extract` made up, not the book's: never read aloud
+
+
 def language(text: str) -> str:
     """"de" or "en", by counting common words in the first few thousand characters."""
     sample = text[:4000]
     return "de" if len(_DE.findall(sample)) > len(_EN.findall(sample)) else "en"
 
 
-def clean(text: str, lang: str = "en") -> str:
+def clean(text: str, lang: str = "en", skip=()) -> str:
     text = _ANSI.sub("", text).replace("\r", "")
+    for what in SKIP:
+        if what in skip:
+            text = SKIP[what].sub("", text)
+    if skip:
+        text = re.sub(r"(?<=\S)[ \t]+(?=[.,;:!?](?:\s|$))|\(\s*\)", "", text)  # "word ." and "()" left behind
     text = re.sub(r"(?m)^[ \t]*(#{1,6}|>|[-*+])[ \t]+", "", text)  # Markdown headings, quotes, bullets
     text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)          # words hyphenated across lines (PDFs)
     text = _HEADING.sub(lambda m: f"\n\n{m.group(1)}\u2063\n\n", text)  # headings: own paragraph, marked
@@ -44,10 +59,10 @@ def clean(text: str, lang: str = "en") -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
-def script(text: str, lang: str | None = None) -> list[tuple[str, float]]:
+def script(text: str, lang: str | None = None, skip=()) -> list[tuple[str, float]]:
     """Sentences, each with the pause to leave after it: longer after paragraphs and headings."""
     out = []
-    for para in clean(text, lang or language(text)).split("\n"):
+    for para in clean(text, lang or language(text), skip).split("\n"):
         heading = para.endswith("\u2063")  # invisible separator: clean() marked it as a heading
         start = len(out)
         for s in _SPLIT.split(para.replace("\u2063", "").strip()):
@@ -67,5 +82,16 @@ def script(text: str, lang: str | None = None) -> list[tuple[str, float]]:
     return out
 
 
-def sentences(text: str, lang: str | None = None) -> list[str]:
-    return [s for s, _ in script(text, lang)]
+def sentences(text: str, lang: str | None = None, skip=()) -> list[str]:
+    return [s for s, _ in script(text, lang, skip)]
+
+
+def chapter(title: str, text: str, lang: str, skip=()) -> tuple[str, list[tuple[str, float]]]:
+    """(the title to read aloud or "", the script), without reading a title twice that also starts the text."""
+    lines = script(text, lang, skip)
+    if not title or MADE_UP.fullmatch(title):
+        return "", lines
+
+    def plain(s):
+        return re.sub(r"\W", "", s).lower()
+    return title, lines[1:] if lines and plain(lines[0][0]) == plain(title) else lines

@@ -17,7 +17,7 @@
 </p>
 
 Read4U reads to you in a natural AI voice, including your own. Highlight text and press a key. Point at a
-paragraph and click. Pipe in a log, open a PDF, or turn a book into an audiobook. Once the voices are
+paragraph and click. Pipe in a log, open a PDF, an ebook or a web page, or save it as an MP3. Once the voices are
 downloaded, Read4U works offline.
 
 It is built for Linux first: niri, Noctalia, MRTHN-SHL and fish. It is written for Windows too, but nobody
@@ -65,7 +65,7 @@ has tried it on a real Windows PC yet.
 <tr>
 <td width="50%" valign="top">
 
-🎧 **Audiobooks**<br>[Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager) uses Read4U to turn EPUBs and PDFs from Audiobookshelf into chaptered audiobooks.
+🎧 **Books and pages**<br>EPUB, PDF (scans too), Word and web links. Go on where you stopped, queue the next one, or save it as MP3. [Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager) uses Read4U to turn EPUBs and PDFs from Audiobookshelf into chaptered audiobooks.
 
 </td>
 <td width="50%" valign="top">
@@ -171,7 +171,7 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 ```sh
 r4u "Hello there"              # read text
 git log -5 | r4u               # read what a command prints
-r4u book.pdf --pages 3-10      # read a PDF
+r4u book.epub                  # read a book (PDF, EPUB, Word) or a link; goes on where you stopped
 r4u sel                        # read the highlighted text; again: stop
 r4u setup                      # the settings window: clone a voice, choose who reads what
 ```
@@ -184,7 +184,12 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | --- | --- |
 | `r4u "Hello there"` | Read text |
 | `git log -5 \| r4u` | Read piped output |
-| `r4u book.pdf --pages 3-10` | Read a PDF (or `.txt`, `.md`) |
+| `r4u book.epub` | Read a PDF, EPUB, Word, HTML or text file; goes on where you stopped (`--start`: from the beginning) |
+| `r4u book.pdf --pages 3-10` | Only these pages of a PDF |
+| `r4u https://...` | Read the article on a web page |
+| `r4u add FILE\|LINK\|TEXT\|sel\|clip` | Read it after what is being read now |
+| `r4u queue [next\|clear]` | What is waiting; go on with the next one; empty it |
+| `r4u save book.epub book.mp3` | Save as audio with the audiobook voice (also ogg, opus, flac, wav) |
 | `r4u sel` | Read the highlighted text; again: stop. Bind this one to a key |
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
@@ -211,6 +216,20 @@ by you only).
 **Media keys** work while Read4U reads: play/pause, stop, and next/previous to move by a sentence. So do
 headset buttons and your shell's media widget. When it is quiet, the keys belong to your music again.
 Audiobooks and other apps that use `r4u synth` always get normal speed.
+
+## Books, documents and web pages
+
+`r4u FILE` reads PDF, EPUB, Word (`.docx`), HTML and text files, and `r4u LINK` the article on a web page without
+its menus and ads. Start the same file again and it goes on where you stopped. Read4U keeps only the file's path
+and a sentence number for that, in `~/.local/state/read4u/places.json`.
+
+- **Scanned PDFs** are recognised with `tesseract`, page by page. That takes a second or so per page, once: the
+  text is kept in `~/.cache/read4u/ocr`.
+- **Leave things out:** under **Reading** in `r4u setup` you can skip citations like [12], web addresses and
+  everything in brackets.
+- **Save as audio:** `r4u save notes.docx notes.mp3`, or the same in `r4u setup`.
+- Copy-protected (DRM) books can't be read. A web page is fetched from its site; nothing else leaves your
+  computer.
 
 ## Hover to read
 
@@ -364,7 +383,7 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
   when `--lang` is missing.
 - `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
   rate differs between voices.
-- `r4u extract BOOK.pdf`: `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
+- `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
   from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
   entries mark paragraph ends.
 

@@ -79,11 +79,12 @@ def locate(spoken: list[str], paras: list[dict]) -> list[dict]:
 def read(shot: str, hit: int, on: bool):
     """Read a paragraph of the last OCR (or everything from it on) and report what is spoken where: first
     a line of JSON with the places, then one for each change."""
+    from . import config
     from .cli import follow, request
     from .textprep import sentences
     paras = json.loads(Path(shot + ".json").read_text(encoding="utf-8"))[hit:None if on else hit + 1]
     text = "\n\n".join(p["text"] for p in paras)
-    print(json.dumps({"places": locate(sentences(text), paras)}), flush=True)
+    print(json.dumps({"places": locate(sentences(text, skip=config.skip()), paras)}), flush=True)
     reply = request("say", text=text)
     if not reply.get("ok"):
         raise SystemExit("r4u look: " + reply.get("error", "failed"))
@@ -96,9 +97,8 @@ def read(shot: str, hit: int, on: bool):
 
 
 def ocr(image: str) -> list[dict]:
-    have = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout.split()
-    # German first: with eng first, capital umlauts (Ü, Ä) come out bare; English reads the same either way
-    langs = "+".join(l for l in ("deu", "eng") if l in have) or "eng"
+    from .documents import ocr_langs
+    langs = ocr_langs()
     for psm in ("3", "11"):  # page layout first; a game or video scene has none, so look for loose text there
         tsv = subprocess.run(["tesseract", image, "-", "-l", langs, "--psm", psm, "tsv"],
                              capture_output=True, text=True, check=True).stdout
