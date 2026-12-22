@@ -1,0 +1,73 @@
+# Read4U
+
+A screen reader with a natural AI voice. Press a hotkey to hear the highlighted text, pipe
+anything into `r4u` from your shell, or have a PDF read to you. Runs fully offline.
+Linux first (niri, MRTHN-SHL, fish), Windows next. Plan and roadmap: see the project plan doc.
+
+## Use
+
+```sh
+r4u "Hello there"          # read text
+git log -5 | r4u           # read piped output
+r4u book.pdf --pages 3-10  # read a PDF (or .txt / .md)
+r4u sel                    # read the highlighted text; run again to stop (bind this to a key)
+r4u clip                   # same for the clipboard
+r4u stop | pause | resume | status | quit
+```
+
+The first `r4u` starts a small background daemon (`python -m read4u.daemon`) that keeps the voice
+loaded, so later calls return at once. It listens on 127.0.0.1 only and checks a random token kept
+in `~/.local/state/read4u/daemon.json` (readable by you only).
+
+### For other apps (Tympanicz)
+
+`r4u synth --info` prints the sample rate; `r4u synth --raw` reads sentences on stdin, one per
+line, and writes 16-bit mono PCM to stdout. Same contract as `piper --output-raw`.
+
+## Install on NixOS (flake)
+
+```nix
+# flake.nix
+inputs.read4u.url = "github:Evelynnsrepos/Reed4U/stable";
+
+# a Home Manager user
+imports = [ inputs.read4u.homeManagerModules.default ];
+```
+
+niri binds:
+
+```kdl
+Mod+Shift+R { spawn "r4u" "sel"; }
+Mod+Alt+R   { spawn "r4u" "clip"; }
+```
+
+Noctalia (v5) bar button: click reads the selection (click again to stop), right click the
+clipboard, middle click stops. In `~/.config/noctalia/config.toml`:
+
+```toml
+[plugins]
+enabled = ["evilynn/read4u"]   # keep your other plugins in this list
+
+[[plugins.source]]
+name     = "read4u"
+kind     = "path"
+location = "~/My-repos/Reed4U/noctalia"
+
+[widget.read4u]
+type = "evilynn/read4u:button"
+
+[bar.main]
+end = [..., "read4u", ...]      # put it where you like
+```
+
+The first run downloads the Python packages (torch, Kokoro) into `~/.cache/read4u` and the voice
+model from Hugging Face, so it takes a few minutes once.
+
+## Develop
+
+```sh
+nix develop        # or any machine with uv
+uv run pytest      # READ4U_ENGINE=silent / READ4U_NO_AUDIO=1 are set by the tests
+```
+
+Branches: `feat/...` or `fix/...` → `unstable` → `stable`.
