@@ -7,6 +7,7 @@ $Read4UCommands = [ordered]@{
     stop = 'Stop reading'; pause = 'Pause'; resume = 'Resume'; status = 'What is being read'
     quit = 'Stop the background daemon'; setup = 'Clone your voice, choose voices'
     use = 'Switch voice now (no name: list)'; device = 'Run voices on auto, gpu or cpu'
+    quality = 'How much time voices may take'
     tray = 'Tray icon and hotkeys'; synth = 'Raw PCM for other apps'; extract = 'PDF chapters as JSON'
 }
 
@@ -15,6 +16,10 @@ Register-ArgumentCompleter -Native -CommandName r4u -ScriptBlock {
     if ($ast.CommandElements.Count -gt 2 -or ($ast.CommandElements.Count -eq 2 -and $word -eq '')) {
         if ($ast.CommandElements[1].Value -eq 'device') {
             'auto', 'gpu', 'cpu' | Where-Object { $_ -like "$word*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_) }
+        }
+        if ($ast.CommandElements[1].Value -eq 'quality') {
+            'auto', 'best', 'balanced', 'fast' | Where-Object { $_ -like "$word*" } |
                 ForEach-Object { [System.Management.Automation.CompletionResult]::new($_) }
         }
         if ($ast.CommandElements[1].Value -eq 'tray') {

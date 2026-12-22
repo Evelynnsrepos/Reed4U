@@ -81,7 +81,7 @@ has tried it on a real Windows PC yet.
 | System | How | Voices |
 | --- | --- | --- |
 | [NixOS](#nixos) | Flake and Home Manager | All |
-| [Flatpak](#flatpak) | Build it yourself | Kokoro on the CPU; VoxCPM2 in the AMD build |
+| [Flatpak](#flatpak) | Build it yourself | Kokoro and German Pocket TTS on the CPU; VoxCPM2 in the AMD build |
 | [Windows](#windows) | uv | All, untested |
 | [Any other Linux](#any-other-linux) | uv | All |
 
@@ -117,8 +117,8 @@ flatpak-builder --user --install --force-clean build-dir flatpak/io.github.evely
 flatpak run io.github.evelynnsrepos.Read4U sel
 ```
 
-The Flatpak has only the default voice (Kokoro, English) and runs on the CPU; cloning and German need a
-native install. It works on Wayland, not X11. It is not on Flathub yet.
+The Flatpak has the two fast voices (Kokoro for English, Pocket TTS for German) and runs on the CPU; the studio
+voices need a native install. It works on Wayland, not X11. It is not on Flathub yet.
 
 <details>
 <summary>Building on NixOS, the AMD build, and where settings live</summary>
@@ -146,7 +146,7 @@ builds offline, as Flathub requires.
 
 ```powershell
 winget install astral-sh.uv
-uv tool install --python 3.12 git+https://github.com/Evelynnsrepos/Reed4U
+uv tool install --python 3.12 "read4u[pocket] @ git+https://github.com/Evelynnsrepos/Reed4U"
 r4u tray --autostart   # start at login
 r4u tray               # start now
 ```
@@ -156,12 +156,12 @@ The tray icon brings the hotkeys: **Win+Shift+R** reads the highlighted text (pr
 where voices run, and opens the settings window. To get the highlighted text, Read4U
 presses Ctrl+C for you and then puts your clipboard text back (an image on
 the clipboard is replaced). Studio voices: `uv tool install --python 3.12
-"read4u[voxcpm] @ git+https://github.com/Evelynnsrepos/Reed4U"`.
+"read4u[pocket,voxcpm] @ git+https://github.com/Evelynnsrepos/Reed4U"`.
 
 ### Any other Linux
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/Evelynnsrepos/Reed4U
+uv tool install --python 3.12 "read4u[pocket] @ git+https://github.com/Evelynnsrepos/Reed4U"
 ```
 
 Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to a key in your desktop.
@@ -192,9 +192,10 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u use [NAME]` | List the voices, or switch the hotkey voice now |
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
+| `r4u quality [auto\|best\|balanced\|fast]` | How much time voices may take |
 | `r4u theme [NAME]` | List the themes, or switch the look |
 | `r4u setup` | The settings window: clone a voice, choose who reads what |
-| `r4u bench chapter.pdf` | Every voice reads the same passage; WAVs in `./read4u-bench` |
+| `r4u bench chapter.pdf [--quality best,fast]` | Every voice reads the same passage, timed; WAVs in `./read4u-bench` |
 | `r4u info` | What is set up, as JSON |
 | `r4u --app NAME ...` | Any command, with that app's own settings and voices |
 
@@ -238,17 +239,18 @@ browser tab.
 | Engine | Extra | Clones | Notes |
 | --- | --- | --- | --- |
 | `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, English |
+| `pocket` | `pocket` | yes, with a free Hugging Face login | Kyutai Pocket TTS, 100M, fast on CPU, German |
 | `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
 | `chatterbox` | `chatterbox` | yes, ~10 s clip | MIT; `variant = "turbo"`, `"nano"` (CPU) or `"multilingual"` |
 | `qwen` | `qwen` | yes, ~3 s + transcript | Qwen3-TTS 1.7B, Apache 2.0, German |
 
-chatterbox and qwen can't be installed together (they pin different transformers). To compare them by ear,
+chatterbox can't be installed together with qwen or pocket (they pin different transformers and numpy versions). To compare them by ear,
 run `r4u bench chapter.pdf`.
 
 </details>
 
-German text is read by the `[lang.de]` voices: VoxCPM2 by default, because Kokoro here speaks English only.
-Without VoxCPM2 the English voice reads it.
+German text is read by the `[lang.de]` voices, because Kokoro here speaks English only: Pocket TTS on the
+hotkey and VoxCPM2 for audiobooks by default. On the hotkey, the English voice steps in if neither is installed.
 
 Switch at any time with `r4u use` and `r4u device`, or in the Windows tray menu. `cpu` keeps the graphics card
 free for games, `gpu` forces it, and `auto` (the default) uses it when there is one. Settings are in
@@ -352,6 +354,21 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 </details>
 
+## Speed
+
+Everything here is a setting: under **Speed** in the settings window, or in `config.toml`.
+
+| Setting | What it does |
+| --- | --- |
+| `quality = "auto"` | Hotkey `balanced`, audiobooks `best`. The default |
+| `quality = "best"`, `"balanced"`, `"fast"` | One level for everything: VoxCPM2 takes 10, 7 or 5 steps; Pocket TTS uses its large, small or small 8-bit model. Kokoro is always fast |
+| `threads = 4` | At most this many processor threads. 0, the default, lets the voice decide. Pocket TTS always uses two |
+| `device = "cpu"` | Keeps the graphics card free. Pocket TTS always runs on the processor |
+
+A voice can have its own `quality` or `steps` in its `[voices.NAME]` table. To hear and time the levels on your
+computer, run `r4u bench --voices pocket-de --lang de --quality best,balanced,fast "Ein Satz."`: an RTF below 1 is fast enough
+for the hotkey.
+
 ## GPU
 
 | VoxCPM2 on | Time per minute of audio | Good for |
@@ -360,7 +377,7 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
 | RX 6750 XT, Read4U limited to half a CPU core | 3.7 min | audiobooks |
 
 That CPU limit was the bottleneck: the CPU feeds the GPU, so give it more for more speed. Neither is
-fast enough for the hotkey; that is Kokoro's job.
+fast enough for the hotkey; that is what Kokoro and Pocket TTS are for.
 
 **AMD, Linux:** `READ4U_EXTRA="voxcpm rocm"` runs VoxCPM2 through ROCm (about 17 GB on disk). RX 6000
 cards are set up automatically. It can't be combined with `chatterbox`. It used 5.6 GB of VRAM; close
