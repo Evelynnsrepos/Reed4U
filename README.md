@@ -189,6 +189,7 @@ desktop.
 | `r4u use [NAME]` | List the voices, or switch the hotkey voice now |
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
+| `r4u theme [NAME]` | List the themes, or switch the look |
 | `r4u setup` | The settings window: clone a voice, choose who reads what |
 | `r4u bench chapter.pdf` | Every voice reads the same passage; WAVs in `./read4u-bench` |
 | `r4u info` | What is set up, as JSON |
@@ -210,6 +211,41 @@ expect the dialogue line and some stray scraps.
 It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is
 built for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and
 tesseract.
+
+### Themes
+
+One theme for the settings window and the hover-to-read glass. Pick it under **Look** in the settings
+window, or with `r4u theme NAME`:
+
+| Theme | Look |
+| --- | --- |
+| `material` | Material You, light or dark with your system (the default) |
+| `marathon` | Flat black, one loud color, square corners |
+| `follow-mrthn` | MRTHN-SHL's live colors. Needs `"appTheme": true` in its config |
+| `follow-noctalia` | Noctalia's live colors. Needs its GTK 4 template switched on |
+| `custom` | Your own, from `~/.config/read4u/theme.toml` |
+
+An open settings window picks up a shell's new colors within 5 seconds, the glass the next time it opens.
+If there is nothing to follow, you get `marathon` or `material`.
+
+```toml
+# ~/.config/read4u/theme.toml: every key is optional, missing ones come from material
+radius = 6            # corners, 0 to 40
+font = "Inter"
+upper = false         # headings and buttons in capitals
+
+[dark]                # colors as #rrggbb
+bg = "#101014"        # window
+card = "#18181F"      # panels and the glass
+text = "#F2F2EE"
+dim = "#A3A39C"       # secondary text
+line = "#3A3A44"      # borders
+accent = "#FF8800"
+on = "#101014"        # text on the accent color
+bad = "#FF5A4F"       # errors
+
+# [light] takes the same keys. Without it, the theme is always dark.
+```
 
 <p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
 

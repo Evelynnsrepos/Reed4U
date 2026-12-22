@@ -346,3 +346,24 @@ def test_an_app_can_have_its_own_setup(tmp_path):
     assert info["app"] == "tympanicz" and info["device"] == "cpu" and info["running"] is False
     assert json.loads(r4u("info").stdout)["device"] == "auto"
     assert json.loads(r4u("info", READ4U_APP="../../etc").stdout)["app"] == "etc"  # no escaping the folder
+
+
+def test_themes_resolve_safely(tmp_path, monkeypatch):
+    from read4u import themes
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("READ4U_APP", raising=False)
+    assert themes.resolve("marathon")["radius"] == 0 and themes.resolve("nonsense")["name"] == "material"
+    assert themes.resolve("follow-noctalia")["dark"] == themes.THEMES["material"]["dark"]  # nothing to follow yet
+    gtk = tmp_path / "mrthn-shl" / "theme" / "gtk4.css"
+    gtk.parent.mkdir(parents=True)
+    gtk.write_text("@define-color window_bg_color #070A0E;\n@define-color accent_bg_color #2078DF;\n"
+                   "@define-color card_bg_color @window_bg_color;\n@define-color window_fg_color #F2F2EE;\n")
+    t = themes.resolve("follow-mrthn")
+    assert (t["dark"]["bg"], t["dark"]["accent"], t["dark"]["text"]) == ("#070A0E", "#2078DF", "#F2F2EE")
+    assert t["dark"]["card"] == themes.THEMES["marathon"]["dark"]["card"]  # a reference, not a color: skipped
+    (tmp_path / "read4u").mkdir()
+    (tmp_path / "read4u" / "theme.toml").write_text(
+        'radius = 6\nfont = "Inter"\n[dark]\naccent = "#FF8800"\nbg = "red; } body { x"\n')
+    t = themes.resolve("custom")
+    assert t["dark"]["accent"] == "#FF8800" and t["dark"]["bg"] == themes.THEMES["material"]["dark"]["bg"]
+    assert t["radius"] == 6 and t["font"] == "Inter" and t["light"] == t["dark"]

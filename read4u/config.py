@@ -2,6 +2,7 @@
 
     live = "kokoro"          # hotkey and shell: must start fast
     device = "auto"          # auto (GPU when there is one), gpu or cpu; `r4u device cpu` switches
+    theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
     [voices.kokoro]

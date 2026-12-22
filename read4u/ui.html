@@ -9,22 +9,24 @@
     --line: light-dark(#d9d6cf, #383b42); --dim: light-dark(#5c5a55, #a9acb4); --accent: light-dark(#0b6b5d, #6fd3c1);
     --on: light-dark(#fff, #10201d); --bad: light-dark(#a8261c, #ff9d92); }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); font: 16px/1.55 system-ui, sans-serif; }
+  :root { --text: light-dark(#1d1b20, #e6e0e9); --radius: 12px; --control: 8px; --font: system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); }
+  .upper h1, .upper h2, .upper h3, .upper button, .upper label { text-transform: uppercase; letter-spacing: .06em; }
   main { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem 6rem; }
   h1 { font-size: 1.6rem; margin: 0; } h2 { font-size: 1.2rem; margin: 0 0 .25rem; } h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
   p { margin: .25rem 0 .75rem; } .dim { color: var(--dim); }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; margin-top: 1.25rem; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-top: 1.25rem; }
   label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
   input[type=text], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
-    font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+    font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--control); }
   input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .25rem; accent-color: var(--accent); }
-  button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .4rem 1rem; border-radius: 8px; border: 1px solid var(--line);
+  button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .4rem 1rem; border-radius: var(--control); border: 1px solid var(--line);
     background: transparent; color: inherit; cursor: pointer; }
   button.main { background: var(--accent); border-color: var(--accent); color: var(--on); }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .grid { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
-  blockquote { margin: .5rem 0 1rem; padding: .75rem 1rem; font-size: 1.15rem; background: var(--bg); border-radius: 8px; }
+  blockquote { margin: .5rem 0 1rem; padding: .75rem 1rem; font-size: 1.15rem; background: var(--bg); border-radius: var(--control); }
   meter { width: 100%; height: 1rem; } audio { width: 100%; margin-top: .75rem; }
   ul { list-style: none; padding: 0; margin: 0; } li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line); }
   li span { flex: 1 1 12rem; } .msg { min-height: 1.5rem; margin: .5rem 0 0; } .bad { color: var(--bad); }
@@ -81,6 +83,15 @@
     </form>
   </section>
 
+  <section aria-labelledby="h-look">
+    <h2 id="h-look">Look</h2>
+    <p class="dim">For this window and the hover-to-read glass.</p>
+    <label>Theme <select id="theme">
+      <option value="material">Material You</option><option value="marathon">Marathon</option>
+      <option value="follow-mrthn">Follow MRTHN-SHL's colors</option><option value="follow-noctalia">Follow Noctalia's colors</option>
+      <option value="custom">My own (theme.toml next to the settings file)</option></select></label>
+  </section>
+
   <section aria-labelledby="h-voices">
     <h2 id="h-voices">Try the voices</h2>
     <div class="grid">
@@ -112,11 +123,22 @@ function say(id, text, bad) { $(id).textContent = text; $(id).classList.toggle("
 function option(value, text) { return new Option(text ?? value, value); }
 function nice(label) { return label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
 
+function look(t) {  // the theme's colors become the page's CSS variables; light-dark() follows the system
+  const root = document.documentElement.style;
+  for (const k of ["bg", "card", "text", "line", "dim", "accent", "on", "bad"])
+    root.setProperty(k === "card" ? "--card" : k === "line" ? "--line" : "--" + k, `light-dark(${t.light[k]}, ${t.dark[k]})`);
+  root.setProperty("--radius", t.radius + "px"); root.setProperty("--control", t.control + "px"); root.setProperty("--font", t.font);
+  document.body.classList.toggle("upper", t.upper);
+  if (t.light === t.dark || JSON.stringify(t.light) === JSON.stringify(t.dark)) root.setProperty("color-scheme", "dark");
+  else root.removeProperty("color-scheme");
+  $("theme").value = t.name;
+}
 async function refresh() {
   S = await api("state");
   $("config").textContent = S.config;
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device;
+  look(S.theme);
   $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
   const engine = $("engine").value;
   $("engine").replaceChildren(...S.engines.map(e => option(e, ENGINES[e])));
@@ -254,6 +276,12 @@ $("profiles").onsubmit = async ev => {
 $("sample").value = SAMPLE.en;
 refresh().then(() => $("lang").onchange()).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
+$("theme").onchange = async () => {
+  try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }
+  catch (e) { say("profiles-msg", e.message, true); }
+};
+// following a shell: its colors change with the wallpaper or channel, so check now and then
+setInterval(() => { if (S && S.theme.name.startsWith("follow-")) api("state").then(s => look(s.theme)).catch(() => {}); }, 5000);
 </script>
 </body>
 </html>

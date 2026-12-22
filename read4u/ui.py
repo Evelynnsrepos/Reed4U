@@ -19,7 +19,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import config, engines
+from . import config, engines, themes
 
 PASSAGES = {
     "en": "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, silver under "
@@ -68,6 +68,8 @@ def state() -> dict:
         "passages": PASSAGES,
         "config": str(config.path()),
         "app": config.app(),
+        "theme": themes.resolve(cfg.get("theme")),
+        "themes": list(themes.NAMES),
         "device": cfg.get("device", "auto"),
     }
 
@@ -131,6 +133,9 @@ def set_profiles(req: dict) -> dict:
     device = req.get("device")
     if device is not None and device not in config.DEVICES:
         raise ValueError("Unknown device.")
+    theme = req.get("theme")
+    if theme is not None and theme not in themes.NAMES:
+        raise ValueError("Unknown theme.")
     for lang, chosen in req.get("profiles", {}).items():
         for profile, label in chosen.items():
             if lang not in PASSAGES or profile not in ("live", "studio"):
@@ -141,12 +146,16 @@ def set_profiles(req: dict) -> dict:
     def change(doc):
         if device is not None:
             doc["device"] = device
+        if theme is not None:
+            doc["theme"] = theme
         for lang, chosen in req.get("profiles", {}).items():
             # English is the top level of the file, unless someone wrote a [lang.en] table by hand
             target = doc if lang == "en" and "en" not in doc.get("lang", {}) else _table(_table(doc, "lang"), lang)
             for profile, label in chosen.items():
                 target[profile] = label
     edit(change)
+    if theme is not None and device is None and not req.get("profiles"):
+        return {}  # only the look changed: the daemon can keep its voices
     from .cli import request
     request("quit")  # the daemon keeps voices loaded; the next read starts it with the new ones
     return {}
