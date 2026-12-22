@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/media/banner.svg" alt="Read4U: natural voices for everything on your screen" width="100%">
+  <img src="docs/media/banner.svg" alt="Read4U: High-quality, on-device screen reader with all the features you could need. No subscription." width="100%">
 </p>
 
 <p align="center">
-  A screen reader with a natural AI voice, including your own. It runs on your computer.
+  <b>High-quality, on-device screen reader with all the features you could need. No subscription.</b>
 </p>
 
 <p align="center">
@@ -16,8 +16,9 @@
   <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#voices-and-cloning">Voices</a> · <a href="#themes">Themes</a> · <a href="#integrations">Integrations</a>
 </p>
 
-Highlight text and press a key. Point at a paragraph and click. Pipe in a log, open a PDF, or turn a book
-into an audiobook. Once the voices are downloaded, Read4U works offline.
+Read4U reads to you in a natural AI voice, including your own. Highlight text and press a key. Point at a
+paragraph and click. Pipe in a log, open a PDF, or turn a book into an audiobook. Once the voices are
+downloaded, Read4U works offline.
 
 It is built for Linux first: niri, Noctalia, MRTHN-SHL and fish. It is written for Windows too, but nobody
 has tried it on a real Windows PC yet.

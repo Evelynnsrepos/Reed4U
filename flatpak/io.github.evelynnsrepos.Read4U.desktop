@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Read4U voices
-Comment=Choose who reads what
+Comment=High-quality, on-device screen reader
 Exec=r4u setup
 Icon=io.github.evelynnsrepos.Read4U
 Terminal=false
