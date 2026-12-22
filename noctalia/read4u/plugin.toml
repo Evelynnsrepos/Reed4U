@@ -1,0 +1,14 @@
+# Noctalia v5 manifest
+id          = "evilynn/read4u"
+name        = "Read4U"
+version     = "0.1.0"
+plugin_api  = 24  # argv runAsync (24)
+author      = "evilynn"
+license     = "MIT"
+icon        = "volume"
+description = "Bar button for the r4u screen reader: read the selection or clipboard aloud, or stop."
+tags        = ["bar", "utility", "accessibility"]
+
+[[widget]]
+id    = "button"
+entry = "widget.luau"
