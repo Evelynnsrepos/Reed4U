@@ -88,7 +88,9 @@ def main():
             sources.append(file_source(url, hit.group(2)))
             continue
         pkg = lock[(name, version)]
-        wheel = next((w for w in pkg.get("wheels", []) if fits(w["url"].split("/")[-1])), None)
+        # one built for Linux before one for "any" system: only that brings soundfile's own library, which can write MP3
+        wheel = min((w for w in pkg.get("wheels", []) if fits(w["url"].split("/")[-1])),
+                    key=lambda w: w["url"].endswith("-any.whl"), default=None)
         if wheel:
             sources.append(file_source(wheel["url"], wheel["hash"].removeprefix("sha256:")))
         else:
