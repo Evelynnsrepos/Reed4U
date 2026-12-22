@@ -24,6 +24,7 @@ USAGE = """usage:
   r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
   r4u quality [auto|best|balanced|fast]     how much time voices may take; auto: hotkey balanced, audiobooks best
+  r4u threads [N]       processor threads for the voices; 0: automatic
   r4u theme [material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
@@ -80,7 +81,12 @@ def use(args: list[str]):
     from . import config, ui
     cfg, lang = config.load(), _opt(args, "--lang", "en")
     rest = [a for a in args[1:] if not a.startswith("--") and a != _opt(args, "--lang")]
-    if args[0] in ("device", "theme", "quality"):
+    if args[0] == "threads":
+        if not rest:
+            print(cfg.get("threads", 0))
+            return
+        req = {"threads": int(rest[0]) if rest[0].isdecimal() else -1}  # -1: refused with the reason
+    elif args[0] in ("device", "theme", "quality"):
         from . import themes
         key = args[0]
         choices = {"device": config.DEVICES, "theme": themes.NAMES, "quality": config.QUALITIES}[key]
@@ -241,7 +247,7 @@ def main(argv=None):
         return
     if cmd == "synth":
         return synth(args[1:])
-    if cmd in ("use", "device", "theme", "quality"):
+    if cmd in ("use", "device", "theme", "quality", "threads"):
         return use(args)
     if cmd == "info":  # for apps that connect to Read4U: what is set up, as JSON
         from . import __version__, ui

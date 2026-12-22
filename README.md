@@ -193,6 +193,7 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
 | `r4u quality [auto\|best\|balanced\|fast]` | How much time voices may take |
+| `r4u threads [N]` | Processor threads for the voices (0: automatic) |
 | `r4u theme [NAME]` | List the themes, or switch the look |
 | `r4u setup` | The settings window: clone a voice, choose who reads what |
 | `r4u bench chapter.pdf [--quality best,fast]` | Every voice reads the same passage, timed; WAVs in `./read4u-bench` |

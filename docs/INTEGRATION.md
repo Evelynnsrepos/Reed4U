@@ -26,6 +26,7 @@ An app offers both and remembers the choice:
 | `r4u use LABEL [--studio] [--lang de]` | Sets the hotkey (or, with `--studio`, audiobook) voice. Exit code 1 + message on stderr for an unknown voice. |
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
 | `r4u quality [auto\|best\|balanced\|fast]` | Lists or sets how much time voices may take. |
+| `r4u threads [N]` | Prints or sets how many processor threads voices may use, 0 to 256 (0 = automatic). |
 | `r4u setup` | Opens Read4U's own settings window: cloning, voices, who reads what. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle` or `speaking: …`. |
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
@@ -34,4 +35,4 @@ An app offers both and remembers the choice:
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
 `pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `info`,
-`use`, `device` and `quality` never do, so polling them is cheap.
+`use`, `device`, `quality` and `threads` never do, so polling them is cheap.

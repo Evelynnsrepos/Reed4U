@@ -7,7 +7,7 @@ $Read4UCommands = [ordered]@{
     stop = 'Stop reading'; pause = 'Pause'; resume = 'Resume'; status = 'What is being read'
     quit = 'Stop the background daemon'; setup = 'Clone your voice, choose voices'
     use = 'Switch voice now (no name: list)'; device = 'Run voices on auto, gpu or cpu'
-    quality = 'How much time voices may take'
+    quality = 'How much time voices may take'; threads = 'Processor threads for the voices (0: automatic)'
     tray = 'Tray icon and hotkeys'; synth = 'Raw PCM for other apps'; extract = 'PDF chapters as JSON'
 }
 

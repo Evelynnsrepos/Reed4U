@@ -310,6 +310,9 @@ def test_switch_voice_and_device_in_the_moment(tmp_path):
     assert r4u("use", "kokoro:bf_emma").returncode == 0
     assert "* kokoro:bf_emma" in r4u("use").stdout
     assert r4u("use", "nobody").returncode != 0
+    assert r4u("threads").stdout == "0\n" and r4u("quality", "fast").returncode == 0
+    assert r4u("threads", "4").returncode == 0 and r4u("threads").stdout == "4\n"
+    assert r4u("threads", "many").returncode != 0 and json.loads(r4u("info").stdout)["quality"] == "fast"
     from read4u import config
     text = (tmp_path / "read4u" / "config.toml").read_text()
     assert 'device = "cpu"' in text and 'live = "kokoro:bf_emma"' in text
