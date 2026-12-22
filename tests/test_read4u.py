@@ -917,3 +917,79 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
         engine.synth("One."), engine.synth("Two.")
     assert len(encoded) == 3 and caches == [2048] * 6
     assert steps == [10, 10, 5, 5, 12, 12]
+
+
+@pytest.mark.parametrize("hip", ["7.2", None])
+def test_kokoro_runs_without_miopen_on_amd_only(monkeypatch, hip):
+    import types
+    import torch
+    from read4u import engines
+    during = []
+
+    class KPipeline:
+        model = None
+
+        def __init__(self, **kw):
+            pass
+
+        def __call__(self, sentence, **kw):
+            during.append(torch.backends.cudnn.enabled)
+            yield types.SimpleNamespace(audio=torch.zeros(10), tokens=None)
+            during.append(torch.backends.cudnn.enabled)
+            if sentence == "Bad.":
+                raise RuntimeError("broken")
+    monkeypatch.setitem(sys.modules, "kokoro", types.SimpleNamespace(KPipeline=KPipeline))
+    monkeypatch.setattr(engines.KokoroEngine, "_models", {})
+    monkeypatch.setattr(torch.version, "hip", hip)
+    before = torch.backends.cudnn.enabled
+    engine = engines.KokoroEngine()
+    assert engine.synth("Good.").shape == (10,) and torch.backends.cudnn.enabled == before
+    with pytest.raises(RuntimeError):
+        engine.synth("Bad.")
+    assert torch.backends.cudnn.enabled == before  # the other voices keep MIOpen
+    assert during == [False if hip else before] * 4
+
+
+def test_a_failed_read_is_shown(tmp_path, monkeypatch, capsys):
+    from read4u import cli, orca
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("READ4U_NO_AUDIO", "1")
+    shown = []
+
+    def broken(self, lang):
+        raise RuntimeError("no such card")
+
+    def read(speaker):
+        speaker.say(daemon.make_doc([{"title": "", "text": "A private sentence."}]))
+        for _ in range(100):
+            if not speaker.speaking:
+                break
+            time.sleep(.02)
+        with speaker._lock:  # failed() is through
+            return speaker.status()
+    monkeypatch.setattr(daemon.subprocess, "Popen", lambda args, **kw: shown.append(args))
+    working = daemon.Speaker()
+    monkeypatch.setattr(working, "_load", lambda lang: daemon.engines.load("silent"))
+    read(working)
+    working.say(daemon.make_doc([{"title": "", "text": "Stopped halfway. " * 20}]))
+    working.stop()
+    assert not shown
+
+    monkeypatch.setattr(daemon.Speaker, "_load", broken)
+    st = read(daemon.Speaker())
+    assert st["current"] == "error: no such card" and len(shown) == 1 and "private" not in " ".join(shown[0])
+    monkeypatch.setattr(cli, "request", lambda cmd, **kw: {"ok": True, **st})
+    cli.main(["status"])
+    monkeypatch.setattr(cli, "request", lambda cmd, **kw: {"ok": True, "speaking": False, "current": ""})
+    cli.main(["status"])
+    assert capsys.readouterr().out == "error: no such card\nidle\n"
+
+    told = []
+    read(orca.Voice(told.append))
+    assert told == ["702 END"] and len(shown) == 1  # Orca would read the notification out
+
+    def missing(*a, **kw):
+        raise FileNotFoundError("notify-send")
+    monkeypatch.setattr(daemon.subprocess, "Popen", missing)
+    assert read(daemon.Speaker())["current"] == "error: no such card"

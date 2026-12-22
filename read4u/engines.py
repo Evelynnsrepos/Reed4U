@@ -7,6 +7,7 @@ import io
 import os
 import re
 import wave
+from contextlib import nullcontext
 from functools import lru_cache
 from pathlib import Path
 from weakref import WeakValueDictionary
@@ -103,17 +104,20 @@ class KokoroEngine:
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
+        import torch
         parts, self.words, at, secs = [], [], 0, 0.0
-        for r in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo):
-            if r.audio is None:
-                continue
-            for t in r.tokens or []:  # English only; the other languages come without timing
-                found = sentence.find(t.text, at)
-                if found >= 0 and t.start_ts is not None and any(c.isalnum() for c in t.text):
-                    self.words.append((secs + t.start_ts, found))
-                    at = found + len(t.text)
-            parts.append(_mono(r.audio))
-            secs += len(parts[-1]) / self.rate
+        # AMD's MIOpen can't build Kokoro's LSTMs: the ROCm wheels lack a rocRAND header it needs
+        with torch.backends.cudnn.flags(enabled=False) if torch.version.hip else nullcontext():
+            for r in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo):
+                if r.audio is None:
+                    continue
+                for t in r.tokens or []:  # English only; the other languages come without timing
+                    found = sentence.find(t.text, at)
+                    if found >= 0 and t.start_ts is not None and any(c.isalnum() for c in t.text):
+                        self.words.append((secs + t.start_ts, found))
+                        at = found + len(t.text)
+                parts.append(_mono(r.audio))
+                secs += len(parts[-1]) / self.rate
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
 
 
