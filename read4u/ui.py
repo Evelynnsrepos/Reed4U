@@ -519,4 +519,7 @@ def main(files: list[str] = ()):
     if server.restart:
         run = [os.environ["READ4U_RUN"]] if os.environ.get("READ4U_RUN") else [sys.executable, "-m", "read4u.cli"]
         env = {**os.environ, "READ4U_PAGE": f"{server.server_address[1]}:{token}"}
-        os.execve(run[0], [*run, "setup"], env)
+        if sys.platform == "win32":  # exec is a new process there too, but breaks paths with spaces and hides errors
+            subprocess.Popen([*run, "setup"], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            os.execve(run[0], [*run, "setup"], env)

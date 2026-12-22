@@ -37,7 +37,18 @@ jobs:
           if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Read4U.lnk")) { exit 1 }
       - name: Use it
         shell: pwsh
+        env:
+          PYTHONSAFEPATH: 1  # the installed code, not this folder's
+          READ4U_LOG: ${{ runner.temp }}\read4u.log
         run: python tests\try_installed.py --clone "$env:LOCALAPPDATA\Programs\Read4U\venv\Scripts\pythonw.exe" -m read4u.cli
+      - name: What went wrong
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Content "${{ runner.temp }}\read4u.log" -Tail 80 -ErrorAction SilentlyContinue
+          Get-Process python, pythonw, uv -ErrorAction SilentlyContinue | Format-Table Id, StartTime, Path -AutoSize
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+          exit 0
       - name: Remove it
         shell: pwsh
         run: |

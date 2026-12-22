@@ -47,6 +47,7 @@ modules:
         cat > /app/bin/r4u <<'EOF'
         #!/bin/sh
         export PYTHONUSERBASE="$XDG_DATA_HOME/python"
+        export PYTHONSAFEPATH=1   # not the code of a read4u folder it happens to be started in
         exec /app/bin/python3.12 -m read4u.cli "$@"
         EOF
         chmod 755 /app/bin/r4u

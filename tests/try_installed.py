@@ -24,16 +24,17 @@ def call(path: str, body: dict | None = None):
 
 
 def wait(what: str, check, seconds: int):
-    end = time.time() + seconds
+    end, last = time.time() + seconds, None
     while time.time() < end:
         try:
             if got := check():
                 print("ok:", what, flush=True)
                 return got
-        except (urllib.error.URLError, ConnectionError, TimeoutError):  # not up yet, or starting again
-            pass
+            last = got
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:  # not up yet, or starting again
+            last = e
         time.sleep(1)
-    raise SystemExit(f"took too long: {what}")
+    raise SystemExit(f"took too long: {what} ({last!r})")
 
 
 def saved():
