@@ -142,7 +142,7 @@ class Voice(Speaker):
         self.tell("702 END")
 
     def failed(self, e):
-        super().failed(e)
+        self.speaking = False  # no notification: Orca would read it out, fail again and so on
         self.tell("702 END")  # without it Speech Dispatcher would wait forever
 
     def halt(self, event: str):

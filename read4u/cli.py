@@ -447,7 +447,7 @@ def main(argv=None):
         reply = request(cmd)
     elif cmd == "status":
         reply = request("status")
-        print(("speaking: " + reply["current"]) if reply.get("speaking") else "idle")
+        print(("speaking: " if reply.get("speaking") else "") + reply["current"] or "idle")  # not speaking: "error: ..." or empty
     elif cmd == "sel":
         reply = toggle(lambda: sources.selection(primary=True))
     elif cmd == "clip":
