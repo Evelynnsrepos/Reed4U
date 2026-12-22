@@ -38,7 +38,7 @@ An app offers both and remembers the choice:
 | `r4u pronounce [WORD [SPOKEN\|--remove]]` | List, print, set or forget how a word is said. |
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
-| `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. |
+| `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. With `--cover`, a PDF also has `author` and `cover` (its first page as a base64 JPEG, when that is a picture and not text), both empty if there is none. Older versions ignore `--cover`. |
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
 `pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `next`,

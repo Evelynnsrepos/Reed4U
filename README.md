@@ -408,7 +408,7 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
   when `--lang` is missing.
 - `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
   rate differs between voices.
-- `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
+- `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. `--cover` adds a PDF's author and cover. Chapters come
   from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
   entries mark paragraph ends.
 

@@ -80,6 +80,20 @@ def _pdf_pages(doc, path: str, first: int, last: int) -> list[str]:
     return _strip_running_heads(pages)
 
 
+def pdf_cover(path: str) -> tuple[str, bytes]:
+    """(author, the cover as JPEG) of a PDF; empty when it has none. The first page counts as a cover when
+    a fifth of it is not blank paper: a page of text prints on far less, a picture or a colour on more."""
+    import pymupdf
+    with pymupdf.open(path) as doc:
+        author = ((doc.metadata or {}).get("author") or "").strip()
+        page = doc[0]
+        small = page.get_pixmap(matrix=pymupdf.Matrix(*[100 / max(page.rect.width, 1)] * 2), colorspace=pymupdf.csGRAY).samples
+        if sum(v < 235 for v in small) < len(small) / 5:
+            return author, b""
+        zoom = 1000 / max(page.rect.width, 1)
+        return author, page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("jpeg", jpg_quality=88)
+
+
 def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) -> tuple[str, list[dict]]:
     """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages. `pages`: "3" or "3-10"."""
     import pymupdf
