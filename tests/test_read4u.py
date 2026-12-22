@@ -969,7 +969,7 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
     for opts in ({}, {"quality": "fast"}, {"quality": "fast", "steps": 12}):
         engine = engines.load("voxcpm", ref="me.wav", **opts)
         engine.synth("One."), engine.synth("Two.")
-    assert len(encoded) == 3 and caches == [2048] * 6
+    assert len(encoded) == 1 and caches == [2048] * 2  # one model for all of them
     assert steps == [10, 10, 5, 5, 12, 12]
 
 
@@ -1178,3 +1178,74 @@ def test_another_preset_keeps_the_model(tmp_path, monkeypatch):
     preview.load("pocket:anna", "en")
     preview.load("pocket:anna", "de")  # another language is another model
     assert len(loaded) == 3
+
+
+def _speech(seconds):  # loud and quiet like syllables
+    import numpy as np
+    t = np.arange(int(48000 * seconds)) / 48000
+    return (.3 * np.sin(2 * np.pi * 150 * t) * (1 + np.sin(2 * np.pi * 4 * t)) / 2).astype(np.float32)
+
+
+def test_recordings_are_cut_and_matched_to_the_script():
+    import numpy as np
+    from read4u import recordings as rec
+    rest = np.random.default_rng(0).normal(0, .0005, 48000).astype(np.float32)
+    audio = np.concatenate([rest, _speech(2), rest, rest, _speech(1), rest[:9600], _speech(1), rest])
+    found = [(round(a / 48000, 1), round(b / 48000, 1)) for a, b in rec.pieces(audio)]
+    assert len(found) == 2 and abs(found[0][0] - 1) < .2 and abs(found[1][1] - 7.2) < .2  # a short gap doesn't cut
+    assert rec.pieces(rest) == []
+
+    script = ["The sun rises. The town is quiet.", "Are you awake?", "We never read this one here."]
+    heard = ["The sun rises", "the town is loud.",            # misread, so once more
+             "The sun rises.", "The town is quiet!", "Are you", "are you awake", "Some chatter in between."]
+    assert {k: v[:2] for k, v in rec.match(heard, script).items()} == {0: (2, 3), 1: (5, 5)}
+    assert all(1 < len(line) < 400 for lang in rec.LANGS for _, line in rec.lines(lang))
+    assert "de-10" in rec.page() and "en-10" in rec.page()
+
+
+def test_the_window_learns_from_long_recordings(setup_page, monkeypatch):
+    import base64
+    import numpy as np
+    from read4u import config, recordings as rec, ui
+    from read4u.engines import wav_bytes
+    call, home = setup_page
+    rest, first = np.zeros(48000, np.float32), [t for _, t in rec.lines("de")[:3]]
+    audio = np.concatenate([x for _ in first for x in (rest, _speech(6))] + [rest])
+    data = base64.b64encode(wav_bytes(audio, 48000)).decode()
+    up = {"voice": "Sam", "name": "../de-01.wav", "data": data, "consent": True}
+    assert call("/api/recording", {**up, "consent": False})[0] == 400
+    assert call("/api/recording", {**up, "data": "bm90IGF1ZGlv"})[0] == 400
+    assert call("/api/learn", {"voice": "sam"})[0] == 400  # nothing there yet
+    assert json.loads(call("/api/recording", up)[1])["label"] == "sam"
+    folder = home / "voices" / "sam"
+    assert [f.name for f in (folder / "originals").iterdir()] == ["de-01.wav"] and folder.stat().st_mode & 0o777 == 0o700
+    assert call("/script")[0] == 200
+
+    said = iter(first)
+    monkeypatch.setattr(rec, "_listener", lambda: lambda audio, **kw: {"text": next(said)})
+    monkeypatch.setattr(rec, "_resample", lambda audio, *_: audio)
+    monkeypatch.setattr(rec, "ENOUGH", 3)
+    monkeypatch.setattr(rec, "can_train", lambda: True)
+    monkeypatch.setattr(rec, "train", lambda folder, clips, tell: len(clips) == 3)
+    monkeypatch.setattr(rec.os, "nice", lambda n: None, raising=False)
+    rec.main("sam")
+    for lang in ("de", "en"):  # no English was recorded, so the German clip reads that too
+        v = config.voice("sam", lang=lang)
+        assert v == {"engine": "voxcpm", "lora": str(folder / "trained"), "ref": str(folder / "de.wav"), "ref_text": " ".join(first[:2])}
+    assert next(v for v in ui.state()["voices"] if v["label"] == "sam")["clone"]
+    assert call("/api/voice", {"name": "sam", "engine": "voxcpm", "lang": "en", "text": "", "wav": _clip(4)})[0] == 400
+    assert call("/api/delete", {"label": "sam"})[0] == 200 and not folder.exists()
+
+
+def test_recordings_that_failed_are_not_kept(setup_page, monkeypatch):
+    import base64
+    from read4u.engines import wav_bytes
+    call, home = setup_page
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("HF_HOME", str(home / "nothing"))
+    data = base64.b64encode(wav_bytes(_speech(4), 48000)).decode()
+    assert call("/api/recording", {"voice": "sam", "name": "a.wav", "data": data, "consent": True})[0] == 200
+    assert call("/api/learn", {"voice": "sam"})[0] == 200
+    assert call("/api/read", {"text": "Hello."})[0] == 400  # not at the same time
+    _wait(lambda _: json.loads(call("/api/learn")[1])["running"] is False, 60)
+    assert json.loads(call("/api/learn")[1])["error"] and not (home / "voices" / "sam").exists()

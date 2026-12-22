@@ -4,6 +4,7 @@ Heavy libraries are imported inside each engine, so only the engines you use nee
 (`uv sync --extra pocket`, `--extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an
 AMD GPU). `quality` is best, balanced or fast; engines with nothing to trade ignore it."""
 import io
+import json
 import os
 import re
 import wave
@@ -193,24 +194,18 @@ class VoxCPMEngine:
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
     With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
     style = "a calm, warm female narrator" designs a voice from words (no clip needed).
+    lora = a folder with what it learned from many recordings of a voice (see recordings.py).
     Every step costs time: `quality` picks how many, `steps` in the voice's own settings wins."""
     STEPS = {"best": 10, "balanced": 7, "fast": 5}
+    _models = WeakValueDictionary()  # one for all languages and clips: two don't fit on most graphics cards
 
     def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
                  model: str = "openbmb/VoxCPM2", steps: int | None = None, cfg: float = 2.0, seed: int = 42,
-                 device: str = "auto", quality: str = "best", **_):
-        import torch
-        from voxcpm import VoxCPM
-        rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
-        # torch.compile gains nothing on ROCm and adds two minutes to loading
-        self.model = VoxCPM.from_pretrained(model, load_denoiser=False, optimize=not rocm, device=device)
-        tts = self.model.tts_model
-        if rocm:
-            self._tune_for_rocm(tts)
-        if rocm or tts.device == "cpu":  # not where torch.compile has already compiled against the full cache
-            self._shrink_cache(tts)
-        tts.build_prompt_cache = lru_cache(1)(tts.build_prompt_cache)  # else it encodes the clip for every sentence
-        self.rate = tts.sample_rate
+                 device: str = "auto", quality: str = "best", lora: str | None = None, **_):
+        key = (model, device, lora)
+        self.model = self._models.get(key) or self._load(model, device, lora)
+        self._models[key] = self.model
+        self.rate = self.model.tts_model.sample_rate
         self.kw = {"cfg_value": cfg, "inference_timesteps": steps or self.STEPS[quality]}
         self.seed = seed
         self.pick(style)
@@ -218,6 +213,26 @@ class VoxCPMEngine:
             self.kw["reference_wav_path"] = _path(ref)
             if ref_text:
                 self.kw.update(prompt_wav_path=_path(ref), prompt_text=ref_text)
+
+    @classmethod
+    def _load(cls, name: str, device: str, lora: str | None):
+        import torch
+        from voxcpm import VoxCPM
+        rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
+        # torch.compile gains nothing on ROCm and adds two minutes to loading
+        trained = {}
+        if lora:  # voxcpm 2.0.3 doesn't read the sizes that belong to the weights by itself
+            from voxcpm.model.voxcpm2 import LoRAConfig
+            sizes = json.loads((Path(_path(lora)) / "lora_config.json").read_text())["lora_config"]
+            trained = {"lora_weights_path": _path(lora), "lora_config": LoRAConfig(**sizes)}
+        model = VoxCPM.from_pretrained(name, load_denoiser=False, optimize=not rocm, device=device, **trained)
+        tts = model.tts_model
+        if rocm:
+            cls._tune_for_rocm(tts)
+        if rocm or tts.device == "cpu":  # not where torch.compile has already compiled against the full cache
+            cls._shrink_cache(tts)
+        tts.build_prompt_cache = lru_cache(4)(tts.build_prompt_cache)  # else it encodes the clip for every sentence
+        return model
 
     def pick(self, style: str | None):
         self.prefix = f"({style})" if style else ""

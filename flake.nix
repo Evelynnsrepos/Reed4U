@@ -23,6 +23,7 @@
           # grim + tesseract: `r4u look` (hover to read) photographs the screen and finds the text on it;
           # libnotify: notify-send, for a read that failed
           runtimeInputs = [ pkgs.uv pkgs.wl-clipboard pkgs.xclip pkgs.grim pkgs.libnotify
+            pkgs.ffmpeg-headless  # recordings from phones (m4a), for cloning
             (pkgs.tesseract.override { enableLanguages = [ "eng" "deu" "spa" "fra" "ita" "por" "hin" "jpn" "chi_sim" ]; }) ];
           text = ''
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places

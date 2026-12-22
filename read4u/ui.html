@@ -15,6 +15,7 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 var(--font); }
   .upper h1, .upper h2, .upper h3, .upper button, .upper label { text-transform: uppercase; letter-spacing: .06em; }
   main { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem 6rem; }
+  a { color: var(--accent); }
   h1 { font-size: 1.6rem; margin: 0; } h2 { font-size: 1.2rem; margin: 0 0 .25rem; } h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
   p { margin: .25rem 0 .75rem; } .dim { color: var(--dim); }
   section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-top: 1.25rem; }
@@ -145,6 +146,21 @@
       <div class="big"><button type="button" class="main" data-use="studio">When I save a book as audio</button><button type="button" data-use="both">For everything</button>
         <button type="button" data-use="">Not yet</button></div>
     </div>
+  </section>
+
+  <section aria-labelledby="h-long" data-view="voices" id="long" hidden>
+    <h2 id="h-long">The closest match, from long recordings</h2>
+    <p>Someone reads our script aloud, up to an hour in German and English. Read4U then learns the voice from all of it. A phone in a quiet room is good enough.</p>
+    <p><a href="/script" target="_blank">Open the script and the instructions</a>. You can print it or send it to the person who reads.</p>
+    <form id="learn">
+      <label>Name of the voice <input type="text" id="long-name" required maxlength="40" autocomplete="off"></label>
+      <label>The recordings, all at once <input type="file" id="long-files" accept="audio/*,.m4a,.wav,.flac" multiple required></label>
+      <label class="check"><input type="checkbox" id="long-consent" required> This is my own voice, or the person agreed to it being cloned.</label>
+      <button class="main" id="long-go">Learn this voice</button>
+    </form>
+    <progress id="long-bar" max="1" value="0" hidden aria-label="How far it is"></progress>
+    <p class="msg" id="long-msg" role="status"></p>
+    <button type="button" id="long-stop" hidden>Stop</button>
   </section>
 
   <section aria-labelledby="h-who" data-view="voices">
@@ -312,6 +328,7 @@ async function refresh() {
   look(S.theme); fit();
   const cloning = S.clone.length > 0;
   $("none").hidden = cloning; $("clone").hidden = !cloning || !$("cloned").hidden; $("add-clone").hidden = !S.parts.clone;
+  $("long").hidden = !S.clone.includes("voxcpm");
   $("none-text").textContent = S.parts.clone ? `This needs one more part. It is big: about ${S.parts.clone} GB. You only do this once, and it can take a while.`
     : "This version of Read4U can't clone voices.";
   const engine = $("engine").value;
@@ -401,12 +418,11 @@ async function preview(label, lang, text, msg) {
   finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
 }
 
-// any format the browser can play -> 48 kHz mono 16-bit WAV
-async function useClip(blob, ownText) {
-  try {
-    const ctx = new AudioContext({ sampleRate: 48000 });
-    const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close();
-    if (buf.duration < 3 || buf.duration > 60) throw new Error(`The clip is ${buf.duration.toFixed(1)} seconds long. It must be 3 to 60, and 10 to 20 works best.`);
+async function decode(blob) {
+  const ctx = new AudioContext({ sampleRate: 48000 });
+  try { return await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close(); }
+}
+function toWav(buf) {  // 48 kHz mono 16-bit, and its loudest point
     const n = buf.length, view = new DataView(new ArrayBuffer(44 + n * 2)), chans = [...Array(buf.numberOfChannels).keys()].map(c => buf.getChannelData(c));
     const str = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
     str(0, "RIFF"); view.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
@@ -417,8 +433,15 @@ async function useClip(blob, ownText) {
       let v = 0; for (const c of chans) v += c[i] / chans.length;
       peak = Math.max(peak, Math.abs(v)); view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true);
     }
+    return [new Blob([view], { type: "audio/wav" }), peak];
+}
+async function useClip(blob, ownText) {  // any format the browser can play
+  try {
+    const buf = await decode(blob);
+    if (buf.duration < 3 || buf.duration > 60) throw new Error(`The clip is ${buf.duration.toFixed(1)} seconds long. It must be 3 to 60, and 10 to 20 works best.`);
+    const [made, peak] = toWav(buf);
     if (peak < 0.02) throw new Error("The clip is almost silent. Check that the right microphone is selected, then try again.");
-    wav = new Blob([view], { type: "audio/wav" });
+    wav = made;
     URL.revokeObjectURL($("take").src); $("take").src = URL.createObjectURL(wav); $("take").hidden = false;
     $("text-row").hidden = !ownText; if (ownText) $("text").value = "";
     $("text-row").dataset.own = ownText ? "1" : "";
@@ -640,11 +663,60 @@ step(1);
 document.querySelectorAll("[data-use]").forEach(b => b.onclick = async () => {
   const { label, lang } = $("cloned").dataset, use = b.dataset.use;
   try {
-    if (use) await api("profiles", { profiles: { [lang]: { studio: label, ...(use === "both" && { live: label }) } } });
+    const chosen = { studio: label, ...(use === "both" && { live: label }) };
+    if (use) await api("profiles", { profiles: Object.fromEntries(lang.split(",").map(l => [l, chosen])) });
     $("cloned").hidden = true; await refresh();
     say("parts-msg", use ? "Done. You can change it any time under “Who reads what”." : "All right. You find it under “Who reads what”.");
   } catch (e) { say("parts-msg", e.message, true); }
 });
+
+// a voice from long recordings
+$("learn").onsubmit = async ev => {
+  ev.preventDefault();
+  const files = [...$("long-files").files], voice = $("long-name").value, consent = $("long-consent").checked;
+  $("long-go").disabled = true;
+  try {
+    let minutes = 0;
+    for (const [i, f] of files.entries()) {
+      say("long-msg", `Opening recording ${i + 1} of ${files.length}…`);
+      if (f.size > 200e6) throw new Error(`${f.name}: ${TOO_BIG}`);
+      const send = async blob => api("recording", { voice, consent, name: f.name, data: await base64(blob) });
+      try { minutes += (await send(f)).minutes; }
+      catch (e) {  // what Read4U can't open, the browser often can
+        const buf = await decode(f).catch(() => null);
+        if (!buf || buf.duration > 1800) throw new Error(`${f.name}: ${e.message}`);
+        minutes += (await send(toWav(buf)[0])).minutes;
+      }
+    }
+    say("long-msg", `${Math.round(minutes)} minutes of recordings. Starting…`);
+    await api("learn", { voice });
+    $("learn").reset();
+    await watchLearn();
+  } catch (e) { say("long-msg", e.message, true); }
+  $("long-go").disabled = false;
+};
+$("long-stop").onclick = () => api("learn", { stop: true }).catch(e => say("long-msg", e.message, true));
+async function watchLearn() {
+  let job = await api("learn");
+  if (!job.running) return;
+  $("long-stop").hidden = false; $("long-go").disabled = true; $("long-bar").hidden = false;
+  while (job.running) {
+    $("long-bar").value = job.part;
+    say("long-msg", job.stage === "listen" ? "Step 1 of 2: finding each line of the script in the recordings. The first time, this gets about 2 GB from the internet."
+      : "Step 2 of 2: learning the voice. This can take an hour or more. Read4U can't read to you meanwhile. You can close this window.");
+    await new Promise(r => setTimeout(r, 2000));
+    job = await api("learn");
+  }
+  $("long-bar").hidden = $("long-stop").hidden = true; $("long-go").disabled = false;
+  if (job.stopped) return say("long-msg", "Stopped. To try again, choose the recordings again.");
+  if (job.error) return say("long-msg", job.error, true);
+  const langs = Object.keys(job.found).filter(l => S.passages[l] && job.found[l]);
+  await refresh();
+  say("long-msg", `Done. ${langs.map(l => `${job.found[l]} lines in ${LANG[l]}`).join(" and ")} were clear enough.` +
+    (job.trained ? "" : " The voice is cloned from the best of them, without training."));
+  Object.assign($("cloned").dataset, { label: job.label, lang: langs.join() });
+  $("clone").hidden = true; $("cloned").hidden = false; $("cloned").scrollIntoView();
+}
 
 // parts that are too big to come with Read4U
 async function addPart(part) {
@@ -674,7 +746,7 @@ $("orca").onchange = async () => {
 };
 $("keys").textContent = navigator.platform.startsWith("Win") ? "Mark text in any app and press Windows, Shift and R. Press it again to stop."
   : "A key can read the marked text in any app. Add one in the keyboard settings of your desktop, with the command: r4u sel";
-refresh().then(() => { $("lang").onchange(); watchParts(); return watchSave(); }).catch(e => { $("clone").hidden = true; $("page-msg").hidden = false; say("page-msg", e.message, true); });
+refresh().then(() => { $("lang").onchange(); watchParts(); watchLearn().catch(() => {}); return watchSave(); }).catch(e => { $("clone").hidden = true; $("page-msg").hidden = false; say("page-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
 $("theme").onchange = async () => {
   try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }
