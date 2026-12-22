@@ -21,6 +21,8 @@ USAGE = """usage:
   r4u speed [1.5 | + | -]                    reading speed, 0.5 to 4
   r4u look              hover to read: a glass box follows the text under the pointer, click reads it
                         (shift+click: from there on), Esc closes. Needs grim, tesseract and quickshell
+  r4u caption [on|off]  a strip with the sentence being read: show it now, or always (or never) with the hotkey
+  r4u follow            what is being read, as a line of JSON each time it changes, until it ends
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
                         Win+Ctrl+Shift+R clipboard); --autostart starts it at login
   r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
@@ -114,7 +116,27 @@ def speed(value: str | None):
         new = round(now + {"+": .1, "-": -.1}[value], 2) if value in ("+", "-") else float(value)
     except ValueError:
         raise SystemExit("r4u: speed is a number from 0.5 to 4, or + or -") from None
-    ui.set_speed(min(max(new, .5), 4.0))
+    ui.set_reading({"speed": min(max(new, .5), 4.0)})
+
+
+def follow():
+    """The daemon's status each time it changes, until it has been quiet for a second."""
+    last, quiet = None, 0
+    while quiet < 20:
+        st = request("status")
+        quiet = 0 if st.get("speaking") else quiet + 1
+        if st != last:
+            yield st
+            last = st
+        time.sleep(.05)
+
+
+def caption():
+    """After a hotkey read: show the strip with the current sentence, if it is on and can run here."""
+    from . import config, look
+    if config.load()["caption"] and look.available():
+        subprocess.Popen([sys.executable, "-m", "read4u.cli", "caption"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _engine(label: str, lang: str = "en"):
@@ -269,6 +291,17 @@ def main(argv=None):
     if cmd == "look":
         from . import look
         return look.main(args[1:])
+    if cmd == "caption":
+        from . import look, ui
+        if args[1:] in (["on"], ["off"]):
+            ui.set_reading({"caption": args[1] == "on"})
+        else:
+            look.caption()
+        return
+    if cmd == "follow":
+        for st in follow():
+            print(json.dumps(st, ensure_ascii=False), flush=True)
+        return
     if cmd == "extract":
         return extract(args[1:])
     if cmd == "speed":
@@ -288,6 +321,8 @@ def main(argv=None):
         reply = request("say", text=sources.read_file(cmd, pages), title=Path(cmd).stem)
     else:
         reply = request("say", text=" ".join(args))
+    if cmd in ("sel", "clip") and reply.get("sentences"):
+        caption()
     if not reply.get("ok"):
         raise SystemExit("r4u: " + reply.get("error", "failed"))
 

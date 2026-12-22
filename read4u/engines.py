@@ -4,6 +4,7 @@ Heavy libraries are imported inside each engine, so only the engines you use nee
 (`uv sync --extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an AMD GPU)."""
 import io
 import os
+import re
 import wave
 from pathlib import Path
 
@@ -57,13 +58,17 @@ def stretch(x: np.ndarray, speed: float, rate: int) -> np.ndarray:
     return out[:n]
 
 
-def speak(engine, sentence: str, speed: float = 1.0) -> np.ndarray:
-    """synth() at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched."""
+def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
+    """synth() at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
+    Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
     own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
     if hasattr(engine, "tempo"):
         engine.tempo = own
+    engine.words = []
     audio, rest = engine.synth(sentence), speed / own
-    return audio if abs(rest - 1) < .01 else stretch(audio, rest, engine.rate)
+    if abs(rest - 1) >= .01:
+        audio = stretch(audio, rest, engine.rate)
+    return audio, [(t / rest, at) for t, at in engine.words]
 
 
 def _path(p):
@@ -82,8 +87,17 @@ class KokoroEngine:
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
-        parts = [_mono(audio) for _, _, audio in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo)
-                 if audio is not None]
+        parts, self.words, at, secs = [], [], 0, 0.0
+        for r in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo):
+            if r.audio is None:
+                continue
+            for t in r.tokens or []:  # English only; the other languages come without timing
+                found = sentence.find(t.text, at)
+                if found >= 0 and t.start_ts is not None and any(c.isalnum() for c in t.text):
+                    self.words.append((secs + t.start_ts, found))
+                    at = found + len(t.text)
+            parts.append(_mono(r.audio))
+            secs += len(parts[-1]) / self.rate
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
 
 
@@ -195,7 +209,8 @@ class SilentEngine:
         pass
 
     def synth(self, sentence: str) -> np.ndarray:
-        return np.zeros(int(self.rate * 0.03) * len(sentence.split()), np.float32)
+        self.words = [(i * .03, m.start()) for i, m in enumerate(re.finditer(r"\S+", sentence))]
+        return np.zeros(int(self.rate * 0.03) * len(self.words), np.float32)
 
 
 ENGINES = {"kokoro": KokoroEngine, "chatterbox": ChatterboxEngine, "voxcpm": VoxCPMEngine,

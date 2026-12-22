@@ -3,6 +3,10 @@
     live = "kokoro"          # hotkey and shell: must start fast
     device = "auto"          # auto (GPU when there is one), gpu or cpu; `r4u device cpu` switches
     speed = 1.0              # reading speed, 0.5 to 4; `r4u speed 1.5` or `r4u speed +`. Audiobooks stay at 1
+    caption = true           # a strip with the sentence being read, for the hotkey (Wayland with Quickshell)
+    text_size = 26           # in that strip, 14 to 60
+    font = "OpenDyslexic"    # in that strip; empty: the theme's font
+    focus = false            # hover to read: darken everything but the line being read
     theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
@@ -25,7 +29,8 @@ import tomllib
 from pathlib import Path
 
 DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
-DEFAULT = {"live": "kokoro", "device": "auto", "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
+DEFAULT = {"live": "kokoro", "device": "auto", "caption": True, "text_size": 26, "font": "", "focus": False,
+           "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
            "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"}}}
 
 

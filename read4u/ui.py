@@ -72,6 +72,7 @@ def state() -> dict:
         "themes": list(themes.NAMES),
         "device": cfg.get("device", "auto"),
         "speed": config.speed(cfg),
+        **{k: cfg[k] for k in READING if k != "speed"},
     }
 
 
@@ -162,12 +163,23 @@ def set_profiles(req: dict) -> dict:
     return {}
 
 
-def set_speed(value: float) -> dict:
-    if not .5 <= value <= 4:
-        raise ValueError("The speed goes from 0.5 to 4.")
-    edit(lambda doc: doc.update({"speed": value}))
-    from .cli import request
-    request("speed", speed=value)
+READING = {  # setting -> is this value fine?
+    "speed": lambda v: type(v) in (int, float) and .5 <= v <= 4,
+    "caption": lambda v: type(v) is bool,
+    "text_size": lambda v: type(v) is int and 14 <= v <= 60,
+    "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
+    "focus": lambda v: type(v) is bool,
+}
+
+
+def set_reading(req: dict) -> dict:
+    for k, v in req.items():
+        if k not in READING or not READING[k](v):
+            raise ValueError(f"That is not a valid value for {k.replace('_', ' ')}.")
+    edit(lambda doc: doc.update(req))
+    if "speed" in req:  # the rest is read when it is needed
+        from .cli import request
+        request("speed", speed=req["speed"])
     return {}
 
 
@@ -195,7 +207,7 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
     token, preview = secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
     actions = {"/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
-               "/api/speed": lambda req: set_speed(float(req["speed"]))}
+               "/api/reading": set_reading}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):

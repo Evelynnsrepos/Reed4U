@@ -88,6 +88,14 @@
     <h2 id="h-reading">Reading</h2>
     <label>Speed: <output id="speed-now" for="speed"></output>
       <input type="range" id="speed" min="0.5" max="4" step="0.1"></label>
+    <label class="check"><input type="checkbox" id="caption"> Show the sentence being read at the bottom of the screen (with the hotkey, on Linux)</label>
+    <div class="grid">
+      <label>Its text size: <output id="text_size-now" for="text_size"></output>
+        <input type="range" id="text_size" min="14" max="60" step="2"></label>
+      <label>Its font <input type="text" id="font" list="fonts" maxlength="60" placeholder="Same as the theme" autocomplete="off">
+        <datalist id="fonts"><option value="OpenDyslexic"><option value="Atkinson Hyperlegible"><option value="Lexend"></datalist></label>
+    </div>
+    <label class="check"><input type="checkbox" id="focus"> Hover to read: darken everything but the line being read</label>
     <p class="msg" id="reading-msg" role="status"></p>
   </section>
 
@@ -117,6 +125,7 @@ const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
 const ENGINES = { voxcpm: "VoxCPM2 (best match)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese." };
+const READING = ["speed", "caption", "text_size", "font", "focus"];
 let S, wav = null, stopRecording = null, busy = false;
 
 async function api(path, body) {
@@ -146,7 +155,8 @@ async function refresh() {
   $("config").textContent = S.config;
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device;
-  $("speed").value = S.speed; $("speed").oninput();
+  for (const k of READING) $(k)[$(k).type === "checkbox" ? "checked" : "value"] = S[k];
+  $("speed").oninput(); $("text_size").oninput();
   look(S.theme);
   $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
   const engine = $("engine").value;
@@ -283,8 +293,10 @@ $("profiles").onsubmit = async ev => {
   catch (e) { say("profiles-msg", e.message, true); }
 };
 $("speed").oninput = () => $("speed-now").textContent = (+$("speed").value).toFixed(1) + "×";
-$("speed").onchange = async () => {
-  try { await api("speed", { speed: +$("speed").value }); say("reading-msg", "Saved."); }
+$("text_size").oninput = () => $("text_size-now").textContent = $("text_size").value;
+for (const k of READING) $(k).onchange = async () => {  // each one saves itself
+  const v = $(k).type === "checkbox" ? $(k).checked : $(k).type === "range" ? +$(k).value : $(k).value.trim();
+  try { await api("reading", { [k]: v }); say("reading-msg", "Saved."); }
   catch (e) { say("reading-msg", e.message, true); }
 };
 $("sample").value = SAMPLE.en;

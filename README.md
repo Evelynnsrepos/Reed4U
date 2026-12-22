@@ -34,7 +34,7 @@ has tried it on a real Windows PC yet.
 </td>
 <td width="50%" valign="top">
 
-🔍 **Hover to read**<br>**Mod+Shift+T**, point at a paragraph, click, listen. Text inside images counts too.
+🔍 **Hover to read**<br>**Mod+Shift+T**, point at a paragraph, click, and follow the highlighted words. Text inside images counts too.
 
 </td>
 </tr>
@@ -188,6 +188,8 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u sel` | Read the highlighted text; again: stop. Bind this one to a key |
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
+| `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey |
+| `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
 | `r4u next`, `r4u back` | Skip a sentence, or hear the last one again |
 | `r4u speed [1.5\|+\|-]` | Reading speed, 0.5 to 4 |
@@ -213,8 +215,9 @@ Audiobooks and other apps that use `r4u synth` always get normal speed.
 ## Hover to read
 
 Run `r4u look`, or press its key, and a glass bubble appears. Point at any text and it flows around that
-paragraph. **Click** reads it, **Shift+click** reads everything from there on, **Esc** or a right click
-closes it.
+paragraph. **Click** reads it, **Shift+click** reads everything from there on, and the sentence and word being
+read are marked. **Space** pauses, the **arrow keys** skip, **Esc** stops and closes, and a right click closes the
+glass but lets it read on.
 
 It reads the text from a screenshot (`grim` and `tesseract`), so it works in every app, PDFs and images
 included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably: expect
@@ -222,6 +225,15 @@ the dialogue line and some stray scraps.
 
 It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is built
 for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and tesseract.
+
+### Following along
+
+With the hotkey, a strip at the bottom of the screen shows the sentence being read. Click it to pause, right
+click to stop. In `r4u setup`, under **Reading**, you choose its text size and font (OpenDyslexic comes with the
+Nix flake), switch it off, or turn on the focus mode, which darkens everything but the line being read.
+
+Single words are marked for English Kokoro voices. The other voices don't report their timing, so there you see
+the sentence.
 
 ## Voices and cloning
 

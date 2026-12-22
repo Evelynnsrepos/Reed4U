@@ -3,10 +3,12 @@ per request over 127.0.0.1; a random token in a user-only state file keeps other
 import json
 import os
 import queue
+import re
 import secrets
 import socketserver
 import sys
 import threading
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,6 +49,8 @@ class Speaker:
         self.doc = None
         self.index = 0
         self.speed = config.speed()
+        self._played = 0.0   # seconds of the current sentence that have been heard
+        self._words = []     # [(seconds, word number)] of the current sentence
         self.current = ""
         self.speaking = False
 
@@ -85,6 +89,7 @@ class Speaker:
         self._gen += 1
         self.index = i
         self.current = self.doc.parts[i][0]
+        self._played, self._words = 0.0, []
         self.speaking = True
         threading.Thread(target=self._run, args=(self._gen, self.doc, i), daemon=True).start()
 
@@ -125,9 +130,12 @@ class Speaker:
             if gen != self._gen:
                 return None
             if i not in kept:
-                audio = engines.speak(engine, doc.parts[i][0], speed)
+                sentence = doc.parts[i][0]
+                audio, words = engines.speak(engine, sentence, speed)
+                starts = [m.start() for m in re.finditer(r"\S+", sentence)]
+                words = [(t, bisect_right(starts, at) - 1) for t, at in words]  # position -> word number
                 silence = np.zeros(int(doc.parts[i][1] / speed * engine.rate), audio.dtype)
-                kept[i] = np.concatenate([audio, silence])
+                kept[i] = np.concatenate([audio, silence]), words
                 for old in [k for k in kept if abs(k - i) > 5]:
                     del kept[old]
             return kept[i]
@@ -161,19 +169,22 @@ class Speaker:
 
             threading.Thread(target=produce, daemon=True).start()
             with _output(engine.rate) as out:
+                latency = getattr(out, "latency", 0)  # written, but not heard yet
                 while (item := chunks.get()) is not None:
                     if isinstance(item, Exception):
                         raise item
-                    i, audio = item
+                    i, (audio, words) = item
                     with self._lock:
                         if gen != self._gen:
                             break
                         self.index, self.current = i, doc.parts[i][0]
+                        self._played, self._words = 0.0, words
                     for at in range(0, len(audio), BLOCK):
                         self._running.wait()
                         if gen != self._gen:
                             break
                         out.write(audio[at:at + BLOCK])
+                        self._played = (at + BLOCK) / engine.rate - latency
                 if gen != self._gen:
                     out.abort()  # drop what is still buffered: stop and skip should feel instant
         except Exception as e:  # keep the daemon alive; the CLI sees the error in `r4u status`
@@ -188,8 +199,10 @@ class Speaker:
 
     def status(self) -> dict:
         with self._lock:
+            word = bisect_right(self._words, (self._played, 1 << 30)) - 1  # -1: this voice has no word timing
             return {"speaking": self.speaking, "paused": self.paused, "current": self.current, "speed": self.speed,
                     "title": self.doc.title if self.speaking else "", "i": self.index,
+                    "word": self._words[max(word, 0)][1] if self._words else None,
                     "n": len(self.doc.parts) if self.speaking else 0}
 
 

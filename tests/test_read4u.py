@@ -326,7 +326,9 @@ def test_look_groups_ocr_words_into_paragraphs():
         "5\t1\t3\t1\t1\t1\t10\t80\t60\t14\t20\tnoise",  # too unsure
         "5\t1\t4\t1\t1\t1\t10\t100\t70\t14\t88\tHallo \"Welt\"",
     ]
-    assert look.paragraphs("\n".join([head] + rows)) == [
+    found = look.paragraphs("\n".join([head] + rows))
+    assert found[1].pop("words") == [[10, 100, 70, 14, 'Hallo "Welt"', 1]] and len(found[0].pop("words")) == 4
+    assert found == [
         {"x": 10, "y": 20, "w": 180, "h": 28, "text": "The quick continued"},
         {"x": 10, "y": 100, "w": 70, "h": 14, "text": 'Hallo "Welt"'},
     ]
@@ -468,3 +470,34 @@ print("fine")
            "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
     r = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=30)
     assert r.stdout.endswith("fine\n"), r.stdout + r.stderr
+
+
+def test_look_finds_spoken_words_on_the_screen():
+    from read4u import look
+    para = lambda n, *words: {"words": [[10 * i, 20 * line, 8, 12, w, line] for i, (w, line) in enumerate(words)]}
+    paras = [para(0, ("See", 1), ("e.g.", 1), ("con-", 1), ("tinued", 2), ("text.", 2), ("Bye.", 2)), para(1, ("Next", 1), ("one.", 1))]
+    got = look.locate(["See for example continued text.", "Bye.", "Next one."], paras)
+    assert [s["para"] for s in got] == [0, 0, 1]
+    assert [len(s["words"]) for s in got] == [5, 1, 2]
+    assert got[0]["words"][0] == [0, 20, 8, 12] and got[0]["words"][4] == [40, 40, 8, 12]
+    assert got[0]["lines"] == [[0, 20, 28, 12], [30, 40, 18, 12]]
+    assert got[2]["lines"] == [[0, 20, 18, 12]]
+    assert look.locate(["Extra."], [{"words": []}]) == []
+
+
+def test_follow_reports_each_word(running_daemon):
+    from read4u.cli import follow
+    request("say", text="one two three four five six seven eight nine ten " * 4 + "end.")
+    seen = [s["word"] for s in follow() if s.get("speaking") and s["word"] is not None]
+    assert seen == sorted(seen) and len(set(seen)) > 8 and seen[-1] == 40
+
+
+def test_reading_settings_are_checked(setup_page):
+    from read4u import config
+    call, home = setup_page
+    assert call("/api/reading", {"speed": 1.5, "caption": False, "font": "OpenDyslexic", "text_size": 30})[0] == 200
+    cfg = config.load()
+    assert (cfg["speed"], cfg["caption"], cfg["font"], cfg["text_size"]) == (1.5, False, "OpenDyslexic", 30)
+    for bad in ({"speed": 9}, {"speed": True}, {"font": "x; }"}, {"live": "nobody"}, {"text_size": 500}):
+        assert call("/api/reading", bad)[0] == 400
+    assert json.loads(call("/api/state")[1])["font"] == "OpenDyslexic"

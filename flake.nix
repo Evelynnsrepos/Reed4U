@@ -27,6 +27,7 @@
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib pkgs.portaudio ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             export UV_PROJECT_ENVIRONMENT="''${XDG_CACHE_HOME:-$HOME/.cache}/read4u/venv"
+            export READ4U_OPENDYSLEXIC="${pkgs.open-dyslexic}/share/fonts/opentype/OpenDyslexic-Regular.otf"
             ${rx6000}
             # READ4U_EXTRA=voxcpm (or chatterbox, qwen) adds a studio engine, "voxcpm rocm" runs it on an AMD GPU
             extras=()
