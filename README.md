@@ -24,6 +24,24 @@ in `~/.local/state/read4u/daemon.json` (readable by you only).
 `r4u synth --info` prints the sample rate; `r4u synth --raw` reads sentences on stdin, one per
 line, and writes 16-bit mono PCM to stdout. Same contract as `piper --output-raw`.
 
+## Voices
+
+Two profiles in `~/.config/read4u/config.toml`: `live` (hotkey and shell, must start fast) and
+`studio` (audiobooks, best quality). Example in `read4u/config.py`.
+
+| Engine | Extra | Clones | Notes |
+| --- | --- | --- | --- |
+| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU |
+| `chatterbox` | `chatterbox` | yes, ~10 s clip | MIT; `variant = "turbo"`, `"nano"` (CPU) or `"multilingual"` |
+| `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
+| `qwen` | `qwen` | yes, ~3 s + transcript | Qwen3-TTS 1.7B, Apache 2.0, German |
+
+Pick by ear: `READ4U_EXTRA=voxcpm r4u bench chapter.pdf` writes one WAV per voice into
+`./read4u-bench` and prints how fast each ran. Run it once per extra (they can't all be installed
+together: chatterbox and qwen pin different transformers versions).
+
+On an AMD card the PyPI torch wheels run on the CPU; GPU use needs the ROCm torch build (next step).
+
 ## Install on NixOS (flake)
 
 ```nix

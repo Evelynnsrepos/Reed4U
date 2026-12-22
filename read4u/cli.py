@@ -16,7 +16,10 @@ USAGE = """usage:
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
-  r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout"""
+  r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
+                        add --studio for the audiobook voice, or --voice LABEL
+  r4u bench FILE|TEXT [--voices a,b] [--out DIR]
+                        read the same passage with every voice in your config, save WAVs to compare"""
 
 
 def request(cmd: str, **kw) -> dict:
@@ -48,10 +51,19 @@ def toggle(text_fn) -> dict:
     return request("say", text=text_fn())
 
 
+def _opt(args: list[str], flag: str, default=None):
+    return args[args.index(flag) + 1] if flag in args else default
+
+
+def _engine(label: str):
+    from . import config, engines
+    v = config.voice(label)
+    return engines.load(v.pop("engine"), **v)
+
+
 def synth(args: list[str]):
-    from . import engines
     from .textprep import sentences
-    engine = engines.load()
+    engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"))
     if "--info" in args:
         print(engine.rate)
         return
@@ -62,6 +74,46 @@ def synth(args: list[str]):
             pcm = np.clip(engine.synth(s), -1, 1)
             out.write((pcm * 32767).astype("<i2").tobytes())
             out.flush()
+
+
+def bench(args: list[str]):
+    """Same passage, every voice: WAVs plus how long each took (RTF < 1 = faster than real time)."""
+    import wave
+    import numpy as np
+    from . import config
+    from .textprep import sentences
+    src = " ".join(a for a in args if not a.startswith("--") and a not in
+                   (_opt(args, "--voices"), _opt(args, "--out")))
+    text = sources.read_file(src) if Path(src).is_file() else src or (
+        "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, "
+        "silver under the moon. \"Forty years,\" he said quietly, \"and it never once let me down.\"")
+    passage, n = [], 0
+    for s in sentences(text):  # about one minute of reading
+        if n > 900:
+            break
+        passage.append(s)
+        n += len(s)
+    labels = (_opt(args, "--voices") or ",".join(config.load()["voices"])).split(",")
+    out = Path(_opt(args, "--out", "read4u-bench")).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    for label in labels:
+        try:
+            t0 = time.time()
+            engine = _engine(label)
+            t1 = time.time()
+            audio = np.concatenate([engine.synth(s) for s in passage])
+            t2 = time.time()
+        except (Exception, SystemExit) as e:
+            print(f"{label:16} failed: {e}")
+            continue
+        with wave.open(str(out / f"{label}.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(engine.rate)
+            w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+        secs = len(audio) / engine.rate
+        print(f"{label:16} load {t1 - t0:5.1f}s  {secs:5.1f}s audio in {t2 - t1:5.1f}s  "
+              f"RTF {(t2 - t1) / max(secs, 1e-9):.2f}  -> {out / (label + '.wav')}")
 
 
 def main(argv=None):
@@ -78,6 +130,8 @@ def main(argv=None):
         return
     if cmd == "synth":
         return synth(args[1:])
+    if cmd == "bench":
+        return bench(args[1:])
     if cmd in ("stop", "pause", "resume", "quit"):
         reply = request(cmd)
     elif cmd == "status":
