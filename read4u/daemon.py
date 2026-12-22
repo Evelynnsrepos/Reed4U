@@ -6,6 +6,7 @@ import queue
 import re
 import secrets
 import socketserver
+import subprocess
 import sys
 import threading
 import time
@@ -293,6 +294,11 @@ class Speaker:
 
     def failed(self, e):
         self.current, self.speaking = f"error: {e}", False
+        try:  # a hotkey has no terminal to show the error in; the reason may quote the text, so it stays in `r4u status`
+            subprocess.Popen(["notify-send", "-a", "Read4U", "Read4U could not read that", "r4u status shows why."],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:  # no notify-send here
+            pass
 
     def begins(self, doc: Doc, i: int):
         """A sentence starts to play."""
