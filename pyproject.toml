@@ -10,6 +10,7 @@ dependencies = [
   "numpy",
   "sounddevice",
   "pymupdf",
+  "dbus-fast; sys_platform == 'linux'",  # media keys (MPRIS)
   "tomlkit",  # `r4u setup` edits config.toml without losing comments
   "pystray; sys_platform == 'win32'",  # `r4u tray`
   "pillow; sys_platform == 'win32'",  # the tray icon

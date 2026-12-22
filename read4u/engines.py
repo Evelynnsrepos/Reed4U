@@ -32,6 +32,40 @@ def wav_bytes(audio: np.ndarray, rate: int) -> bytes:
     return buf.getvalue()
 
 
+def stretch(x: np.ndarray, speed: float, rate: int) -> np.ndarray:
+    """Same voice, same pitch, other tempo (WSOLA): overlap 40 ms frames, each shifted by up to 10 ms to
+    where it lines up best with the one before."""
+    win = int(rate * .04) // 2 * 2
+    hop, reach = win // 2, int(rate * .01)
+    if len(x) < 2 * win:
+        return x
+    n = int(len(x) / speed)
+    src = np.pad(x, (0, win + hop + reach))
+    fade = np.hanning(win + 1)[:-1].astype(np.float32)  # two of them, half a window apart, add up to 1
+    out = np.zeros(n + 2 * win, np.float32)
+    out[:hop] = src[:hop]
+    out[hop:win] = src[hop:win] * fade[hop:]
+    prev = 0
+    for at in range(hop, n, hop):
+        want = src[prev + hop:prev + win]  # what would follow if nothing were cut
+        lo = min(max(0, int(at * speed) - reach), len(x))
+        area = src[lo:lo + 2 * reach + hop]
+        power = np.cumsum(np.concatenate([[0], area.astype(np.float64) ** 2]))
+        fit = np.correlate(area, want, "valid") / np.sqrt(power[hop:] - power[:-hop] + 1e-6)
+        prev = lo + int(np.argmax(fit))
+        out[at:at + win] += src[prev:prev + win] * fade
+    return out[:n]
+
+
+def speak(engine, sentence: str, speed: float = 1.0) -> np.ndarray:
+    """synth() at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched."""
+    own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
+    if hasattr(engine, "tempo"):
+        engine.tempo = own
+    audio, rest = engine.synth(sentence), speed / own
+    return audio if abs(rest - 1) < .01 else stretch(audio, rest, engine.rate)
+
+
 def _path(p):
     return str(Path(p).expanduser()) if p else None
 
@@ -39,6 +73,7 @@ def _path(p):
 class KokoroEngine:
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
+    tempo = 1.0  # the reading speed, on top of the voice's own `speed` (see speak)
 
     def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, device: str = "auto", **_):
         from kokoro import KPipeline
@@ -47,7 +82,7 @@ class KokoroEngine:
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
-        parts = [_mono(audio) for _, _, audio in self.pipe(sentence, voice=self.voice, speed=self.speed)
+        parts = [_mono(audio) for _, _, audio in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo)
                  if audio is not None]
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
 

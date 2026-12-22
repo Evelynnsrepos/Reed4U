@@ -27,10 +27,11 @@ An app offers both and remembers the choice:
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
 | `r4u setup` | Opens Read4U's own settings window: cloning, voices, who reads what. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle` or `speaking: …`. |
+| `r4u next` / `back` / `speed [N\|+\|-]` | Skip a sentence, go back one, print or set the reading speed (0.5 to 4). |
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
 | `r4u extract BOOK.pdf` | `{title, lang, chapters: [{title, sentences}]}` as JSON. |
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
-`pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `info`,
-`use` and `device` never do, so polling them is cheap.
+`pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `next`,
+`back`, `speed`, `info`, `use` and `device` never do, so polling them is cheap.

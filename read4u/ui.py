@@ -71,6 +71,7 @@ def state() -> dict:
         "theme": themes.resolve(cfg.get("theme")),
         "themes": list(themes.NAMES),
         "device": cfg.get("device", "auto"),
+        "speed": config.speed(cfg),
     }
 
 
@@ -161,6 +162,15 @@ def set_profiles(req: dict) -> dict:
     return {}
 
 
+def set_speed(value: float) -> dict:
+    if not .5 <= value <= 4:
+        raise ValueError("The speed goes from 0.5 to 4.")
+    edit(lambda doc: doc.update({"speed": value}))
+    from .cli import request
+    request("speed", speed=value)
+    return {}
+
+
 class Preview:
     """Keeps the last tried voice loaded, so trying it again is quick."""
     def __init__(self):
@@ -184,7 +194,8 @@ class Preview:
 def make_server() -> tuple[ThreadingHTTPServer, str]:
     token, preview = secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
-    actions = {"/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles}
+    actions = {"/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
+               "/api/speed": lambda req: set_speed(float(req["speed"]))}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):

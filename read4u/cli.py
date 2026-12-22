@@ -17,6 +17,8 @@ USAGE = """usage:
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
+  r4u next | back       skip a sentence, or hear the last one again (media keys work too)
+  r4u speed [1.5 | + | -]                    reading speed, 0.5 to 4
   r4u look              hover to read: a glass box follows the text under the pointer, click reads it
                         (shift+click: from there on), Esc closes. Needs grim, tesseract and quickshell
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
@@ -48,7 +50,7 @@ def request(cmd: str, **kw) -> dict:
                 s.sendall(json.dumps({"cmd": cmd, "token": st["token"], **kw}).encode() + b"\n")
                 return json.loads(s.makefile().readline())
         except (OSError, ValueError, KeyError):
-            if cmd in ("status", "stop", "quit"):
+            if cmd not in ("say", "pause", "resume"):  # nothing to control: don't start it for that
                 return {"ok": True, "speaking": False, "current": "", "down": True}
             if attempt == 0:
                 _start_daemon()
@@ -99,6 +101,20 @@ def use(args: list[str]):
         ui.set_profiles(req)  # validates, writes config.toml and restarts the daemon with it
     except ValueError as e:
         raise SystemExit(f"r4u: {e}")
+
+
+def speed(value: str | None):
+    """`r4u speed 1.5`, or + and - for a key. Kept in config.toml; what is being read changes at once."""
+    from . import config, ui
+    now = config.speed()
+    if value is None:
+        print(f"{now:g}")
+        return
+    try:
+        new = round(now + {"+": .1, "-": -.1}[value], 2) if value in ("+", "-") else float(value)
+    except ValueError:
+        raise SystemExit("r4u: speed is a number from 0.5 to 4, or + or -") from None
+    ui.set_speed(min(max(new, .5), 4.0))
 
 
 def _engine(label: str, lang: str = "en"):
@@ -255,7 +271,9 @@ def main(argv=None):
         return look.main(args[1:])
     if cmd == "extract":
         return extract(args[1:])
-    if cmd in ("stop", "pause", "resume", "quit"):
+    if cmd == "speed":
+        return speed(args[1] if len(args) > 1 else None)
+    if cmd in ("stop", "pause", "resume", "quit", "next", "back"):
         reply = request(cmd)
     elif cmd == "status":
         reply = request("status")
@@ -267,7 +285,7 @@ def main(argv=None):
     elif cmd is None:
         reply = request("say", text=sys.stdin.read())
     elif len(args) == 1 and os.path.isfile(cmd):  # not Path.is_file(): long text raises there
-        reply = request("say", text=sources.read_file(cmd, pages))
+        reply = request("say", text=sources.read_file(cmd, pages), title=Path(cmd).stem)
     else:
         reply = request("say", text=" ".join(args))
     if not reply.get("ok"):

@@ -19,6 +19,7 @@
   label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
   input[type=text], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
     font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--control); }
+  input[type=range] { display: block; width: 100%; height: 2rem; accent-color: var(--accent); }
   input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .25rem; accent-color: var(--accent); }
   button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .4rem 1rem; border-radius: var(--control); border: 1px solid var(--line);
     background: transparent; color: inherit; cursor: pointer; }
@@ -83,6 +84,13 @@
     </form>
   </section>
 
+  <section aria-labelledby="h-reading">
+    <h2 id="h-reading">Reading</h2>
+    <label>Speed: <output id="speed-now" for="speed"></output>
+      <input type="range" id="speed" min="0.5" max="4" step="0.1"></label>
+    <p class="msg" id="reading-msg" role="status"></p>
+  </section>
+
   <section aria-labelledby="h-look">
     <h2 id="h-look">Look</h2>
     <p class="dim">For this window and the hover-to-read glass.</p>
@@ -138,6 +146,7 @@ async function refresh() {
   $("config").textContent = S.config;
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device;
+  $("speed").value = S.speed; $("speed").oninput();
   look(S.theme);
   $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
   const engine = $("engine").value;
@@ -272,6 +281,11 @@ $("profiles").onsubmit = async ev => {
   const device = $("device").value !== S.device ? $("device").value : undefined;
   try { await api("profiles", { profiles, device }); await refresh(); say("profiles-msg", "Saved. The next thing you read uses it."); }
   catch (e) { say("profiles-msg", e.message, true); }
+};
+$("speed").oninput = () => $("speed-now").textContent = (+$("speed").value).toFixed(1) + "×";
+$("speed").onchange = async () => {
+  try { await api("speed", { speed: +$("speed").value }); say("reading-msg", "Saved."); }
+  catch (e) { say("reading-msg", e.message, true); }
 };
 $("sample").value = SAMPLE.en;
 refresh().then(() => $("lang").onchange()).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });

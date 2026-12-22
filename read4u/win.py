@@ -182,6 +182,8 @@ def tray(args: list[str]):
         item("Pause", lambda: act("pause")),
         item("Resume", lambda: act("resume")),
         item("Stop", lambda: act("stop")),
+        item("Next sentence", lambda: act("next")),
+        item("Previous sentence", lambda: act("back")),
         pystray.Menu.SEPARATOR,
         item("Hotkey voice", pystray.Menu(voices)),
         item("Voices run on", pystray.Menu(devices)),

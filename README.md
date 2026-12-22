@@ -70,7 +70,7 @@ has tried it on a real Windows PC yet.
 </td>
 <td width="50%" valign="top">
 
-⚡ **Switch on the fly**<br>Change the voice with `r4u use`, or free the graphics card for a game with `r4u device cpu`.
+⚡ **In control**<br>Faster, slower, back a sentence, or your media keys. Change the voice with `r4u use`, free the graphics card with `r4u device cpu`.
 
 </td>
 </tr>
@@ -189,6 +189,8 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
+| `r4u next`, `r4u back` | Skip a sentence, or hear the last one again |
+| `r4u speed [1.5\|+\|-]` | Reading speed, 0.5 to 4 |
 | `r4u use [NAME]` | List the voices, or switch the hotkey voice now |
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
@@ -203,6 +205,10 @@ r4u setup                      # the settings window: clone a voice, choose who 
 The first `r4u` starts a small background daemon that keeps the voice loaded, so later calls return at once.
 It listens on 127.0.0.1 only and checks a random token kept in `~/.local/state/read4u/daemon.json` (readable
 by you only).
+
+**Media keys** work while Read4U reads: play/pause, stop, and next/previous to move by a sentence. So do
+headset buttons and your shell's media widget. When it is quiet, the keys belong to your music again.
+Audiobooks and other apps that use `r4u synth` always get normal speed.
 
 ## Hover to read
 

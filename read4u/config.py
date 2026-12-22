@@ -2,6 +2,7 @@
 
     live = "kokoro"          # hotkey and shell: must start fast
     device = "auto"          # auto (GPU when there is one), gpu or cpu; `r4u device cpu` switches
+    speed = 1.0              # reading speed, 0.5 to 4; `r4u speed 1.5` or `r4u speed +`. Audiobooks stay at 1
     theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
@@ -58,6 +59,13 @@ def label(name: str, cfg: dict, lang: str = "en") -> str:
         return name
     per_lang = cfg["lang"].get(lang, {})
     return per_lang.get(name) or per_lang.get("live") or cfg.get(name) or cfg["live"]  # no studio voice yet: the live one
+
+
+def speed(cfg: dict | None = None) -> float:
+    try:
+        return min(max(float((cfg or load()).get("speed", 1)), .5), 4.0)
+    except (TypeError, ValueError):
+        return 1.0
 
 
 def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:

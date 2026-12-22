@@ -367,3 +367,104 @@ def test_themes_resolve_safely(tmp_path, monkeypatch):
     t = themes.resolve("custom")
     assert t["dark"]["accent"] == "#FF8800" and t["dark"]["bg"] == themes.THEMES["material"]["dark"]["bg"]
     assert t["radius"] == 6 and t["font"] == "Inter" and t["light"] == t["dark"]
+
+
+def test_stretch_changes_the_tempo_not_the_pitch():
+    import numpy as np
+    from read4u.engines import stretch
+    rate = 24000
+    t = np.arange(rate * 2) / rate
+    tone = (np.sin(2 * np.pi * 180 * t) * .5).astype(np.float32)
+    for speed in (.5, .8, 1.7, 3):
+        out = stretch(tone, speed, rate)
+        assert abs(len(out) - len(tone) / speed) < 2
+        mid = out[len(out) // 4:-len(out) // 4]
+        peak = np.argmax(np.abs(np.fft.rfft(mid * np.hanning(len(mid))))) * rate / len(mid)
+        assert abs(peak - 180) < 3
+        assert .3 < np.sqrt(np.mean(mid ** 2)) < .4  # no holes, no doubling (a 0.5 sine has 0.354)
+    assert len(stretch(tone[:100], 2, rate)) == 100
+
+
+def _wait(check, seconds=5):
+    end = time.time() + seconds
+    while time.time() < end:
+        if check(request("status")):
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_skip_back_pause_and_speed(running_daemon):
+    long = " ".join(f"Number {i} " + "word " * 40 + "ends." for i in range(6))  # about 1.7 s each
+    request("say", text=long, title="Notes")
+    assert request("status")["title"] == "Notes"
+    request("next")
+    request("next")
+    assert _wait(lambda s: s["i"] == 2 and s["current"].startswith("Number 2"))
+    request("back")
+    assert _wait(lambda s: s["i"] == 1 and s["current"].startswith("Number 1"))
+    request("pause")
+    assert request("status")["paused"]
+    request("next")  # moves, and stays paused
+    assert request("status")["paused"] and request("status")["i"] == 2
+    time.sleep(2.2)
+    assert request("status")["i"] == 2
+    request("resume")
+    assert not request("status")["paused"]
+    request("speed", speed=9)
+    assert request("status")["speed"] == 4 and request("status")["i"] == 2
+    for _ in range(9):
+        request("next")
+    assert _wait(lambda s: not s["speaking"] and s["current"] == "")
+    request("back")  # nothing to skip: harmless
+    assert not request("status")["speaking"]
+
+
+def test_speed_command_is_kept(tmp_path):
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state")}
+    r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "speed", *a], env=env, capture_output=True, text=True)
+    assert r4u().stdout == "1\n"
+    assert r4u("1.5").returncode == r4u("+").returncode == 0 and r4u().stdout == "1.6\n"
+    assert r4u("99").returncode == 0 and r4u().stdout == "4\n"
+    assert r4u("fast").returncode != 0
+    assert not (tmp_path / "state").exists()  # does not start the daemon
+
+
+def test_reading_a_pdf_leaves_out_running_heads(tmp_path):
+    from read4u import sources
+    pdf = tmp_path / "book.pdf"
+    _make_pdf(pdf, ["First page text.", "Second page text.", "Third page text.", "Fourth page text."])
+    text = sources.read_file(str(pdf))
+    assert "running head" not in text and sentences(text) == [f"{n} page text." for n in ("First", "Second", "Third", "Fourth")]
+    assert sentences(sources.read_file(str(pdf), "2-3")) == ["Second page text.", "Third page text."]
+    assert sentences(sources.read_file(str(pdf), "4")) == ["Fourth page text."]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("dbus-run-session"), reason="needs dbus")
+def test_media_keys(tmp_path):
+    import shutil
+    script = '''
+import time, subprocess, sys
+from read4u import cli
+call = lambda *a: subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.mpris.MediaPlayer2.read4u",
+    "/org/mpris/MediaPlayer2", *a], capture_output=True, text=True).stdout
+get = lambda p: call("org.freedesktop.DBus.Properties.Get", "string:org.mpris.MediaPlayer2.Player", "string:" + p)
+cli.request("status")
+cli.request("say", text=("word " * 60 + "end. ") * 5, title="Notes")
+for _ in range(50):
+    if "Playing" in get("PlaybackStatus"): break
+    time.sleep(.1)
+assert "Notes" in get("Metadata")
+call("org.mpris.MediaPlayer2.Player.PlayPause")
+assert cli.request("status")["paused"] and "Paused" in get("PlaybackStatus")
+call("org.mpris.MediaPlayer2.Player.Next")
+assert cli.request("status")["i"] == 1
+call("org.mpris.MediaPlayer2.Player.Stop")
+assert not cli.request("status")["speaking"]
+cli.request("quit")
+print("fine")
+'''
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path),
+           "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
+    r = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=30)
+    assert r.stdout.endswith("fine\n"), r.stdout + r.stderr

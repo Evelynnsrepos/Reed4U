@@ -30,11 +30,14 @@ def read_file(path: str, pages: str | None = None) -> str:
         return p.read_text(errors="replace")
     import pymupdf
     with pymupdf.open(p) as doc:
-        first, last = 1, doc.page_count
-        if pages:
-            a, _, b = pages.partition("-")
-            first, last = int(a), int(b or a)
-        return "\n\n".join(doc[i].get_text() for i in range(first - 1, min(last, doc.page_count)))
+        a, _, b = (pages or f"1-{doc.page_count}").partition("-")
+        return "\n\n".join(_pdf_pages(doc)[int(a) - 1:int(b or a)])
+
+
+def _pdf_pages(doc) -> list[str]:
+    """The text of each page without running heads and page numbers. Text blocks are about paragraphs;
+    a blank line between them keeps the paragraph pause."""
+    return _strip_running_heads(["\n\n".join(b[4].strip() for b in page.get_text("blocks") if b[6] == 0) for page in doc])
 
 
 def _strip_running_heads(pages: list[str]) -> list[str]:
@@ -59,8 +62,7 @@ def pdf_chapters(path: str, pages_per_part: int = 10) -> tuple[str, list[dict]]:
     """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages."""
     import pymupdf
     with pymupdf.open(path) as doc:
-        # text blocks are about paragraphs; a blank line between them keeps the paragraph pause
-        pages = _strip_running_heads(["\n\n".join(b[4].strip() for b in pg.get_text("blocks") if b[6] == 0) for pg in doc])
+        pages = _pdf_pages(doc)
         title = (doc.metadata or {}).get("title") or Path(path).stem
         toc = [(t, max(1, pg)) for lvl, t, pg in doc.get_toc() if lvl == 1 and pg > 0]
     if toc:

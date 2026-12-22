@@ -12,6 +12,7 @@ finish-args:
   # Wayland only: xclip needs libXmu, which the runtime doesn't have
   - --socket=wayland            # wl-paste: the highlighted text
   - --socket=pulseaudio         # speech out (PipeWire's pulse socket)
+  - --own-name=org.mpris.MediaPlayer2.read4u   # media keys
   - --share=network             # voice models download once; the daemon listens on 127.0.0.1 only
   - --filesystem=home:ro        # read the PDFs and text files you point it at
   - --filesystem=xdg-music      # r4u bench can write WAVs there
