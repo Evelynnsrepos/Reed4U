@@ -376,7 +376,10 @@ def music() -> Path:
         found = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True).stdout.strip()
         if found and Path(found) != Path.home():  # that is its answer when none is set
             return Path(found)
-    return Path.home() / "Music"
+    folder = Path.home() / "Music"
+    if parts.FLATPAK and not os.access(folder, os.W_OK):  # it may only write to a music folder the desktop has set
+        return Path(os.environ["XDG_DATA_HOME"])
+    return folder
 
 
 def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, str]:

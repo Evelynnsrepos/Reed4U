@@ -67,13 +67,14 @@ def pinned() -> list[tuple[str, str]]:
             continue
         req, _, marker = line.partition(";")
         name, _, version = req.strip().partition("==")
+        name = name.split(" @ ")[0]  # a link instead of a version
         if (not marker.strip() or Marker(marker.strip()).evaluate(ENV)) and not SKIP.match(name.lower()):
             pins.append((name.lower(), version.strip()))
     return pins
 
 
 def main():
-    lock = {(p["name"], p["version"]): p for p in tomllib.loads((ROOT / "uv.lock").read_text())["package"]
+    lock = {(p["name"], "" if "url" in p["source"] else p["version"]): p for p in tomllib.loads((ROOT / "uv.lock").read_text())["package"]
             if "version" in p}
     sources, names, sdists = [], [], []
     for name, version in pinned():
@@ -93,11 +94,6 @@ def main():
         else:
             sdists.append(name)
             sources.append(file_source(pkg["sdist"]["url"], pkg["sdist"]["hash"].removeprefix("sha256:")))
-    if "spacy" in names:  # misaki (Kokoro's English) would pip-install this model at first run, which /app forbids
-        ver = dict(pinned())["spacy"].rsplit(".", 1)[0] + ".0"
-        url = f"https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-{ver}/en_core_web_sm-{ver}-py3-none-any.whl"
-        sources.append(file_source(url, hashlib.sha256(fetch(url)).hexdigest()))
-        names.append("en-core-web-sm")
     if sdists:  # built from source while installing, so pip needs these offline too
         for tool in ("setuptools", "wheel", "hatchling", "pathspec", "pluggy", "trove-classifiers", "packaging"):
             info = json.loads(fetch(f"https://pypi.org/pypi/{tool}/json"))

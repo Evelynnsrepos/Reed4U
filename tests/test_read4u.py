@@ -736,6 +736,19 @@ def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
     assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400
 
 
+def test_flatpak_saves_without_a_music_folder(tmp_path, monkeypatch):
+    from read4u import parts, ui
+    monkeypatch.setattr(ui.shutil, "which", lambda name: None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert ui.music() == tmp_path / "Music"
+    monkeypatch.setattr(parts, "FLATPAK", True)
+    assert ui.music() == tmp_path / "data"
+    (tmp_path / "Music").mkdir()
+    assert ui.music() == tmp_path / "Music"
+
+
 def test_tells_languages_apart():
     from read4u.textprep import language
     for lang, text in {

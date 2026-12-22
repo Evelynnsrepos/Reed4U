@@ -1037,6 +1037,14 @@ wheels = [
 ]
 
 [[package]]
+name = "en-core-web-sm"
+version = "3.8.0"
+source = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+wheels = [
+    { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl", hash = "sha256:1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85" },
+]
+
+[[package]]
 name = "espeakng-loader"
 version = "0.2.4"
 source = { registry = "https://pypi.org/simple" }
@@ -4019,6 +4027,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "dbus-fast", marker = "sys_platform == 'linux'" },
+    { name = "en-core-web-sm" },
     { name = "kokoro" },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
@@ -4078,6 +4087,7 @@ dev = [
 requires-dist = [
     { name = "chatterbox-tts", marker = "extra == 'chatterbox'", git = "https://github.com/resemble-ai/chatterbox?rev=ab55923c27757c90cfcc407baa57dc25a7d25217" },
     { name = "dbus-fast", marker = "sys_platform == 'linux'" },
+    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
     { name = "fugashi", marker = "extra == 'ja'" },
     { name = "jaconv", marker = "extra == 'ja'" },
     { name = "kokoro", specifier = ">=0.9.4" },
