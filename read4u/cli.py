@@ -20,6 +20,9 @@ USAGE = """usage:
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
+  r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
+                        from all of stdin unless --lang is given
+  r4u extract BOOK.pdf  chapters (from the PDF outline) as JSON sentences, for audiobook makers
   r4u bench FILE|TEXT [--voices a,b] [--out DIR]
                         voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
                         (use ; between voices when a description contains commas)
@@ -66,20 +69,43 @@ def _engine(label: str, lang: str = "en"):
 
 
 def synth(args: list[str]):
-    from .textprep import sentences
-    # explicit, not detected: --info must report the rate --raw will use, and lines are spoken as they arrive
-    lang = _opt(args, "--lang", "en")
+    from .textprep import language, sentences
+    lines, lang = sys.stdin, _opt(args, "--lang")
+    if not lang and "--wav" in args and "--info" not in args:  # the header carries the rate, so detecting is safe
+        text = sys.stdin.read()
+        lines, lang = text.splitlines(), language(text)
+    # else explicit, not detected: --info must report the rate --raw will use, and lines are spoken as they arrive
+    lang = lang or "en"
     engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"), lang)
     if "--info" in args:
         print(engine.rate)
         return
     import numpy as np
     out = sys.stdout.buffer
-    for line in sys.stdin:
+    if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
+        import struct
+        r = engine.rate
+        out.write(b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVEfmt " +
+                  struct.pack("<IHHIIHH", 16, 1, 1, r, r * 2, 2, 16) + b"data" + struct.pack("<I", 0xFFFFFFFF))
+    for line in lines:
         for s in sentences(line, lang):
             pcm = np.clip(engine.synth(s), -1, 1)
             out.write((pcm * 32767).astype("<i2").tobytes())
             out.flush()
+
+
+def extract(args: list[str]):
+    """Book -> JSON chapters of clean sentences, for apps (Tympanicz) that turn it into an audiobook."""
+    from .textprep import language, sentences
+    path = next(a for a in args if not a.startswith("--"))
+    if path.lower().endswith(".pdf"):
+        title, chapters = sources.pdf_chapters(path)
+    else:
+        title, chapters = Path(path).stem, [{"title": Path(path).stem, "text": sources.read_file(path)}]
+    lang = _opt(args, "--lang") or language(" ".join(c["text"][:2000] for c in chapters[:5]))
+    json.dump({"title": title, "lang": lang,
+               "chapters": [{"title": c["title"], "sentences": sentences(c["text"], lang)} for c in chapters]},
+              sys.stdout, ensure_ascii=False)
 
 
 def bench(args: list[str]):
@@ -138,6 +164,8 @@ def main(argv=None):
         return ui.main()
     if cmd == "bench":
         return bench(args[1:])
+    if cmd == "extract":
+        return extract(args[1:])
     if cmd in ("stop", "pause", "resume", "quit"):
         reply = request(cmd)
     elif cmd == "status":

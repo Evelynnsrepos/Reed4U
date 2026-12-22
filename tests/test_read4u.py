@@ -210,3 +210,45 @@ def test_deleting_a_voice_keeps_the_users_own_file(setup_page, tmp_path):
     (home / "config.toml").write_text(f'[voices.mine]\nengine = "voxcpm"\nref = "{own}"\n')
     assert call("/api/delete", {"label": "mine"})[0] == 200
     assert own.exists()
+
+
+def _make_pdf(path, pages, toc=None):
+    import pymupdf
+    doc = pymupdf.open()
+    for i, body in enumerate(pages, 1):
+        page = doc.new_page()
+        page.insert_text((72, 40), "My Book - running head")
+        page.insert_text((72, 100), body)
+        page.insert_text((300, 800), str(i))
+    if toc:
+        doc.set_toc(toc)
+    doc.save(path)
+
+
+def test_extract_pdf_chapters_from_outline(tmp_path):
+    pdf = tmp_path / "book.pdf"
+    _make_pdf(pdf, ["Intro text here.", "Chapter one starts. It goes on.", "More of chapter one.",
+                    "Chapter two begins now."], toc=[[1, "One", 2], [1, "Two", 4]])
+    out = subprocess.run([sys.executable, "-m", "read4u.cli", "extract", str(pdf)],
+                         capture_output=True, text=True, check=True).stdout
+    book = json.loads(out)
+    assert [c["title"] for c in book["chapters"]] == ["Start", "One", "Two"]
+    assert book["chapters"][1]["sentences"] == ["Chapter one starts.", "It goes on.", "More of chapter one."]
+    assert "running head" not in out and book["lang"] == "en"
+
+
+def test_synth_wav_header(tmp_path):
+    import io
+    import wave
+    (tmp_path / "read4u").mkdir()
+    (tmp_path / "read4u" / "config.toml").write_text('[lang.de]\nlive = "nobody"\n')  # fails if German is picked
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    run = lambda text, *a: subprocess.run([sys.executable, "-m", "read4u.cli", "synth", "--raw", *a], env=env,
+                                          input=text.encode(), capture_output=True)
+    out = run("two words\n", "--wav").stdout
+    assert out[:4] == b"RIFF" and len(out) == 44 + 2 * 720 * 2
+    with wave.open(io.BytesIO(out)) as w:
+        assert w.getframerate() == 24000
+    german = "Das ist nicht weit.\n"
+    assert run(german, "--wav").returncode != 0  # detected
+    assert run(german, "--wav", "--lang", "en").returncode == run(german).returncode == 0  # not detected
