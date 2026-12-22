@@ -28,9 +28,9 @@ class KokoroEngine:
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
 
-    def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str = "a", **_):
+    def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, **_):
         from kokoro import KPipeline
-        self.pipe = KPipeline(lang_code=lang)
+        self.pipe = KPipeline(lang_code=lang or voice[0])  # af_* American, bf_* British, ...
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
@@ -63,21 +63,26 @@ class ChatterboxEngine:
 
 class VoxCPMEngine:
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
-    With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode."""
+    With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
+    style = "a calm, warm female narrator" designs a voice from words (no clip needed)."""
 
-    def __init__(self, ref: str | None = None, ref_text: str | None = None,
-                 model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, **_):
+    def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
+                 model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, seed: int = 42, **_):
         from voxcpm import VoxCPM
         self.model = VoxCPM.from_pretrained(model, load_denoiser=False)
         self.rate = self.model.tts_model.sample_rate
         self.kw = {"cfg_value": cfg, "inference_timesteps": steps}
+        self.seed = seed
+        self.prefix = f"({style})" if style else ""
         if ref:
             self.kw["reference_wav_path"] = _path(ref)
             if ref_text:
                 self.kw.update(prompt_wav_path=_path(ref), prompt_text=ref_text)
 
     def synth(self, sentence: str) -> np.ndarray:
-        return _mono(self.model.generate(text=sentence, **self.kw))
+        import torch
+        torch.manual_seed(self.seed)  # keeps a designed voice steadier from sentence to sentence
+        return _mono(self.model.generate(text=self.prefix + sentence, **self.kw))
 
 
 class QwenEngine:
