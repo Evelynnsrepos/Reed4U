@@ -1,5 +1,6 @@
 """r4u: the one command shells, hotkeys and apps call."""
 import json
+import os
 import re
 import socket
 import subprocess
@@ -147,7 +148,7 @@ def bench(args: list[str]):
     from .textprep import language, sentences
     src = " ".join(a for a in args if not a.startswith("--") and a not in
                    (_opt(args, "--voices"), _opt(args, "--out"), _opt(args, "--lang")))
-    text = sources.read_file(src) if Path(src).is_file() else src or (
+    text = sources.read_file(src) if os.path.isfile(src) else src or (
         "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, "
         "silver under the moon. \"Forty years,\" he said quietly, \"and it never once let me down.\"")
     lang = _opt(args, "--lang") or language(text)
@@ -216,7 +217,7 @@ def main(argv=None):
         reply = toggle(lambda: sources.selection(primary=False))
     elif cmd is None:
         reply = request("say", text=sys.stdin.read())
-    elif len(args) == 1 and Path(cmd).is_file():
+    elif len(args) == 1 and os.path.isfile(cmd):  # not Path.is_file(): long text raises there
         reply = request("say", text=sources.read_file(cmd, pages))
     else:
         reply = request("say", text=" ".join(args))
