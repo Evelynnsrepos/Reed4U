@@ -20,8 +20,9 @@
       packages = forAll (pkgs: {
         default = pkgs.writeShellApplication {
           name = "r4u";
-          # grim + tesseract: `r4u look` (hover to read) photographs the screen and finds the text on it
-          runtimeInputs = [ pkgs.uv pkgs.wl-clipboard pkgs.xclip pkgs.grim
+          # grim + tesseract: `r4u look` (hover to read) photographs the screen and finds the text on it;
+          # libnotify: notify-send, for a read that failed
+          runtimeInputs = [ pkgs.uv pkgs.wl-clipboard pkgs.xclip pkgs.grim pkgs.libnotify
             (pkgs.tesseract.override { enableLanguages = [ "eng" "deu" "spa" "fra" "ita" "por" "hin" "jpn" "chi_sim" ]; }) ];
           text = ''
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places
