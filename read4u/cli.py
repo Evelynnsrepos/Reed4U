@@ -20,6 +20,7 @@ USAGE = """usage:
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
+  r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given
   r4u extract BOOK.pdf  chapters (from the PDF outline) as JSON sentences, for audiobook makers
@@ -68,13 +69,18 @@ def _engine(label: str, lang: str = "en"):
     return engines.load(v.pop("engine"), **v)
 
 
+# Chapter timing (seconds), within the 0.5-1 s head and 1-5 s tail audiobook platforms ask for.
+LEAD_IN, AFTER_TITLE, TAIL = 0.75, 1.6, 2.0
+
+
 def synth(args: list[str]):
-    from .textprep import language, sentences
-    lines, lang = sys.stdin, _opt(args, "--lang")
-    if not lang and "--wav" in args and "--info" not in args:  # the header carries the rate, so detecting is safe
-        text = sys.stdin.read()
-        lines, lang = text.splitlines(), language(text)
-    # else explicit, not detected: --info must report the rate --raw will use, and lines are spoken as they arrive
+    from .textprep import language, script
+    lang = _opt(args, "--lang")
+    if "--info" not in args:
+        text = sys.stdin.read()  # whole chapter: paragraphs (blank lines) set the pauses
+        if not lang and "--wav" in args:  # the header carries the rate, so detecting is safe
+            lang = language(text)
+    # else explicit, not detected: --info must report the rate --raw will use
     lang = lang or "en"
     engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"), lang)
     if "--info" in args:
@@ -82,16 +88,39 @@ def synth(args: list[str]):
         return
     import numpy as np
     out = sys.stdout.buffer
+    r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
         import struct
-        r = engine.rate
         out.write(b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVEfmt " +
                   struct.pack("<IHHIIHH", 16, 1, 1, r, r * 2, 2, 16) + b"data" + struct.pack("<I", 0xFFFFFFFF))
-    for line in lines:
-        for s in sentences(line, lang):
-            pcm = np.clip(engine.synth(s), -1, 1)
-            out.write((pcm * 32767).astype("<i2").tobytes())
-            out.flush()
+
+    def say(s, pause):
+        pcm = np.clip(engine.synth(s), -1, 1) if s else np.zeros(0)
+        out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int(pause * r)))
+        out.flush()
+
+    lines = script(text, lang)
+    title = _opt(args, "--title")
+    if title:  # a chapter, read like an audiobook: lead-in, title, a breath, the text, a longer tail
+        if lines and re.sub(r"\W", "", lines[0][0]).lower() == re.sub(r"\W", "", title).lower():
+            lines = lines[1:]  # the chapter text starts with its own title already
+        say("", LEAD_IN)
+        if not re.fullmatch(r"Start|Pages \d+-\d+", title):  # names extract made up, not the book's
+            say(title, AFTER_TITLE)
+    for s, pause in lines:
+        say(s, pause)
+    if title:
+        say("", TAIL)
+
+
+def _with_paragraphs(text: str, lang: str) -> list[str]:
+    """Sentences with "" after each paragraph: joined by newlines that is a blank line, which synth
+    turns back into a paragraph pause."""
+    from .textprep import PARAGRAPH, script
+    out = []
+    for s, pause in script(text, lang):
+        out += [s, ""] if pause >= PARAGRAPH else [s]
+    return out[:-1] if out and out[-1] == "" else out
 
 
 def extract(args: list[str]):
@@ -104,7 +133,7 @@ def extract(args: list[str]):
         title, chapters = Path(path).stem, [{"title": Path(path).stem, "text": sources.read_file(path)}]
     lang = _opt(args, "--lang") or language(" ".join(c["text"][:2000] for c in chapters[:5]))
     json.dump({"title": title, "lang": lang,
-               "chapters": [{"title": c["title"], "sentences": sentences(c["text"], lang)} for c in chapters]},
+               "chapters": [{"title": c["title"], "sentences": _with_paragraphs(c["text"], lang)} for c in chapters]},
               sys.stdout, ensure_ascii=False)
 
 

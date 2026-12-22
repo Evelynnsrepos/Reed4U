@@ -58,7 +58,8 @@ def pdf_chapters(path: str, pages_per_part: int = 10) -> tuple[str, list[dict]]:
     """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages."""
     import pymupdf
     with pymupdf.open(path) as doc:
-        pages = _strip_running_heads([pg.get_text() for pg in doc])
+        # text blocks are about paragraphs; a blank line between them keeps the paragraph pause
+        pages = _strip_running_heads(["\n\n".join(b[4].strip() for b in pg.get_text("blocks") if b[6] == 0) for pg in doc])
         title = (doc.metadata or {}).get("title") or Path(path).stem
         toc = [(t, max(1, pg)) for lvl, t, pg in doc.get_toc() if lvl == 1 and pg > 0]
     if toc:

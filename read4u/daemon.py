@@ -7,10 +7,12 @@ import secrets
 import socketserver
 import sys
 import threading
+
+import numpy as np
 from pathlib import Path
 
 from . import config, engines
-from .textprep import language, sentences
+from .textprep import language, script
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
 
@@ -52,7 +54,7 @@ class Speaker:
 
     def say(self, text: str) -> int:
         lang = language(text)
-        parts = sentences(text, lang)
+        parts = script(text, lang)  # (sentence, pause after it)
         self._gen += 1
         self._running.set()
         if parts:
@@ -77,11 +79,12 @@ class Speaker:
             chunks: queue.Queue = queue.Queue(maxsize=2)  # synth the next sentence while one plays
 
             def produce():
-                for s in parts:
+                for s, pause in parts:
                     if gen != self._gen:
                         break
                     with self._synth_lock:
                         audio = engine.synth(s)
+                    audio = np.concatenate([audio, np.zeros(int(pause * engine.rate), audio.dtype)])
                     while gen == self._gen:
                         try:
                             chunks.put((s, audio), timeout=0.2)

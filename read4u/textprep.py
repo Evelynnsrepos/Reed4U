@@ -15,6 +15,12 @@ _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # "3. Oktober": a one- or two-digit number and a dot is an ordinal, not a sentence end
 _SPLIT = re.compile(r"(?<=[.!?…])(?<!\b\d\.)(?<!\b\d\d\.)[\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9ÄÖÜ])")
 _MAX = 400  # characters per chunk; long run-ons are cut at commas so the voice starts quickly
+# Silence after a sentence, in seconds, by how it ends: roughly what audiobook narrators leave.
+_PAUSE = [("…", .6), ("...", .6), ("?", .4), ("!", .4), (".", .35), (":", .3), (";", .3), ("—", .3), ("–", .3)]
+COMMA, PARAGRAPH, HEADING = .12, .8, 1.2   # a long sentence cut at a comma, end of paragraph, after a heading
+# A heading: a short line without end punctuation that stands alone, after a sentence end or a blank line.
+# shortcut: a short wrapped line that starts right after a sentence end also matches; PDF layout (font size) would tell.
+_HEADING = re.compile(r"(?m)(?:\A|(?<=[.!?…:\"”»]\n)|(?<=\n\n))[ \t]*([^\n.!?…;,]{1,50}?)[ \t]*\n(?=\s*[\"„“«(\[]?[A-ZÄÖÜ0-9])")
 
 
 def language(text: str) -> str:
@@ -27,6 +33,7 @@ def clean(text: str, lang: str = "en") -> str:
     text = _ANSI.sub("", text).replace("\r", "")
     text = re.sub(r"(?m)^[ \t]*(#{1,6}|>|[-*+])[ \t]+", "", text)  # Markdown headings, quotes, bullets
     text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)          # words hyphenated across lines (PDFs)
+    text = _HEADING.sub(lambda m: f"\n\n{m.group(1)}\u2063\n\n", text)  # headings: own paragraph, marked
     text = re.sub(r"[ \t]*\n[ \t]*(?!\n)", " ", text)       # single newlines are line wraps
     text = re.sub(r"\n{2,}", "\n", text)                    # blank lines are paragraph breaks
     for short, long in _ABBREV.get(lang, {}).items():
@@ -37,18 +44,28 @@ def clean(text: str, lang: str = "en") -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
-def sentences(text: str, lang: str | None = None) -> list[str]:
+def script(text: str, lang: str | None = None) -> list[tuple[str, float]]:
+    """Sentences, each with the pause to leave after it: longer after paragraphs and headings."""
     out = []
     for para in clean(text, lang or language(text)).split("\n"):
-        for s in _SPLIT.split(para.strip()):
+        heading = para.endswith("\u2063")  # invisible separator: clean() marked it as a heading
+        start = len(out)
+        for s in _SPLIT.split(para.replace("\u2063", "").strip()):
             s = s.strip()
             while len(s) > _MAX:
                 cut = s.rfind(",", 0, _MAX)
                 if cut <= 0:
                     cut = s.rfind(" ", 0, _MAX)
                 cut = cut + 1 if cut > 0 else _MAX
-                out.append(s[:cut].strip())
+                out.append((s[:cut].strip(), COMMA))
                 s = s[cut:].strip()
             if re.search(r"\w", s):
-                out.append(s)
+                end = s.rstrip("\"'»«“”„’)] ")
+                out.append((s, next((p for mark, p in _PAUSE if end.endswith(mark)), .25)))
+        if len(out) > start:
+            out[-1] = (out[-1][0], HEADING if heading else max(out[-1][1], PARAGRAPH))
     return out
+
+
+def sentences(text: str, lang: str | None = None) -> list[str]:
+    return [s for s, _ in script(text, lang)]
