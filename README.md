@@ -1,102 +1,88 @@
 <p align="center">
-  <img src="docs/media/banner.svg" alt="READ4U: a screen reader with a natural voice, including your own" width="100%">
+  <img src="docs/media/banner.svg" alt="Read4U: natural voices for everything on your screen" width="100%">
 </p>
 
 <p align="center">
-  <a href="#04--voices"><img alt="Voices" src="https://img.shields.io/badge/VOICE-KOKORO%20%2B%20YOUR%20OWN-7FD400?style=flat-square&labelColor=050507"></a>
-  <img alt="English and German" src="https://img.shields.io/badge/LANGUAGE-ENGLISH%20%2B%20GERMAN-7FD400?style=flat-square&labelColor=050507">
-  <a href="#nixos"><img alt="NixOS flake and Home Manager" src="https://img.shields.io/badge/NIXOS-FLAKE%20%2B%20HM-F2F2EE?style=flat-square&labelColor=050507"></a>
-  <a href="#flatpak"><img alt="Linux: Flatpak or uv" src="https://img.shields.io/badge/LINUX-FLATPAK%20%2B%20UV-F2F2EE?style=flat-square&labelColor=050507"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/LICENSE-MIT-F2F2EE?style=flat-square&labelColor=050507"></a>
-  <a href="#windows"><img alt="Windows: untested" src="https://img.shields.io/badge/WINDOWS-UNTESTED-FF2A1F?style=flat-square&labelColor=050507"></a>
+  A screen reader with a natural AI voice, including your own. It runs on your computer.
 </p>
 
-**READ4U** is a screen reader with a natural AI voice, including your own. Highlight text and press a
-key. Point at a paragraph and click. Pipe in a log, open a PDF, turn a book into an audiobook. It runs
-on your computer, and offline once the voices are downloaded.
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-7C3AED?style=flat"></a>
+  <a href="#install"><img alt="Linux and Windows (Windows untested)" src="https://img.shields.io/badge/Linux%20%7C%20Windows%20(untested)-4330A6?style=flat"></a>
+  <img alt="Python 3.11 and 3.12" src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-0D9488?style=flat">
+</p>
 
-Built for Linux first: niri, Noctalia, MRTHN-SHL, fish. It is written for Windows too, but nobody has
-tried it on a real Windows PC yet.
+<p align="center">
+  <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#voices-and-cloning">Voices</a> · <a href="#themes">Themes</a> · <a href="#integrations">Integrations</a>
+</p>
 
-<p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
+Highlight text and press a key. Point at a paragraph and click. Pipe in a log, open a PDF, or turn a book
+into an audiobook. Once the voices are downloaded, Read4U works offline.
 
-## `01` // FIELD REPORT
+It is built for Linux first: niri, Noctalia, MRTHN-SHL and fish. It is written for Windows too, but nobody
+has tried it on a real Windows PC yet.
+
+## Features
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-**▍HOTKEY**<br>
-Highlight text anywhere, press **Mod+Shift+R** (Win+Shift+R on Windows). Press again to stop.
+⌨️ **One key**<br>Highlight text anywhere and press **Mod+Shift+R** (Win+Shift+R on Windows). Press it again to stop.
 
 </td>
 <td width="50%" valign="top">
 
-**▍HOVER TO READ**<br>
-**Mod+Shift+T** drops a glass bubble on the screen. Point at a paragraph, click, listen. It reads from
-a screenshot, so text inside images counts too.
+🔍 **Hover to read**<br>**Mod+Shift+T**, point at a paragraph, click, listen. Text inside images counts too.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-**▍YOUR VOICE**<br>
-Clone a voice from a short recording, in English or German, with a guided settings window. Only clone
-voices with the speaker's consent.
+🎙️ **Your own voice**<br>Clone a voice from a short recording, in English or German, with a guided settings window.
 
 </td>
 <td width="50%" valign="top">
 
-**▍NATURAL VOICES**<br>
-Kokoro for fast everyday reading. VoxCPM2, Chatterbox or Qwen3-TTS for audiobook quality. Compare them
-by ear with `r4u bench`.
+🔊 **Natural voices**<br>Kokoro for fast everyday reading; VoxCPM2, Chatterbox or Qwen3-TTS for audiobook quality.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-**▍READS LIKE A NARRATOR**<br>
-Pauses follow the punctuation, paragraphs and headings. Chapters get a lead-in, their title, a breath
-and a tail.
+📖 **Reads like a narrator**<br>Pauses follow punctuation, paragraphs and headings. Chapters get a lead-in, their title, a breath and a tail.
 
 </td>
 <td width="50%" valign="top">
 
-**▍GERMAN**<br>
-Detected automatically, with German abbreviations, ordinals and numbers. It needs a studio voice,
-because Kokoro here speaks English only.
+🌍 **English and German**<br>German is detected automatically, with its abbreviations, ordinals and numbers. It needs a studio voice.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-**▍AUDIOBOOKS**<br>
-[Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager) uses Read4U to turn EPUBs and PDFs from
-Audiobookshelf into chaptered audiobooks.
+🎧 **Audiobooks**<br>[Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager) uses Read4U to turn EPUBs and PDFs from Audiobookshelf into chaptered audiobooks.
 
 </td>
 <td width="50%" valign="top">
 
-**▍SWITCH ON THE FLY**<br>
-Change the voice with `r4u use`. Move it off the graphics card with `r4u device cpu` before a game.
+⚡ **Switch on the fly**<br>Change the voice with `r4u use`, or free the graphics card for a game with `r4u device cpu`.
 
 </td>
 </tr>
 </table>
 
-<p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
+## Install
 
-## `02` // DEPLOY
-
-| System | Route | Voices |
+| System | How | Voices |
 | --- | --- | --- |
-| [NixOS](#nixos) | flake + Home Manager | all |
-| [Flatpak](#flatpak) | build it yourself | Kokoro on the CPU; VoxCPM2 in the AMD build |
-| [Windows](#windows) | uv | all, untested |
-| [Any other Linux](#any-other-linux) | uv | all |
+| [NixOS](#nixos) | Flake and Home Manager | All |
+| [Flatpak](#flatpak) | Build it yourself | Kokoro on the CPU; VoxCPM2 in the AMD build |
+| [Windows](#windows) | uv | All, untested |
+| [Any other Linux](#any-other-linux) | uv | All |
 
 ### NixOS
 
@@ -108,7 +94,7 @@ inputs.read4u.url = "github:Evelynnsrepos/Reed4U/stable";
 imports = [ inputs.read4u.homeManagerModules.default ];
 ```
 
-niri binds:
+Then add the keys to niri:
 
 ```kdl
 Mod+Shift+R { spawn "r4u" "sel"; }
@@ -118,9 +104,9 @@ Mod+Shift+T { spawn "r4u" "look"; }
 
 Hover to read also needs Quickshell on niri's own PATH: add `pkgs.quickshell` to your packages.
 
-The first run downloads the Python packages (torch, Kokoro) into `~/.cache/read4u` and the voice
-model from Hugging Face, several GB in all, so run `r4u "Hello"` once in a terminal before using
-the keys. Studio voices are extras: `READ4U_EXTRA=voxcpm r4u ...` (set it in your session to keep it).
+The first run downloads the Python packages (torch, Kokoro) into `~/.cache/read4u` and the voice model from
+Hugging Face, several GB in all. Run `r4u "Hello"` once in a terminal before you use the keys. Studio voices
+are extras: `READ4U_EXTRA=voxcpm r4u ...` (set it in your session to keep it).
 
 ### Flatpak
 
@@ -130,23 +116,30 @@ flatpak-builder --user --install --force-clean build-dir flatpak/io.github.evely
 flatpak run io.github.evelynnsrepos.Read4U sel
 ```
 
-On NixOS, get the tools with `nix shell nixpkgs#flatpak-builder nixpkgs#appstream`, put
-`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` in front of the first command, and if the build stops
-at `rofiles-fuse`, add `--disable-rofiles-fuse`.
+The Flatpak has only the default voice (Kokoro, English) and runs on the CPU; cloning and German need a
+native install. It works on Wayland, not X11. It is not on Flathub yet.
 
-The Flatpak has only the default voice (Kokoro, English) and runs on the CPU; cloning and German need
-a native install. It works on Wayland, not X11. Its settings live in
-`~/.var/app/io.github.evelynnsrepos.Read4U`, apart from a native install. The manifest builds offline,
-as Flathub requires; it is not on Flathub yet.
+<details>
+<summary>Building on NixOS, the AMD build, and where settings live</summary>
+<br>
 
-For an AMD graphics card there is a second build, branch `rocm`, with the studio voice (VoxCPM2) on
-the GPU. It is about 6 GB bigger, so it is build-it-yourself only:
+**On NixOS**, get the tools with `nix shell nixpkgs#flatpak-builder nixpkgs#appstream`, put
+`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` in front of the first command, and if the build stops at
+`rofiles-fuse`, add `--disable-rofiles-fuse`.
+
+**For an AMD graphics card** there is a second build, branch `rocm`, with the studio voice (VoxCPM2) on the
+GPU. It is about 6 GB bigger, so it is build-it-yourself only:
 
 ```sh
 uv run --no-project --with packaging python flatpak/flatpak_sources.py --rocm
 flatpak-builder --user --install --force-clean build-dir flatpak/io.github.evelynnsrepos.Read4U.rocm.yml
 flatpak run io.github.evelynnsrepos.Read4U//rocm sel
 ```
+
+**Settings** live in `~/.var/app/io.github.evelynnsrepos.Read4U`, apart from a native install. The manifest
+builds offline, as Flathub requires.
+
+</details>
 
 ### Windows
 
@@ -170,12 +163,21 @@ the clipboard is replaced). Studio voices: `uv tool install --python 3.12
 uv tool install --python 3.12 git+https://github.com/Evelynnsrepos/Reed4U
 ```
 
-Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to a key in your
-desktop.
+Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to a key in your desktop.
 
-<p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
+## Quick start
 
-## `03` // OPERATE
+```sh
+r4u "Hello there"              # read text
+git log -5 | r4u               # read what a command prints
+r4u book.pdf --pages 3-10      # read a PDF
+r4u sel                        # read the highlighted text; again: stop
+r4u setup                      # the settings window: clone a voice, choose who reads what
+```
+
+<details>
+<summary>All commands</summary>
+<br>
 
 | Command | What it does |
 | --- | --- |
@@ -195,24 +197,63 @@ desktop.
 | `r4u info` | What is set up, as JSON |
 | `r4u --app NAME ...` | Any command, with that app's own settings and voices |
 
-The first `r4u` starts a small background daemon that keeps the voice loaded, so later calls
-return at once. It listens on 127.0.0.1 only and checks a random token kept in
-`~/.local/state/read4u/daemon.json` (readable by you only).
+</details>
 
-### Hover to read
+The first `r4u` starts a small background daemon that keeps the voice loaded, so later calls return at once.
+It listens on 127.0.0.1 only and checks a random token kept in `~/.local/state/read4u/daemon.json` (readable
+by you only).
 
-Point at any text and the bubble flows around that paragraph. **Click** reads it, **Shift+click** reads
-everything from there on, **Esc** or a right click closes it.
+## Hover to read
+
+Run `r4u look`, or press its key, and a glass bubble appears. Point at any text and it flows around that
+paragraph. **Click** reads it, **Shift+click** reads everything from there on, **Esc** or a right click
+closes it.
 
 It reads the text from a screenshot (`grim` and `tesseract`), so it works in every app, PDFs and images
-included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably:
-expect the dialogue line and some stray scraps.
+included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably: expect
+the dialogue line and some stray scraps.
 
-It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is
-built for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and
-tesseract.
+It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is built
+for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and tesseract.
 
-### Themes
+## Voices and cloning
+
+`r4u setup` opens the settings window. Name a voice, read a short text aloud or choose a clip, save, listen.
+There you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
+language.
+
+> [!IMPORTANT]
+> Only clone a voice with the speaker's consent.
+
+Cloning needs a studio engine: `READ4U_EXTRA=voxcpm r4u setup`. Then use the same `READ4U_EXTRA` for normal
+reading. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
+127.0.0.1 only. It opens as its own window with Chromium, Chrome, Brave, Vivaldi or Edge, otherwise as a
+browser tab.
+
+<details>
+<summary>Compare the voice engines</summary>
+<br>
+
+| Engine | Extra | Clones | Notes |
+| --- | --- | --- | --- |
+| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, English |
+| `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
+| `chatterbox` | `chatterbox` | yes, ~10 s clip | MIT; `variant = "turbo"`, `"nano"` (CPU) or `"multilingual"` |
+| `qwen` | `qwen` | yes, ~3 s + transcript | Qwen3-TTS 1.7B, Apache 2.0, German |
+
+chatterbox and qwen can't be installed together (they pin different transformers). To compare them by ear,
+run `r4u bench chapter.pdf`.
+
+</details>
+
+German text is read by the `[lang.de]` voices: VoxCPM2 by default, because Kokoro here speaks English only.
+Without VoxCPM2 the English voice reads it.
+
+Switch at any time with `r4u use` and `r4u device`, or in the Windows tray menu. `cpu` keeps the graphics card
+free for games, `gpu` forces it, and `auto` (the default) uses it when there is one. Settings are in
+`~/.config/read4u/config.toml` (`%APPDATA%\read4u` on Windows); there is an example in `read4u/config.py`.
+
+## Themes
 
 One theme for the settings window and the hover-to-read glass. Pick it under **Look** in the settings
 window, or with `r4u theme NAME`:
@@ -227,6 +268,10 @@ window, or with `r4u theme NAME`:
 
 An open settings window picks up a shell's new colors within 5 seconds, the glass the next time it opens.
 If there is nothing to follow, you get `marathon` or `material`.
+
+<details>
+<summary>Make your own: an example <code>theme.toml</code></summary>
+<br>
 
 ```toml
 # ~/.config/read4u/theme.toml: every key is optional, missing ones come from material
@@ -247,39 +292,66 @@ bad = "#FF5A4F"       # errors
 # [light] takes the same keys. Without it, the theme is always dark.
 ```
 
-<p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
+</details>
 
-## `04` // VOICES
+## Integrations
 
-| Engine | Extra | Clones | Notes |
-| --- | --- | --- | --- |
-| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, English |
-| `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
-| `chatterbox` | `chatterbox` | yes, ~10 s clip | MIT; `variant = "turbo"`, `"nano"` (CPU) or `"multilingual"` |
-| `qwen` | `qwen` | yes, ~3 s + transcript | Qwen3-TTS 1.7B, Apache 2.0, German |
+- **[MRTHN-SHL](https://github.com/Evelynnsrepos/MRTHN-SHL):** the READ chip in the bar. Click reads the
+  selection, right click the clipboard, and scrolling switches the voice. It has its own Read4U settings page
+  and `mrthn-shl ipc read4u sel|clip|look|stop|pause|resume`.
+- **Noctalia (v5):** a bar button. Click reads the selection, right click the clipboard, middle click stops.
+- **[Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager):** choose Read4U as the audiobook voice.
+- **fish:** completions come with the Home Manager module (`shell/r4u.fish`).
+- **PowerShell:** add `Import-Module C:\path\to\Reed4U\shell\Read4U.psm1` to `$PROFILE` for tab completion
+  and `Get-Content notes.md | Out-Read4U`.
 
-German text is read by the `[lang.de]` voices (VoxCPM2 by default; without it the English voice
-reads it). chatterbox and qwen can't be installed together (they pin different transformers).
+<details>
+<summary>Set up the Noctalia button</summary>
+<br>
 
-### Clone and choose
+In `~/.config/noctalia/config.toml`:
 
-`r4u setup` opens the settings window (its own window with Chromium, Chrome, Brave, Vivaldi or Edge,
-otherwise a browser tab). Name a voice, read a short text aloud or choose a clip, save, listen. There
-you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
-language. It is served on 127.0.0.1 only, and clips stay in `~/.config/read4u/voices`.
+```toml
+[plugins]
+enabled = ["evilynn/read4u"]   # keep your other plugins in this list
 
-Cloning needs a studio engine: `READ4U_EXTRA=voxcpm r4u setup`. Then use the same `READ4U_EXTRA` for
-normal reading.
+[[plugins.source]]
+name     = "read4u"
+kind     = "path"
+location = "~/My-repos/Reed4U/noctalia"   # where you cloned this repository
 
-### Switch in the moment
+[widget.read4u]
+type = "evilynn/read4u:button"
 
-Use `r4u use` and `r4u device`, or the Windows tray menu. `cpu` keeps the graphics card free for games,
-`gpu` forces it, and `auto` (the default) uses it when there is one.
+[bar.main]
+end = [..., "read4u", ...]      # put it where you like
+```
 
-Settings are in `~/.config/read4u/config.toml` (`%APPDATA%\read4u` on Windows); there is an example in
-`read4u/config.py`.
+</details>
 
-### GPU numbers
+### For other apps
+
+An app can share your Read4U setup or keep one of its own: with `READ4U_APP=NAME` (or `r4u --app NAME`) it
+gets its own settings, voices and daemon in `~/.config/read4u/apps/NAME`, and yours stays untouched. The full
+contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
+
+<details>
+<summary>Speech and PDF text for scripts</summary>
+<br>
+
+- `r4u synth --raw [--studio] [--lang de] [--title "Chapter 3"]`: text on stdin, 16-bit mono PCM on
+  stdout (like `piper --output-raw`). It speaks once stdin is closed. Blank lines mark paragraphs;
+  `--title` reads it as a chapter. With `--wav` a WAV header comes first, and the language is detected
+  when `--lang` is missing.
+- `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
+  rate differs between voices.
+- `r4u extract BOOK.pdf`: `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
+  from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
+  entries mark paragraph ends.
+
+</details>
+
+## GPU
 
 | VoxCPM2 on | Time per minute of audio | Good for |
 | --- | --- | --- |
@@ -293,66 +365,16 @@ fast enough for the hotkey; that is Kokoro's job.
 cards are set up automatically. It can't be combined with `chatterbox`. It used 5.6 GB of VRAM; close
 games first, or the desktop can run out of it.
 
-<p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
-
-## `05` // LINKS
-
-- **fish:** completions come with the Home Manager module (`shell/r4u.fish`).
-- **PowerShell:** add `Import-Module C:\path\to\Reed4U\shell\Read4U.psm1` to `$PROFILE` for tab
-  completion and `Get-Content notes.md | Out-Read4U`.
-- **Noctalia (v5):** a bar button; click reads the selection, right click the clipboard, middle
-  click stops. In `~/.config/noctalia/config.toml`:
-
-  ```toml
-  [plugins]
-  enabled = ["evilynn/read4u"]   # keep your other plugins in this list
-
-  [[plugins.source]]
-  name     = "read4u"
-  kind     = "path"
-  location = "~/My-repos/Reed4U/noctalia"
-
-  [widget.read4u]
-  type = "evilynn/read4u:button"
-
-  [bar.main]
-  end = [..., "read4u", ...]      # put it where you like
-  ```
-
-- **MRTHN-SHL:** the `read4u` bar chip (click: selection, right click: clipboard) and
-  `mrthn-shl ipc read4u sel|clip|stop|pause|resume`. Waiting in MRTHN-SHL PR 11.
-- **Tympanicz:** choose Read4U as the audiobook voice.
-
-### For other apps
-
-An app can share your Read4U setup or keep one of its own: with `READ4U_APP=NAME` (or `r4u --app NAME`)
-it gets its own settings, voices and daemon in `~/.config/read4u/apps/NAME`, and yours stays untouched.
-The full contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
-
-- `r4u synth --raw [--studio] [--lang de] [--title "Chapter 3"]`: text on stdin, 16-bit mono PCM on
-  stdout (like `piper --output-raw`). It speaks once stdin is closed. Blank lines mark paragraphs;
-  `--title` reads it as a chapter. With `--wav` a WAV header comes first, and the language is detected
-  when `--lang` is missing.
-- `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
-  rate differs between voices.
-- `r4u extract BOOK.pdf`: `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
-  from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
-  entries mark paragraph ends.
-
-<p align="center"><img src="docs/media/rule.svg" width="100%" alt=""></p>
-
-## `06` // BUILD FROM SOURCE
+## Contributing
 
 ```sh
 nix develop        # or any machine with uv
 uv run pytest      # uses a silent test voice, no audio device needed
 ```
 
-Branches: `feat/...` or `fix/...` → `unstable` → `stable`.
+Work on a `feat/...` or `fix/...` branch. It goes into `unstable` first, then into `stable`.
 
-## Credits
+## License
 
-Read4U's own code is MIT licensed. The voice models have their own licenses (see the table), and PDF
-reading uses PyMuPDF, which is AGPL 3.0 or commercial.
-
-<sub>Visual inspiration: Bungie's *Marathon*. Unofficial fan project, not affiliated with or endorsed by Bungie. The banner uses no Bungie or Marathon logos, fonts or assets; it is original.</sub>
+Read4U's own code is [MIT licensed](LICENSE). The voice models have their own licenses (see
+[the engine table](#voices-and-cloning)), and PDF reading uses PyMuPDF, which is AGPL 3.0 or commercial.
