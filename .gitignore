@@ -6,4 +6,5 @@ result
 build-dir/
 .flatpak-builder/
 flatpak/python3-deps.json
+flatpak/python3-deps-rocm.json
 flatpak/python3.12.json

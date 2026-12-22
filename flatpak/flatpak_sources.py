@@ -6,7 +6,10 @@ flatpak/python3-deps.json for Linux x86_64 and Python 3.12 (default voices only,
 On NixOS, put SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt in front (uv's Python has no certificates there).
 
 torch comes from the PyTorch CPU index instead of PyPI: the PyPI wheel pulls in ~3 GB of CUDA
-libraries that Read4U never uses. Run it again whenever uv.lock changes."""
+libraries that Read4U never uses. Run it again whenever uv.lock changes.
+
+With --rocm it writes python3-deps-rocm.json for the AMD GPU build (Read4U.rocm.yml) instead: the
+studio voice (VoxCPM2) and ROCm torch, exactly as locked by the `voxcpm` and `rocm` extras."""
 import hashlib
 import json
 import re
@@ -34,7 +37,7 @@ def fetch(url: str) -> bytes:
 
 
 def fits(filename: str) -> bool:
-    _, _, _, tags = parse_wheel_filename(filename)
+    _, _, _, tags = parse_wheel_filename(urllib.request.unquote(filename))  # "%2B" in local versions (+rocm)
 
     def py_ok(t):  # abi3 wheels built for an older CPython run on 3.12 too
         if t.abi == "abi3":
@@ -50,9 +53,13 @@ def file_source(url: str, sha256: str) -> dict:
     return {"type": "file", "url": url, "sha256": sha256, "dest-filename": name}
 
 
+ROCM = "--rocm" in sys.argv
+EXTRAS = ["--extra", "voxcpm", "--extra", "rocm"] if ROCM else []
+
+
 def pinned() -> list[tuple[str, str]]:
     out = subprocess.run(["uv", "export", "--frozen", "--no-dev", "--no-hashes", "--no-emit-project",
-                          "--format", "requirements-txt"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+                          "--format", "requirements-txt", *EXTRAS], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     pins = []
     for line in out.splitlines():
         line = line.strip()
@@ -71,7 +78,7 @@ def main():
     sources, names, sdists = [], [], []
     for name, version in pinned():
         names.append(name)
-        if name in ("torch", "torchaudio"):
+        if name in ("torch", "torchaudio") and not ROCM:
             index = fetch(TORCH_CPU.format(name=name)).decode()
             hit = re.search(rf'href="([^"]*{name}-{re.escape(version)}%2Bcpu-cp{PY}-cp{PY}-manylinux[^"]*x86_64\.whl)#sha256=(\w+)"', index)
             if not hit:
@@ -111,8 +118,9 @@ def main():
               "cleanup": ["/share/man", "/lib/python3.12/test"],
               "sources": [{"type": "archive", "url": py_url, "sha256": hashlib.sha256(fetch(py_url)).hexdigest()}]}
     (ROOT / "flatpak" / "python3.12.json").write_text(json.dumps(python, indent=2) + "\n")
-    (ROOT / "flatpak" / "python3-deps.json").write_text(json.dumps(module, indent=2) + "\n")
-    print(f"{len(names)} packages ({len(sdists)} from source: {', '.join(sdists) or 'none'}) -> flatpak/python3-deps.json")
+    out = "python3-deps-rocm.json" if ROCM else "python3-deps.json"
+    (ROOT / "flatpak" / out).write_text(json.dumps(module, indent=2) + "\n")
+    print(f"{len(names)} packages ({len(sdists)} from source: {', '.join(sdists) or 'none'}) -> flatpak/{out}")
 
 
 if __name__ == "__main__":
