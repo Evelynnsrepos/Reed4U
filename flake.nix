@@ -1,5 +1,5 @@
 {
-  description = "Read4U: natural AI screen reader (r4u)";
+  description = "Read4U: high-quality, on-device screen reader (r4u)";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
@@ -41,7 +41,7 @@
         home.packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
         xdg.desktopEntries.read4u = {
           name = "Read4U voices";
-          comment = "Clone your voice and choose who reads what";
+          comment = "High-quality, on-device screen reader";
           exec = "r4u setup";
           icon = "audio-input-microphone";
           categories = [ "Utility" "Accessibility" ];

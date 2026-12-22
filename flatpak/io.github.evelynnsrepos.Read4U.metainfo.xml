@@ -2,13 +2,14 @@
 <component type="desktop-application">
   <id>io.github.evelynnsrepos.Read4U</id>
   <name>Read4U</name>
-  <summary>Natural AI screen reader</summary>
+  <summary>High-quality on-device screen reader</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <developer id="io.github.evelynnsrepos">
     <name>Evelynn</name>
   </developer>
   <description>
+    <p>High-quality, on-device screen reader with all the features you could need. No subscription.</p>
     <p>Reads highlighted text, the clipboard, PDFs and command output aloud with natural English voices. German and cloned voices need the native install, see the homepage.</p>
   </description>
   <launchable type="desktop-id">io.github.evelynnsrepos.Read4U.desktop</launchable>
