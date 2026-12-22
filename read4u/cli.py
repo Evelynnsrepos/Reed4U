@@ -23,7 +23,9 @@ USAGE = """usage:
                         Win+Ctrl+Shift+R clipboard); --autostart starts it at login
   r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
-  r4u setup             clone your voice and choose who reads what (opens in the browser)
+  r4u info              what is set up, as JSON (version, voices, engines, device), for apps
+  r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
+  r4u setup             clone your voice and choose who reads what (opens in a window of its own)
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
@@ -216,6 +218,10 @@ def main(argv=None):
         i = args.index("--pages")
         pages = args[i + 1]
         del args[i:i + 2]
+    if "--app" in args:  # an app's own settings and daemon (see config.app)
+        i = args.index("--app")
+        os.environ["READ4U_APP"] = args[i + 1]
+        del args[i:i + 2]
     cmd = args[0] if args else None
     if sys.platform == "win32" and sys.stdin:  # pipes default to the ANSI code page there; shells and apps send UTF-8
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
@@ -227,6 +233,11 @@ def main(argv=None):
         return synth(args[1:])
     if cmd in ("use", "device"):
         return use(args)
+    if cmd == "info":  # for apps that connect to Read4U: what is set up, as JSON
+        from . import __version__, ui
+        st = {k: v for k, v in ui.state().items() if k != "passages"}
+        print(json.dumps({"version": __version__, **st, "running": state_file().exists()}, ensure_ascii=False))
+        return
     if cmd == "setup":
         from . import ui
         return ui.main()

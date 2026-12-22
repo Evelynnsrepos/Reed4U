@@ -330,3 +330,19 @@ def test_look_groups_ocr_words_into_paragraphs():
         {"x": 10, "y": 20, "w": 180, "h": 28, "text": "The quick continued"},
         {"x": 10, "y": 100, "w": 70, "h": 14, "text": 'Hallo "Welt"'},
     ]
+
+
+def test_an_app_can_have_its_own_setup(tmp_path):
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state")}
+    env.pop("READ4U_APP", None)
+    r4u = lambda *a, **e: subprocess.run([sys.executable, "-m", "read4u.cli", *a], env={**env, **e},
+                                         capture_output=True, text=True)
+    assert r4u("--app", "tympanicz", "device", "cpu").returncode == 0
+    assert r4u("use", "kokoro:bf_emma", READ4U_APP="tympanicz").returncode == 0
+    assert not (tmp_path / "read4u" / "config.toml").exists()  # yours stays untouched
+    own = (tmp_path / "read4u" / "apps" / "tympanicz" / "config.toml").read_text()
+    assert 'device = "cpu"' in own and "bf_emma" in own
+    info = json.loads(r4u("--app", "tympanicz", "info").stdout)
+    assert info["app"] == "tympanicz" and info["device"] == "cpu" and info["running"] is False
+    assert json.loads(r4u("info").stdout)["device"] == "auto"
+    assert json.loads(r4u("info", READ4U_APP="../../etc").stdout)["app"] == "etc"  # no escaping the folder

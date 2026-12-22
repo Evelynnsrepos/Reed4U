@@ -27,10 +27,21 @@ DEFAULT = {"live": "kokoro", "device": "auto", "voices": {"kokoro": {"engine": "
            "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"}}}
 
 
+def app() -> str:
+    """READ4U_APP=tympanicz (or `r4u --app tympanicz`): that app's own settings, voices and daemon,
+    apart from yours. Empty: the shared Read4U setup."""
+    return "".join(c for c in os.environ.get("READ4U_APP", "").lower() if c.isalnum() or c in "-_")[:40]
+
+
+def home(base: Path) -> Path:
+    """read4u/ under base, or read4u/apps/NAME/ for an app's own setup."""
+    return base / "read4u" / "apps" / app() if app() else base / "read4u"
+
+
 def path() -> Path:
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home())) / "read4u" / "config.toml"
-    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "read4u" / "config.toml"
+        return home(Path(os.environ.get("APPDATA", Path.home()))) / "config.toml"
+    return home(Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))) / "config.toml"
 
 
 def load() -> dict:
