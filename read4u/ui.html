@@ -33,6 +33,7 @@
   meter { width: 100%; height: 1rem; } audio { width: 100%; margin-top: .75rem; }
   ul { list-style: none; padding: 0; margin: 0; } li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line); }
   li span { flex: 1 1 12rem; } .msg { min-height: 1.5rem; margin: .5rem 0 0; } .bad { color: var(--bad); }
+  summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; padding: .5rem 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -80,6 +81,10 @@
     <p class="dim">Pick a fast voice for the hotkey. Audiobooks can take their time.</p>
     <form id="profiles">
       <div class="grid" id="selects"></div>
+      <details><summary>More languages</summary>
+        <p class="dim">Read4U notices the language by itself. These have a Kokoro voice of their own.</p>
+        <div class="grid" id="more"></div>
+      </details>
       <label>Voices run on <select id="device"><option value="auto">Graphics card when there is one</option><option value="gpu">Graphics card</option><option value="cpu">Processor (keeps the graphics card free, e.g. for games)</option></select></label>
       <button class="main">Save choices</button>
       <p class="msg" id="profiles-msg" role="status"></p>
@@ -104,6 +109,20 @@
       <label class="check"><input type="checkbox" data-skip="brackets"> Everything in brackets</label>
     </fieldset>
     <p class="msg" id="reading-msg" role="status"></p>
+  </section>
+
+  <section aria-labelledby="h-say">
+    <h2 id="h-say">Say it right</h2>
+    <p class="dim">Names and words that come out wrong. Write how they sound; small letters fit any spelling of the word.</p>
+    <form id="say-form">
+      <div class="grid">
+        <label>Word <input type="text" id="say-word" maxlength="60" required placeholder="niri" autocomplete="off"></label>
+        <label>Say it like <input type="text" id="say-spoken" maxlength="200" required placeholder="neary" autocomplete="off"></label>
+      </div>
+      <button class="main">Add</button>
+      <p class="msg" id="say-msg" role="status"></p>
+    </form>
+    <ul id="sayings"></ul>
   </section>
 
   <section aria-labelledby="h-save">
@@ -132,7 +151,7 @@
     <h2 id="h-voices">Try the voices</h2>
     <div class="grid">
       <label>Text <input type="text" id="sample"></label>
-      <label>Language <select id="sample-lang"><option value="en">English</option><option value="de">German</option></select></label>
+      <label>Language <select id="sample-lang"></select></label>
     </div>
     <audio id="player" controls hidden aria-label="Preview"></audio>
     <p class="msg" id="voices-msg" role="status"></p>
@@ -144,7 +163,11 @@
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
 const ENGINES = { voxcpm: "VoxCPM2 (best match)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
-const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese." };
+const LANG = { en: "English", de: "German", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", hi: "Hindi", ja: "Japanese", zh: "Chinese" };
+const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese.",
+  es: "¡Hola! Así sueno cuando te leo.", fr: "Bonjour ! Voici ma voix quand je te fais la lecture.", it: "Ciao! Ecco come suono quando ti leggo qualcosa.",
+  pt: "Olá! É assim que eu soo quando leio para você.", hi: "नमस्ते! जब मैं आपके लिए पढ़ती हूँ, तो मेरी आवाज़ ऐसी है।",
+  ja: "こんにちは。私の読み上げる声はこんな感じです。", zh: "你好！我为你朗读的时候，就是这个声音。" };
 const READING = ["speed", "caption", "text_size", "font", "focus"];
 let S, wav = null, stopRecording = null, busy = false;
 
@@ -158,7 +181,7 @@ async function api(path, body) {
 }
 function say(id, text, bad) { $(id).textContent = text; $(id).classList.toggle("bad", !!bad); }
 function option(value, text) { return new Option(text ?? value, value); }
-function nice(label) { return label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
+function nice(label) { return label === "live" ? "the hotkey voice" : label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
 
 function look(t) {  // the theme's colors become the page's CSS variables; light-dark() follows the system
   const root = document.documentElement.style;
@@ -187,18 +210,37 @@ async function refresh() {
   $("engine").replaceChildren(...S.engines.map(e => option(e, ENGINES[e])));
   if (S.engines.includes(engine)) $("engine").value = engine;
   $("engine-row").hidden = S.engines.length < 2;
-  $("selects").replaceChildren(...["en", "de"].flatMap(lang => ["live", "studio"].map(profile => {
+  const picker = lang => ["live", "studio"].map(profile => {
     const l = document.createElement("label"), s = document.createElement("select");
-    l.append((lang === "en" ? "English" : "German") + (profile === "live" ? ", hotkey" : ", audiobooks"), s);
+    l.append(LANG[lang] + (profile === "live" ? ", hotkey" : ", audiobooks"), s);
     s.dataset.lang = lang; s.dataset.profile = profile;
     const now = S.profiles[lang][profile];
-    // Kokoro has no German voice
-    const labels = [...S.voices.filter(v => lang === "en" || v.engine !== "kokoro").map(v => v.label), ...(lang === "en" ? S.builtin : [])];
+    const labels = [...ownVoices(lang), ...builtin(lang)];
     if (!labels.includes(now)) labels.unshift(now);
     s.append(...labels.map(v => option(v, nice(v)))); s.value = now;
+    if (S.more[lang]?.extra) l.append(` Kokoro needs READ4U_EXTRA=${S.more[lang].extra} for this`);
     return l;
-  })));
-  $("voices").replaceChildren(...[...S.voices.map(v => v.label), ...S.builtin].map(label => {
+  });
+  $("selects").replaceChildren(...["en", "de"].flatMap(picker));
+  $("more").replaceChildren(...Object.keys(S.more).flatMap(picker));
+  $("sayings").replaceChildren(...Object.entries(S.say).map(([word, spoken]) => {
+    const li = document.createElement("li"), name = document.createElement("span"), hear = document.createElement("button"), d = document.createElement("button");
+    name.textContent = `${word}: ${spoken}`;
+    hear.textContent = "Try"; hear.className = "try"; hear.disabled = busy; hear.setAttribute("aria-label", "Try " + word);
+    hear.onclick = () => preview("live", "en", word, "say-msg");
+    d.textContent = "Remove"; d.setAttribute("aria-label", "Remove " + word);
+    d.onclick = async () => { try { await api("say", { word }); await refresh(); say("say-msg", `Removed ${word}.`); } catch (e) { say("say-msg", e.message, true); } };
+    li.append(name, hear, d);
+    return li;
+  }));
+  voices();
+}
+// Kokoro's plain voices speak English only, the ones of another language just that one
+function ownVoices(lang) { return S.voices.filter(v => lang === "en" || v.engine !== "kokoro").map(v => v.label); }
+function builtin(lang) { return lang === "en" ? S.builtin : S.more[lang]?.voices ?? []; }
+function voices() {
+  const lang = $("sample-lang").value;
+  $("voices").replaceChildren(...[...ownVoices(lang), ...builtin(lang)].map(label => {
     const li = document.createElement("li"), name = document.createElement("span"), v = S.voices.find(x => x.label === label);
     name.textContent = nice(label) + (v?.clone ? " (cloned)" : "");
     const b = document.createElement("button"); b.textContent = "Try"; b.className = "try"; b.disabled = busy;
@@ -290,7 +332,8 @@ $("lang").onchange = () => {
   $("passage").textContent = S.passages[$("lang").value]; $("passage").lang = $("lang").value;
   if (wav && !$("text-row").dataset.own) { wav = null; $("take").hidden = true; $("save").disabled = true; say("take-msg", "The text changed, so please record again."); }
 };
-$("sample-lang").onchange = () => { if (Object.values(SAMPLE).includes($("sample").value)) $("sample").value = SAMPLE[$("sample-lang").value]; };
+$("sample-lang").append(...Object.entries(LANG).map(([k, v]) => option(k, v)));
+$("sample-lang").onchange = () => { voices(); if (Object.values(SAMPLE).includes($("sample").value)) $("sample").value = SAMPLE[$("sample-lang").value]; };
 
 $("clone").onsubmit = async ev => {
   ev.preventDefault();
@@ -309,9 +352,9 @@ $("clone").onsubmit = async ev => {
 };
 $("profiles").onsubmit = async ev => {
   ev.preventDefault();
-  const profiles = { en: {}, de: {} };
+  const profiles = {};
   // only what changed, so untouched defaults stay out of the settings file
-  document.querySelectorAll("#selects select").forEach(s => { if (s.value !== S.profiles[s.dataset.lang][s.dataset.profile]) profiles[s.dataset.lang][s.dataset.profile] = s.value; });
+  document.querySelectorAll("#profiles select[data-lang]").forEach(s => { if (s.value !== S.profiles[s.dataset.lang][s.dataset.profile]) (profiles[s.dataset.lang] ??= {})[s.dataset.profile] = s.value; });
   const device = $("device").value !== S.device ? $("device").value : undefined;
   try { await api("profiles", { profiles, device }); await refresh(); say("profiles-msg", "Saved. The next thing you read uses it."); }
   catch (e) { say("profiles-msg", e.message, true); }
@@ -338,6 +381,12 @@ async function watchSave() {
   } while (job.running);
   say("save-msg", job.error || `Saved: ${job.path}`, !!job.error);
 }
+$("say-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const word = $("say-word").value, spoken = $("say-spoken").value;
+  try { await api("say", { word, spoken }); $("say-form").reset(); await refresh(); say("say-msg", `Added ${word}. The next sentence uses it.`); }
+  catch (e) { say("say-msg", e.message, true); }
+};
 $("saving").onsubmit = async ev => {
   ev.preventDefault();
   const file = $("save-file").files[0], text = $("save-text").value;

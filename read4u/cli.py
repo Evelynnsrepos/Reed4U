@@ -24,6 +24,8 @@ USAGE = """usage:
   r4u stop | pause | resume | status | quit
   r4u next | back       skip a sentence, or hear the last one again (media keys work too)
   r4u speed [1.5 | + | -]                    reading speed, 0.5 to 4
+  r4u sleep [30 | end | off]                 stop after so many minutes, or at the end of the chapter; resume goes on
+  r4u pronounce [WORD [SPOKEN | --remove]]   say a word your way: r4u pronounce niri neary; no WORD: list them
   r4u look              hover to read: a glass box follows the text under the pointer, click reads it
                         (shift+click: from there on), Esc closes. Needs grim, tesseract and quickshell
   r4u caption [on|off]  a strip with the sentence being read: show it now, or always (or never) with the hotkey
@@ -101,7 +103,7 @@ def use(args: list[str]):
         profile = "studio" if "--studio" in args else "live"
         if not rest:
             now = config.label(profile, cfg, lang)
-            choices = list(cfg["voices"]) + (ui.state()["builtin"] if lang == "en" else [])
+            choices = list(cfg["voices"]) + (ui.state()["builtin"] if lang == "en" else [f"kokoro:{v}" for v in ui.KOKORO_MORE.get(lang, [])])
             print("\n".join(("* " if v == now else "  ") + v for v in choices))
             return
         req = {"profiles": {lang: {profile: rest[0]}}}
@@ -123,6 +125,32 @@ def speed(value: str | None):
     except ValueError:
         raise SystemExit("r4u: speed is a number from 0.5 to 4, or + or -") from None
     ui.set_reading({"speed": min(max(new, .5), 4.0)})
+
+
+def pronounce(args: list[str]):
+    from . import config, ui
+    if not args:
+        print("\n".join(f"{word}: {spoken}" for word, spoken in config.sayings().items()) or "no words yet")
+        return
+    word, spoken = args[0], " ".join(a for a in args[1:] if a != "--remove")
+    if len(args) == 1:
+        print(config.sayings().get(word, "read as it is"))
+        return
+    try:
+        ui.set_saying({"word": word, "spoken": spoken})
+    except ValueError as e:
+        raise SystemExit(f"r4u: {e}")
+
+
+def sleep(value: str | None):
+    if value is None:
+        left = request("status").get("sleep")
+        print("no sleep timer" if left is None else "at the end of the chapter" if left == "end" else f"in {left} min")
+        return
+    if value not in ("end", "off") and not (value.isdigit() and 1 <= int(value) <= 1440):
+        raise SystemExit("r4u: like this: r4u sleep 30 (minutes), r4u sleep end or r4u sleep off")
+    if request("sleep", after=value).get("down"):
+        raise SystemExit("r4u: nothing is being read")
 
 
 def follow():
@@ -169,6 +197,7 @@ def synth(args: list[str]):
         print(engine.rate)
         return
     import numpy as np
+    from .engines import speak
     out = sys.stdout.buffer
     r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
@@ -177,7 +206,7 @@ def synth(args: list[str]):
                   struct.pack("<IHHIIHH", 16, 1, 1, r, r * 2, 2, 16) + b"data" + struct.pack("<I", 0xFFFFFFFF))
 
     def say(s, pause):
-        pcm = np.clip(engine.synth(s), -1, 1) if s else np.zeros(0)
+        pcm = np.clip(speak(engine, s)[0], -1, 1) if s else np.zeros(0)
         out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int(pause * r)))
         out.flush()
 
@@ -213,6 +242,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
     """Written next to `out` first, so a half-finished file never looks like a whole one."""
     import numpy as np
     import soundfile
+    from .engines import speak
     kind, subtype = FORMATS[out.suffix.lower()]
     tmp = out.with_name(f".{out.name}.part")
     try:
@@ -222,7 +252,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
             for i, (s, pause) in enumerate(lines):
                 progress(i, len(lines))
                 if s:
-                    f.write(np.clip(engine.synth(s), -1, 1))
+                    f.write(np.clip(speak(engine, s)[0], -1, 1))
                 f.write(np.zeros(int(pause * engine.rate), np.float32))
         os.replace(tmp, out)
     finally:
@@ -391,6 +421,10 @@ def main(argv=None):
             st = request("status")
             print("\n".join([f"now: {st['title'] or st['current']}"] * bool(st["speaking"]) + st.get("queue", [])) or "nothing is waiting")
         return
+    if cmd == "pronounce":
+        return pronounce(args[1:])
+    if cmd == "sleep":
+        return sleep(args[1] if len(args) > 1 else None)
     if cmd == "speed":
         return speed(args[1] if len(args) > 1 else None)
     if cmd in ("stop", "pause", "resume", "quit", "next", "back"):

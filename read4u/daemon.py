@@ -8,6 +8,7 @@ import secrets
 import socketserver
 import sys
 import threading
+import time
 import zlib
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -36,15 +37,18 @@ class Doc:
     lang: str = "en"
     title: str = ""
     key: str = ""          # the file or address, to go on where it stopped; empty: not kept
+    starts: list = field(default_factory=list)  # the first sentence of each chapter
     audio: dict = field(default_factory=dict)  # the sentences around the current one, so going back is instant
 
 
 def make_doc(chapters: list[dict], title: str = "", key: str = "") -> Doc:
     lang, skip, parts = language("\n".join(c["text"][:4000] for c in chapters[:5])), config.skip(), []
+    starts = []
     for c in chapters:
+        starts.append(len(parts))
         name, lines = chapter(c["title"], c["text"], lang, skip)
         parts += ([(name, HEADING)] if name else []) + lines
-    return Doc(parts, lang, title, key)
+    return Doc(parts, lang, title, key, starts)
 
 
 class Places:
@@ -106,6 +110,7 @@ class Speaker:
         self._words = []     # [(seconds, word number)] of the current sentence
         self.current = ""
         self.speaking = False
+        self.sleep = None    # when to pause: a time.monotonic(), or "end" of the chapter
 
     def _load(self, lang: str):
         v = config.voice(self._profile, lang=lang)
@@ -134,6 +139,7 @@ class Speaker:
                     self.queue.append(doc)
                 return {"sentences": len(doc.parts), "queued": len(self.queue)}
             self.stop()
+            self._sleepy()  # a timer that ran out while it was quiet is over
             if start_over:
                 self.places.keep(doc, None)
             return {"sentences": len(doc.parts), "from": self._begin(doc) if doc.parts else 0}
@@ -168,12 +174,22 @@ class Speaker:
             self.speaking = False
             self.current = ""
             self.queue.clear()
+            if self.sleep == "end":
+                self.sleep = None
 
     def pause(self):
         self._running.clear()
 
     def resume(self):
+        self._sleepy()  # awake again
         self._running.set()
+
+    def _sleepy(self, chapter_over=False) -> bool:
+        """Is it time to sleep? Says so once."""
+        due = chapter_over if self.sleep == "end" else self.sleep is not None and time.monotonic() >= self.sleep
+        if due:
+            self.sleep = None
+        return due
 
     def skip(self, by: int):
         """by sentences, back or forward; past the end comes the next in the queue."""
@@ -228,7 +244,7 @@ class Speaker:
                                 pass
                         if gen != self._gen:
                             break
-                except Exception as e:  # reaches the player below, or it would wait forever
+                except (Exception, SystemExit) as e:  # reaches the player below, or it would wait forever
                     item = e
                 while True:  # the end mark; a player that quit after a stop no longer takes it
                     try:
@@ -241,7 +257,7 @@ class Speaker:
             with _output(engine.rate) as out:
                 latency = getattr(out, "latency", 0)  # written, but not heard yet
                 while (item := chunks.get()) is not None:
-                    if isinstance(item, Exception):
+                    if isinstance(item, BaseException):
                         raise item
                     i, (audio, words) = item
                     with self._lock:
@@ -249,10 +265,12 @@ class Speaker:
                             break
                         self.index, self.current = i, doc.parts[i][0]
                         self._played, self._words = 0.0, words
-                    try:
-                        self.places.keep(doc, i)
-                    except OSError as e:  # a full disk is no reason to stop reading
-                        print(f"read4ud: can't keep the place: {e}", file=sys.stderr)
+                        if i != first and self._sleepy(i in doc.starts):
+                            self.pause()  # before this sentence, so `resume` goes on right here
+                        try:
+                            self.places.keep(doc, i)
+                        except OSError as e:  # a full disk is no reason to stop reading
+                            print(f"read4ud: can't keep the place: {e}", file=sys.stderr)
                     for at in range(0, len(audio), BLOCK):
                         self._running.wait()
                         if gen != self._gen:
@@ -261,7 +279,7 @@ class Speaker:
                         self._played = (at + BLOCK) / engine.rate - latency
                 if gen != self._gen:
                     out.abort()  # drop what is still buffered: stop and skip should feel instant
-        except Exception as e:  # keep the daemon alive; the CLI sees the error in `r4u status`
+        except (Exception, SystemExit) as e:  # keep the daemon alive; the CLI sees the error in `r4u status`
             print(f"read4ud: {e}", file=sys.stderr)
             with self._lock:
                 if gen == self._gen:
@@ -270,7 +288,10 @@ class Speaker:
         with self._lock:
             if gen == self._gen:
                 self.places.keep(doc, None)
+                asleep = self._sleepy(True)
                 self.next_doc()
+                if asleep and self.speaking:
+                    self.pause()
 
     def status(self) -> dict:
         with self._lock:
@@ -279,6 +300,7 @@ class Speaker:
                     "title": self.doc.title if self.speaking else "", "i": self.index,
                     "word": self._words[max(word, 0)][1] if self._words else None,
                     "n": len(self.doc.parts) if self.speaking else 0,
+                    "sleep": self.sleep if self.sleep in (None, "end") else max(0, -int(-(self.sleep - time.monotonic()) // 60)),
                     "queue": [d.title or d.parts[0][0] for d in self.queue]}
 
 
@@ -324,6 +346,10 @@ def handle(speaker: Speaker, req: dict) -> dict:
             speaker.next_doc()
         elif req.get("what") == "clear":
             speaker.queue.clear()
+        return {"ok": True}
+    if cmd == "sleep":  # after: minutes, "end" (of the chapter) or "off"
+        after = req.get("after")
+        speaker.sleep = "end" if after == "end" else None if after == "off" else time.monotonic() + 60 * float(after)
         return {"ok": True}
     if cmd == "speed":
         speaker.set_speed(float(req["speed"]))

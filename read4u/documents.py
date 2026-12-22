@@ -178,10 +178,13 @@ def web(url: str) -> tuple[str, list[dict]]:
 
 
 def ocr_langs() -> str:
-    """The installed Tesseract languages Read4U reads. German first: with eng first, capital umlauts (Ü, Ä)
-    come out bare; English reads the same either way."""
+    """The installed Tesseract languages to look for: German, English and that of the desktop. German first: with
+    eng first, capital umlauts (Ü, Ä) come out bare; English reads the same either way.
+    shortcut: scans in another language lose some accents; each further language makes it slower."""
+    own = {"es": "spa", "fr": "fra", "it": "ita", "pt": "por", "hi": "hin", "ja": "jpn", "zh": "chi_sim"}.get(
+        (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "")[:2])
     have = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout.split()
-    return "+".join(l for l in ("deu", "eng") if l in have) or "eng"
+    return "+".join(l for l in ("deu", "eng", own) if l in have) or "eng"
 
 
 def _cache_file(path: str) -> Path:

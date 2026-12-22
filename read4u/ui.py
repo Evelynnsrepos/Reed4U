@@ -35,6 +35,17 @@ PASSAGES = {
 }
 KOKORO = ["af_heart", "af_bella", "af_nicole", "af_sarah", "af_aoede", "af_kore", "am_michael", "am_fenrir",
           "am_puck", "bf_emma", "bf_isabella", "bm_george", "bm_fable"]
+KOKORO_MORE = {  # Kokoro's voices in the other languages, best first
+    "es": ["ef_dora", "em_alex", "em_santa"],
+    "fr": ["ff_siwis"],
+    "it": ["if_sara", "im_nicola"],
+    "pt": ["pf_dora", "pm_alex", "pm_santa"],
+    "hi": ["hf_alpha", "hf_beta", "hm_omega", "hm_psi"],
+    "ja": ["jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo"],
+    "zh": ["zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang"],
+}
+EXTRA = {"ja": "pyopenjtalk", "zh": "pypinyin"}  # languages that need an extra, and a module it brings
+LANGS = [*PASSAGES, *KOKORO_MORE]
 MODULES = {"voxcpm": "voxcpm", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
 MAX_BODY = 32 << 20
 IDLE = 300  # seconds without the page's ping before the server quits
@@ -67,7 +78,10 @@ def state() -> dict:
         "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref"))}
                    for k, v in cfg["voices"].items()],
         "builtin": [f"kokoro:{v}" for v in KOKORO],
-        "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in PASSAGES},
+        "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in LANGS},
+        "more": {lang: {"voices": [f"kokoro:{v}" for v in names], "extra": "" if lang not in EXTRA or find_spec(EXTRA[lang]) else lang}
+                 for lang, names in KOKORO_MORE.items()},
+        "say": config.sayings(cfg),
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
         "passages": PASSAGES,
         "config": str(config.path()),
@@ -120,7 +134,7 @@ def add_voice(req: dict) -> dict:
 
 def delete_voice(req: dict) -> dict:
     label, cfg = req["label"], config.load()
-    if any(config.label(p, cfg, lang) == label for lang in PASSAGES for p in ("live", "studio")):
+    if any(config.label(p, cfg, lang) == label for lang in LANGS for p in ("live", "studio")):
         raise ValueError("This voice is in use. Choose another one under “Who reads what” first.")
 
     def change(doc):
@@ -144,9 +158,9 @@ def set_profiles(req: dict) -> dict:
         raise ValueError("Unknown theme.")
     for lang, chosen in req.get("profiles", {}).items():
         for profile, label in chosen.items():
-            if lang not in PASSAGES or profile not in ("live", "studio"):
+            if lang not in LANGS or profile not in ("live", "studio"):
                 raise ValueError("Unknown setting.")
-            if label not in cfg["voices"] and label.removeprefix("kokoro:") not in KOKORO:
+            if label not in cfg["voices"] and label.removeprefix("kokoro:") not in KOKORO + KOKORO_MORE.get(lang, []):
                 raise ValueError(f"There is no voice called {label}.")
 
     def change(doc):
@@ -164,6 +178,25 @@ def set_profiles(req: dict) -> dict:
         return {}  # only the look changed: the daemon can keep its voices
     from .cli import request
     request("quit")  # the daemon keeps voices loaded; the next read starts it with the new ones
+    return {}
+
+
+def set_saying(req: dict) -> dict:
+    """How to say a word; an empty `spoken` forgets it again."""
+    word, spoken = " ".join(str(req["word"]).split()), " ".join(str(req.get("spoken", "")).split())
+    if not 1 <= len(word) <= 60 or len(spoken) > 200:
+        raise ValueError("Give a word or a name, and how to say it.")
+    if spoken and not re.search(r"^\w.*\w$|^\w$", word):
+        raise ValueError("The word has to start and end with a letter or number.")
+    if not spoken and word not in config.sayings():
+        raise ValueError(f"{word} is not in the list.")
+
+    def change(doc):
+        if spoken:
+            _table(doc, "say")[word] = spoken
+        else:
+            del doc["say"][word]
+    edit(change)
     return {}
 
 
@@ -207,7 +240,7 @@ class Preview:
         from .textprep import sentences
         with self.lock:
             self.load(label, lang)
-            parts = [self.engine.synth(s) for s in sentences(text[:1000], lang)]
+            parts = [engines.speak(self.engine, s)[0] for s in sentences(text[:1000], lang)]
             if not parts:
                 raise ValueError("Type something to read.")
             return engines.wav_bytes(np.concatenate(parts), self.engine.rate)
@@ -273,7 +306,7 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
     page = Path(__file__).with_name("ui.html").read_bytes()
     saver = Saver(preview)
     actions = {"/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
-               "/api/reading": set_reading}
+               "/api/reading": set_reading, "/api/say": set_saying}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):

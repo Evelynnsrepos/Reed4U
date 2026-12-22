@@ -687,3 +687,78 @@ def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
     assert save(name="My notes.txt", data=data)[1]["path"].endswith("My notes (2).mp3")
     assert save(text="Hi: you/there!")[1]["path"].endswith("Hi youthere.mp3")
     assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400
+
+
+def test_tells_languages_apart():
+    from read4u.textprep import language
+    for lang, text in {
+        "es": "El sol salió por la mañana y los niños corrieron hacia la playa. ¿Quién llegó primero?",
+        "fr": "Le soleil s'est levé ce matin et les enfants ont couru vers la plage. Qui est arrivé le premier ?",
+        "it": "Il sole è sorto questa mattina e i bambini sono corsi verso la spiaggia. Chi è arrivato per primo?",
+        "pt": "O sol nasceu hoje de manhã e as crianças correram para a praia. Quem não chegou primeiro?",
+        "hi": "आज सुबह सूरज निकला और बच्चे समुद्र तट की ओर दौड़े।",
+        "ja": "今朝、太陽が昇り、子供たちは浜辺へ走りました。", "zh": "今天早上太阳升起，孩子们跑向海滩。",
+    }.items():
+        assert language(text) == lang
+    for text in ("Do a barrel roll as a team", "Pack the jalapeño, no more", "import os; del x, e.g. example.com", "Los Angeles", "42",
+                 "The word 你好 means hello and is easy to say."):
+        assert language(text) == "en", text
+
+
+def test_sentences_in_other_languages():
+    assert sentences("El Sr. García llegó. ¿Quién es? ¡Él! Ángel lo sabe.", "es") == [
+        "El Señor García llegó.", "¿Quién es?", "¡Él!", "Ángel lo sabe."]
+    assert sentences("今天很好。我们去\n北京吧！你来吗？", "zh") == ["今天很好。", "我们去北京吧！", "你来吗？"]
+    assert sentences("वह आया। फिर गया।", "hi") == ["वह आया।", "फिर गया।"]
+    parts = sentences("今天我们在北京见了很多人，" * 20, "zh")
+    assert max(map(len, parts)) <= 110 and all(p.endswith("，") for p in parts)
+
+
+def test_words_said_your_way(tmp_path, monkeypatch):
+    from read4u import cli, config, engines
+    from read4u.textprep import came_from, respell
+    said, pieces = respell("Niri and US, us.", {"niri": "nee ree", "US": "you ess"})
+    assert said == "nee ree and you ess, us."
+    assert [came_from(said.index(w), pieces) for w in ("nee", "ree", "and", "ess", "us.")] == [0, 0, 5, 9, 13]
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    cli.main(["pronounce", "niri", "nee", "ree"])
+    assert config.sayings() == {"niri": "nee ree"}
+    audio, words = engines.speak(engines.SilentEngine(), "Use niri now")
+    assert len(audio) == 4 * 720 and [at for _, at in words] == [0, 4, 4, 9]  # both halves mark the word on the page
+    cli.main(["pronounce", "niri", "--remove"])
+    assert config.sayings() == {}
+    for bad in (["pronounce", "?!", "what"], ["pronounce", "nobody", "--remove"]):
+        with pytest.raises(SystemExit):
+            cli.main(bad)
+
+
+def test_sleep_timer(running_daemon):
+    book = [{"title": t, "text": "One two three. Four five six."} for t in ("First", "Second")]
+    request("say", chapters=book)
+    request("sleep", after="end")
+    assert request("status")["sleep"] == "end"
+    assert _wait(lambda s: s["paused"])
+    st = request("status")
+    assert st["i"] == 3 and st["current"] == "Second" and st["sleep"] is None
+    request("resume")
+    assert _wait(lambda s: not s["speaking"], 5)
+    request("say", text="One two three. " * 9)
+    request("sleep", after="0.002")
+    assert request("status")["sleep"] == 1
+    assert _wait(lambda s: s["paused"]) and 0 < request("status")["i"] < 8
+    request("sleep", after="30")
+    request("sleep", after="off")
+    assert request("status")["sleep"] is None
+
+
+def test_voices_for_more_languages(setup_page):
+    from read4u import config
+    call, _ = setup_page
+    st = json.loads(call("/api/state")[1])
+    assert st["profiles"]["es"] == {"live": "kokoro:ef_dora", "studio": "kokoro:ef_dora"}
+    assert config.voice("live", lang="ja") == {"engine": "kokoro", "voice": "jf_alpha"}
+    assert call("/api/profiles", {"profiles": {"es": {"live": "kokoro:em_alex"}}})[0] == 200
+    assert config.voice("live", lang="es")["voice"] == "em_alex"
+    assert call("/api/profiles", {"profiles": {"fr": {"live": "kokoro:em_alex"}}})[0] == 400  # a Spanish voice
+    assert call("/api/say", {"word": "niri", "spoken": "neary"})[0] == 200
+    assert json.loads(call("/api/state")[1])["say"] == {"niri": "neary"}

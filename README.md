@@ -58,7 +58,7 @@ has tried it on a real Windows PC yet.
 </td>
 <td width="50%" valign="top">
 
-🌍 **English and German**<br>German is detected automatically, with its abbreviations, ordinals and numbers. It needs a studio voice.
+🌍 **Nine languages**<br>English, German, Spanish, French, Italian, Portuguese, Hindi, Japanese and Chinese, noticed automatically. German needs a studio voice.
 
 </td>
 </tr>
@@ -198,6 +198,8 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
 | `r4u next`, `r4u back` | Skip a sentence, or hear the last one again |
 | `r4u speed [1.5\|+\|-]` | Reading speed, 0.5 to 4 |
+| `r4u sleep [30\|end\|off]` | Stop after 30 minutes, or at the end of the chapter; `r4u resume` goes on there |
+| `r4u pronounce WORD SPOKEN` | Say a word your way (`--remove` forgets it, no word lists them) |
 | `r4u use [NAME]` | List the voices, or switch the hotkey voice now |
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
@@ -274,7 +276,7 @@ browser tab.
 
 | Engine | Extra | Clones | Notes |
 | --- | --- | --- | --- |
-| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, English |
+| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, every language but German |
 | `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
 | `chatterbox` | `chatterbox` | yes, ~10 s clip | MIT; `variant = "turbo"`, `"nano"` (CPU) or `"multilingual"` |
 | `qwen` | `qwen` | yes, ~3 s + transcript | Qwen3-TTS 1.7B, Apache 2.0, German |
@@ -284,8 +286,16 @@ run `r4u bench chapter.pdf`.
 
 </details>
 
-German text is read by the `[lang.de]` voices: VoxCPM2 by default, because Kokoro here speaks English only.
+German text is read by the `[lang.de]` voices: VoxCPM2 by default, because Kokoro has no German voice.
 Without VoxCPM2 the English voice reads it.
+
+**Other languages** are noticed by themselves and read by a Kokoro voice of that language: Spanish, French, Italian,
+Portuguese (Brazil) and Hindi work right away. Japanese and Chinese need an extra, `READ4U_EXTRA=ja` or
+`READ4U_EXTRA=zh`. Pick other voices under **More languages** in `r4u setup`, or with
+`r4u use kokoro:em_alex --lang es`. A very short text may be taken for English.
+
+**A name or word comes out wrong?** Write it the way it sounds, under **Say it right** in `r4u setup` or with
+`r4u pronounce niri neary`. It counts for reading and for audiobooks.
 
 Switch at any time with `r4u use` and `r4u device`, or in the Windows tray menu. `cpu` keeps the graphics card
 free for games, `gpu` forces it, and `auto` (the default) uses it when there is one. Settings are in

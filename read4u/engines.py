@@ -7,8 +7,12 @@ import os
 import re
 import wave
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 import numpy as np
+
+from . import config
+from .textprep import came_from, respell
 
 
 def _device(want: str = "auto") -> str:
@@ -59,16 +63,17 @@ def stretch(x: np.ndarray, speed: float, rate: int) -> np.ndarray:
 
 
 def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
-    """synth() at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
+    """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
     own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
     if hasattr(engine, "tempo"):
         engine.tempo = own
     engine.words = []
-    audio, rest = engine.synth(sentence), speed / own
+    spoken, pieces = respell(sentence, config.sayings())
+    audio, rest = engine.synth(spoken), speed / own
     if abs(rest - 1) >= .01:
         audio = stretch(audio, rest, engine.rate)
-    return audio, [(t / rest, at) for t, at in engine.words]
+    return audio, [(t / rest, came_from(at, pieces)) for t, at in engine.words]
 
 
 def _path(p):
@@ -79,11 +84,20 @@ class KokoroEngine:
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
     tempo = 1.0  # the reading speed, on top of the voice's own `speed` (see speak)
+    _models = WeakValueDictionary()  # device -> the model: the voices of all languages share one
 
     def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, device: str = "auto", **_):
         from kokoro import KPipeline
-        self.pipe = KPipeline(lang_code=lang or voice[0],  # af_* American, bf_* British, ...
-                              device=None if device == "auto" else device)
+        lang = lang or voice[0]  # af_* American, bf_* British, ef_* Spanish, ...
+        try:
+            self.pipe = KPipeline(lang_code=lang, model=self._models.get(device, True),
+                                  device=None if device == "auto" else device)
+        except ImportError as e:
+            extra = {"j": "ja", "z": "zh"}.get(lang)
+            if not extra:
+                raise
+            raise SystemExit(f"r4u: this language needs an extra: start Read4U with READ4U_EXTRA={extra} ({e})") from None
+        self._models[device] = self.pipe.model
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:

@@ -20,6 +20,9 @@
     ref = "~/.config/read4u/me.wav"
     ref_text = "What I say in me.wav, word for word."
 
+    [say]                    # how to say a word: small letters fit any case; `r4u pronounce` edits this
+    niri = "neary"
+
     [lang.de]                # German text goes to these (Kokoro has no German voice)
     live = "vox-me-de"
     studio = "vox-me-de"
@@ -32,7 +35,12 @@ from pathlib import Path
 DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
 DEFAULT = {"live": "kokoro", "device": "auto", "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
-           "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"}}}
+           "say": {},
+           "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"},
+                    # Kokoro's own voices; ja and zh need the extra of that name
+                    "es": {"live": "kokoro:ef_dora"}, "fr": {"live": "kokoro:ff_siwis"}, "it": {"live": "kokoro:if_sara"},
+                    "pt": {"live": "kokoro:pf_dora"}, "hi": {"live": "kokoro:hf_alpha"},
+                    "ja": {"live": "kokoro:jf_alpha"}, "zh": {"live": "kokoro:zf_xiaobei"}}}
 
 
 def app() -> str:
@@ -72,6 +80,11 @@ def speed(cfg: dict | None = None) -> float:
         return min(max(float((cfg or load()).get("speed", 1)), .5), 4.0)
     except (TypeError, ValueError):
         return 1.0
+
+
+def sayings(cfg: dict | None = None) -> dict[str, str]:
+    table = (cfg or load())["say"]
+    return {k: v for k, v in table.items() if k and isinstance(v, str)} if isinstance(table, dict) else {}
 
 
 def skip(cfg: dict | None = None) -> tuple:
