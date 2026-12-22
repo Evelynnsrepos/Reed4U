@@ -16,6 +16,8 @@ USAGE = """usage:
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
+  r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
+                        Win+Ctrl+Shift+R clipboard); --autostart starts it at login
   r4u setup             clone your voice and choose who reads what (opens in the browser)
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
@@ -182,6 +184,8 @@ def main(argv=None):
         pages = args[i + 1]
         del args[i:i + 2]
     cmd = args[0] if args else None
+    if sys.platform == "win32" and sys.stdin:  # pipes default to the ANSI code page there; shells and apps send UTF-8
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 
     if cmd in ("-h", "--help", "help") or (cmd is None and sys.stdin.isatty()):
         print(USAGE)
@@ -193,6 +197,9 @@ def main(argv=None):
         return ui.main()
     if cmd == "bench":
         return bench(args[1:])
+    if cmd == "tray":
+        from . import win
+        return win.tray(args[1:])
     if cmd == "extract":
         return extract(args[1:])
     if cmd in ("stop", "pause", "resume", "quit"):
