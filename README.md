@@ -17,7 +17,7 @@
 </p>
 
 Read4U reads to you in a natural AI voice, including your own. Highlight text and press a key. Point at a
-paragraph and click. Pipe in a log, open a PDF, or turn a book into an audiobook. Once the voices are
+paragraph and click. Pipe in a log, open a PDF, an ebook or a web page, or save it as an MP3. Once the voices are
 downloaded, Read4U works offline.
 
 It is built for Linux first: niri, Noctalia, MRTHN-SHL and fish. It is written for Windows too, but nobody
@@ -34,7 +34,7 @@ has tried it on a real Windows PC yet.
 </td>
 <td width="50%" valign="top">
 
-🔍 **Hover to read**<br>**Mod+Shift+T**, point at a paragraph, click, listen. Text inside images counts too.
+🔍 **Hover to read**<br>**Mod+Shift+T**, point at a paragraph, click, and follow the highlighted words. Text inside images counts too.
 
 </td>
 </tr>
@@ -58,19 +58,19 @@ has tried it on a real Windows PC yet.
 </td>
 <td width="50%" valign="top">
 
-🌍 **English and German**<br>German is detected automatically, with its abbreviations, ordinals and numbers. It needs a studio voice.
+🌍 **Nine languages**<br>English, German, Spanish, French, Italian, Portuguese, Hindi, Japanese and Chinese, noticed automatically. German needs a studio voice.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-🎧 **Audiobooks**<br>[Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager) uses Read4U to turn EPUBs and PDFs from Audiobookshelf into chaptered audiobooks.
+🎧 **Books and pages**<br>EPUB, PDF (scans too), Word and web links. Go on where you stopped, queue the next one, or save it as MP3. [Tympanicz](https://github.com/Evelynnsrepos/tympanicz-manager) uses Read4U to turn EPUBs and PDFs from Audiobookshelf into chaptered audiobooks.
 
 </td>
 <td width="50%" valign="top">
 
-⚡ **Switch on the fly**<br>Change the voice with `r4u use`, or free the graphics card for a game with `r4u device cpu`.
+⚡ **In control**<br>Faster, slower, back a sentence, or your media keys. Change the voice with `r4u use`, free the graphics card with `r4u device cpu`.
 
 </td>
 </tr>
@@ -171,7 +171,7 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 ```sh
 r4u "Hello there"              # read text
 git log -5 | r4u               # read what a command prints
-r4u book.pdf --pages 3-10      # read a PDF
+r4u book.epub                  # read a book (PDF, EPUB, Word) or a link; goes on where you stopped
 r4u sel                        # read the highlighted text; again: stop
 r4u setup                      # the settings window: clone a voice, choose who reads what
 ```
@@ -184,11 +184,23 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | --- | --- |
 | `r4u "Hello there"` | Read text |
 | `git log -5 \| r4u` | Read piped output |
-| `r4u book.pdf --pages 3-10` | Read a PDF (or `.txt`, `.md`) |
+| `r4u book.epub` | Read a PDF, EPUB, Word, HTML or text file; goes on where you stopped (`--start`: from the beginning) |
+| `r4u book.pdf --pages 3-10` | Only these pages of a PDF |
+| `r4u https://...` | Read the article on a web page |
+| `r4u add FILE\|LINK\|TEXT\|sel\|clip` | Read it after what is being read now |
+| `r4u queue [next\|clear]` | What is waiting; go on with the next one; empty it |
+| `r4u save book.epub book.mp3` | Save as audio with the audiobook voice (also ogg, opus, flac, wav) |
 | `r4u sel` | Read the highlighted text; again: stop. Bind this one to a key |
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
+| `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey |
+| `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
+| `r4u next`, `r4u back` | Skip a sentence, or hear the last one again |
+| `r4u speed [1.5\|+\|-]` | Reading speed, 0.5 to 4 |
+| `r4u sleep [30\|end\|off]` | Stop after 30 minutes, or at the end of the chapter; `r4u resume` goes on there |
+| `r4u pronounce WORD SPOKEN` | Say a word your way (`--remove` forgets it, no word lists them) |
+| `r4u orca [on\|off]` | Offer Read4U's voices to Orca (Linux) |
 | `r4u use [NAME]` | List the voices, or switch the hotkey voice now |
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
@@ -206,11 +218,30 @@ The first `r4u` starts a small background daemon that keeps the voice loaded, so
 It listens on 127.0.0.1 only and checks a random token kept in `~/.local/state/read4u/daemon.json` (readable
 by you only).
 
+**Media keys** work while Read4U reads: play/pause, stop, and next/previous to move by a sentence. So do
+headset buttons and your shell's media widget. When it is quiet, the keys belong to your music again.
+Audiobooks and other apps that use `r4u synth` always get normal speed.
+
+## Books, documents and web pages
+
+`r4u FILE` reads PDF, EPUB, Word (`.docx`), HTML and text files, and `r4u LINK` the article on a web page without
+its menus and ads. Start the same file again and it goes on where you stopped. Read4U keeps only the file's path
+and a sentence number for that, in `~/.local/state/read4u/places.json`.
+
+- **Scanned PDFs** are recognised with `tesseract`, page by page. That takes a second or so per page, once: the
+  text is kept in `~/.cache/read4u/ocr`.
+- **Leave things out:** under **Reading** in `r4u setup` you can skip citations like [12], web addresses and
+  everything in brackets.
+- **Save as audio:** `r4u save notes.docx notes.mp3`, or the same in `r4u setup`.
+- Copy-protected (DRM) books can't be read. A web page is fetched from its site; nothing else leaves your
+  computer.
+
 ## Hover to read
 
 Run `r4u look`, or press its key, and a glass bubble appears. Point at any text and it flows around that
-paragraph. **Click** reads it, **Shift+click** reads everything from there on, **Esc** or a right click
-closes it.
+paragraph. **Click** reads it, **Shift+click** reads everything from there on, and the sentence and word being
+read are marked. **Space** pauses, the **arrow keys** skip, **Esc** stops and closes, and a right click closes the
+glass but lets it read on.
 
 It reads the text from a screenshot (`grim` and `tesseract`), so it works in every app, PDFs and images
 included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably: expect
@@ -218,6 +249,26 @@ the dialogue line and some stray scraps.
 
 It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is built
 for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and tesseract.
+
+### Following along
+
+With the hotkey, a strip at the bottom of the screen shows the sentence being read. Click it to pause, right
+click to stop. In `r4u setup`, under **Reading**, you choose its text size and font (OpenDyslexic comes with the
+Nix flake), switch it off, or turn on the focus mode, which darkens everything but the line being read.
+
+Single words are marked for English Kokoro voices. The other voices don't report their timing, so there you see
+the sentence.
+
+## With Orca and other screen readers
+
+`r4u orca on` adds Read4U to the voices of Speech Dispatcher (0.12 or newer), which Orca, Firefox and others speak
+through. Log out and in, then choose **read4u** in Orca's preferences under **Voice**, or try
+`spd-say -o read4u Hello`. `r4u orca off` takes it out again.
+
+Speed and volume come from the screen reader, words you taught Read4U to say count here too. The first words after
+a login take several seconds, because the voice loads only when something uses it. Pitch settings have no effect, and
+a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists modules with `AddModule`, add
+`AddModule "read4u" "sd_read4u" ""` there.
 
 ## Voices and cloning
 
@@ -239,7 +290,7 @@ browser tab.
 
 | Engine | Extra | Clones | Notes |
 | --- | --- | --- | --- |
-| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, English |
+| `kokoro` | (default) | no | 82M, Apache 2.0, fast on CPU, every language but German |
 | `pocket` | `pocket` | yes, with a free Hugging Face login | Kyutai Pocket TTS, 100M, fast on CPU, German |
 | `voxcpm` | `voxcpm` | yes, + transcript for best match | VoxCPM2, Apache 2.0, 48 kHz, German, ~8 GB VRAM |
 | `chatterbox` | `chatterbox` | yes, ~10 s clip | MIT; `variant = "turbo"`, `"nano"` (CPU) or `"multilingual"` |
@@ -250,8 +301,16 @@ run `r4u bench chapter.pdf`.
 
 </details>
 
-German text is read by the `[lang.de]` voices, because Kokoro here speaks English only: Pocket TTS on the
+German text is read by the `[lang.de]` voices, because Kokoro has no German voice: Pocket TTS on the
 hotkey and VoxCPM2 for audiobooks by default. On the hotkey, the English voice steps in if neither is installed.
+
+**Other languages** are noticed by themselves and read by a Kokoro voice of that language: Spanish, French, Italian,
+Portuguese (Brazil) and Hindi work right away. Japanese and Chinese need an extra, `READ4U_EXTRA=ja` or
+`READ4U_EXTRA=zh`. Pick other voices under **More languages** in `r4u setup`, or with
+`r4u use kokoro:em_alex --lang es`. A very short text may be taken for English.
+
+**A name or word comes out wrong?** Write it the way it sounds, under **Say it right** in `r4u setup` or with
+`r4u pronounce niri neary`. It counts for reading and for audiobooks.
 
 Switch at any time with `r4u use` and `r4u device`, or in the Windows tray menu. `cpu` keeps the graphics card
 free for games, `gpu` forces it, and `auto` (the default) uses it when there is one. Settings are in
@@ -349,7 +408,7 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
   when `--lang` is missing.
 - `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
   rate differs between voices.
-- `r4u extract BOOK.pdf`: `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
+- `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
   from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
   entries mark paragraph ends.
 

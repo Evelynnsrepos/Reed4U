@@ -2,6 +2,12 @@
 
     live = "kokoro"          # hotkey and shell: must start fast
     device = "auto"          # auto (GPU when there is one), gpu or cpu; `r4u device cpu` switches
+    speed = 1.0              # reading speed, 0.5 to 4; `r4u speed 1.5` or `r4u speed +`. Audiobooks stay at 1
+    caption = true           # a strip with the sentence being read, for the hotkey (Wayland with Quickshell)
+    text_size = 26           # in that strip, 14 to 60
+    font = "OpenDyslexic"    # in that strip; empty: the theme's font
+    focus = false            # hover to read: darken everything but the line being read
+    skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
     quality = "auto"         # auto (hotkey balanced, audiobooks best), best, balanced or fast; `r4u quality fast`
     threads = 0              # processor threads for the voices; 0: as many as the voice wants
     theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
@@ -15,6 +21,9 @@
     engine = "voxcpm"
     ref = "~/.config/read4u/me.wav"
     ref_text = "What I say in me.wav, word for word."
+
+    [say]                    # how to say a word: small letters fit any case; `r4u pronounce` edits this
+    niri = "neary"
 
     [lang.de]                # German text goes to these (Kokoro has no German voice)
     live = "pocket-de"       # fast on any processor
@@ -30,9 +39,15 @@ DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> w
 QUALITIES = ("auto", "best", "balanced", "fast")
 POCKET = find_spec("pocket_tts") is not None  # an extra: without it German stays with VoxCPM2
 DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0,
+           "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
                       "pocket-de": {"engine": "pocket", "lang": "de"}},
-           "lang": {"de": {"live": "pocket-de" if POCKET else "voxcpm", "studio": "voxcpm"}}}
+           "say": {},
+           "lang": {"de": {"live": "pocket-de" if POCKET else "voxcpm", "studio": "voxcpm"},
+                    # Kokoro's own voices; ja and zh need the extra of that name
+                    "es": {"live": "kokoro:ef_dora"}, "fr": {"live": "kokoro:ff_siwis"}, "it": {"live": "kokoro:if_sara"},
+                    "pt": {"live": "kokoro:pf_dora"}, "hi": {"live": "kokoro:hf_alpha"},
+                    "ja": {"live": "kokoro:jf_alpha"}, "zh": {"live": "kokoro:zf_xiaobei"}}}
 
 
 def app() -> str:
@@ -65,6 +80,23 @@ def label(name: str, cfg: dict, lang: str = "en") -> str:
         return name
     per_lang = cfg["lang"].get(lang, {})
     return per_lang.get(name) or per_lang.get("live") or cfg.get(name) or cfg["live"]  # no studio voice yet: the live one
+
+
+def speed(cfg: dict | None = None) -> float:
+    try:
+        return min(max(float((cfg or load()).get("speed", 1)), .5), 4.0)
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def sayings(cfg: dict | None = None) -> dict[str, str]:
+    table = (cfg or load())["say"]
+    return {k: v for k, v in table.items() if k and isinstance(v, str)} if isinstance(table, dict) else {}
+
+
+def skip(cfg: dict | None = None) -> tuple:
+    chosen = (cfg or load())["skip"]
+    return tuple(chosen) if isinstance(chosen, list) else ()
 
 
 def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:

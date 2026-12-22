@@ -7,6 +7,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from . import documents
+
 
 def _run(cmd: list[str]) -> str:
     if not shutil.which(cmd[0]):
@@ -24,17 +26,29 @@ def selection(primary: bool = True) -> str:
     return _run(["xclip", "-o", "-selection", "primary" if primary else "clipboard"])
 
 
+def book(path: str, pages: str | None = None) -> tuple[str, list[dict]]:
+    """(title, [{"title", "text"}]) of a file or a web address."""
+    if documents.URL.fullmatch(path):
+        return documents.web(path)
+    kind = Path(path).suffix.lower()
+    if kind == ".pdf":
+        return pdf_chapters(path, pages=pages)
+    if kind == ".epub":
+        return documents.epub(path)
+    if kind == ".docx":
+        return documents.docx(path)
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    if "\0" in text[:4000]:
+        raise SystemExit(f"r4u: can't read {kind or 'this kind of'} files. PDF, EPUB, Word (.docx), HTML and text work")
+    title = Path(path).stem
+    if kind in (".html", ".htm", ".xhtml"):
+        heading, text = documents.html_text(text)
+        title = heading or title
+    return title, [{"title": "", "text": text}]
+
+
 def read_file(path: str, pages: str | None = None) -> str:
-    p = Path(path)
-    if p.suffix.lower() != ".pdf":
-        return p.read_text(errors="replace")
-    import pymupdf
-    with pymupdf.open(p) as doc:
-        first, last = 1, doc.page_count
-        if pages:
-            a, _, b = pages.partition("-")
-            first, last = int(a), int(b or a)
-        return "\n\n".join(doc[i].get_text() for i in range(first - 1, min(last, doc.page_count)))
+    return "\n\n".join(c["text"] for c in book(path, pages)[1])
 
 
 def _strip_running_heads(pages: list[str]) -> list[str]:
@@ -55,22 +69,40 @@ def _strip_running_heads(pages: list[str]) -> list[str]:
     return out
 
 
-def pdf_chapters(path: str, pages_per_part: int = 10) -> tuple[str, list[dict]]:
-    """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages."""
+def _pdf_pages(doc, path: str, first: int, last: int) -> list[str]:
+    """The text of each page without running heads and page numbers. Text blocks are about paragraphs;
+    a blank line between them keeps the paragraph pause. Scanned pages first to last go through OCR."""
+    pages = ["\n\n".join(b[4].strip() for b in page.get_text("blocks") if b[6] == 0) for page in doc]
+    scans = [i for i in range(first, last) if not pages[i].strip() and doc[i].get_images()]
+    if scans:
+        found = documents.scanned(doc, path, scans)
+        pages = [p or found.get(i, "").strip() for i, p in enumerate(pages)]
+    return _strip_running_heads(pages)
+
+
+def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) -> tuple[str, list[dict]]:
+    """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages. `pages`: "3" or "3-10"."""
     import pymupdf
     with pymupdf.open(path) as doc:
-        # text blocks are about paragraphs; a blank line between them keeps the paragraph pause
-        pages = _strip_running_heads(["\n\n".join(b[4].strip() for b in pg.get_text("blocks") if b[6] == 0) for pg in doc])
+        first, last = 1, doc.page_count
+        if pages:
+            m = re.fullmatch(r"(\d+)(?:-(\d+))?", pages)
+            if not m or not 1 <= int(m[1]) <= int(m[2] or m[1]) or int(m[1]) > last:
+                raise SystemExit(f"r4u: --pages takes a page or a range like 3-10; this PDF has {last} pages")
+            first, last = int(m[1]), min(last, int(m[2] or m[1]))
+        text = _pdf_pages(doc, path, first - 1, last)
         title = (doc.metadata or {}).get("title") or Path(path).stem
         toc = [(t, max(1, pg)) for lvl, t, pg in doc.get_toc() if lvl == 1 and pg > 0]
-    if toc:
-        starts = [pg for _, pg in toc] + [len(pages) + 1]
-        chapters = [{"title": t.strip(), "text": "\n\n".join(pages[starts[i] - 1:starts[i + 1] - 1])}
+    if pages:
+        chapters = [{"title": "", "text": "\n\n".join(text[first - 1:last])}]
+    elif toc:
+        starts = [pg for _, pg in toc] + [len(text) + 1]
+        chapters = [{"title": t.strip(), "text": "\n\n".join(text[starts[i] - 1:starts[i + 1] - 1])}
                     for i, (t, _) in enumerate(toc)]
         if starts[0] > 1:  # front matter before the first outline entry
-            chapters.insert(0, {"title": "Start", "text": "\n\n".join(pages[:starts[0] - 1])})
+            chapters.insert(0, {"title": "Start", "text": "\n\n".join(text[:starts[0] - 1])})
     else:
-        chapters = [{"title": f"Pages {i + 1}-{min(i + pages_per_part, len(pages))}",
-                     "text": "\n\n".join(pages[i:i + pages_per_part])}
-                    for i in range(0, len(pages), pages_per_part)]
+        chapters = [{"title": f"Pages {i + 1}-{min(i + pages_per_part, len(text))}",
+                     "text": "\n\n".join(text[i:i + pages_per_part])}
+                    for i in range(0, len(text), pages_per_part)]
     return title, [c for c in chapters if c["text"].strip()]

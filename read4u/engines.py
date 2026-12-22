@@ -5,11 +5,16 @@ Heavy libraries are imported inside each engine, so only the engines you use nee
 AMD GPU). `quality` is best, balanced or fast; engines with nothing to trade ignore it."""
 import io
 import os
+import re
 import wave
 from functools import lru_cache
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 import numpy as np
+
+from . import config
+from .textprep import came_from, respell
 
 
 def _device(want: str = "auto") -> str:
@@ -34,6 +39,45 @@ def wav_bytes(audio: np.ndarray, rate: int) -> bytes:
     return buf.getvalue()
 
 
+def stretch(x: np.ndarray, speed: float, rate: int) -> np.ndarray:
+    """Same voice, same pitch, other tempo (WSOLA): overlap 40 ms frames, each shifted by up to 10 ms to
+    where it lines up best with the one before."""
+    win = int(rate * .04) // 2 * 2
+    hop, reach = win // 2, int(rate * .01)
+    if len(x) < 2 * win:
+        return x
+    n = int(len(x) / speed)
+    src = np.pad(x, (0, win + hop + reach))
+    fade = np.hanning(win + 1)[:-1].astype(np.float32)  # two of them, half a window apart, add up to 1
+    out = np.zeros(n + 2 * win, np.float32)
+    out[:hop] = src[:hop]
+    out[hop:win] = src[hop:win] * fade[hop:]
+    prev = 0
+    for at in range(hop, n, hop):
+        want = src[prev + hop:prev + win]  # what would follow if nothing were cut
+        lo = min(max(0, int(at * speed) - reach), len(x))
+        area = src[lo:lo + 2 * reach + hop]
+        power = np.cumsum(np.concatenate([[0], area.astype(np.float64) ** 2]))
+        fit = np.correlate(area, want, "valid") / np.sqrt(power[hop:] - power[:-hop] + 1e-6)
+        prev = lo + int(np.argmax(fit))
+        out[at:at + win] += src[prev:prev + win] * fade
+    return out[:n]
+
+
+def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
+    """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
+    Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
+    own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
+    if hasattr(engine, "tempo"):
+        engine.tempo = own
+    engine.words = []
+    spoken, pieces = respell(sentence, config.sayings())
+    audio, rest = engine.synth(spoken), speed / own
+    if abs(rest - 1) >= .01:
+        audio = stretch(audio, rest, engine.rate)
+    return audio, [(t / rest, came_from(at, pieces)) for t, at in engine.words]
+
+
 def _path(p):
     return str(Path(p).expanduser()) if p else None
 
@@ -41,16 +85,35 @@ def _path(p):
 class KokoroEngine:
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
+    tempo = 1.0  # the reading speed, on top of the voice's own `speed` (see speak)
+    _models = WeakValueDictionary()  # device -> the model: the voices of all languages share one
 
     def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, device: str = "auto", **_):
         from kokoro import KPipeline
-        self.pipe = KPipeline(lang_code=lang or voice[0],  # af_* American, bf_* British, ...
-                              device=None if device == "auto" else device)
+        lang = lang or voice[0]  # af_* American, bf_* British, ef_* Spanish, ...
+        try:
+            self.pipe = KPipeline(lang_code=lang, repo_id="hexgrad/Kokoro-82M", model=self._models.get(device, True),
+                                  device=None if device == "auto" else device)
+        except ImportError as e:
+            extra = {"j": "ja", "z": "zh"}.get(lang)
+            if not extra:
+                raise
+            raise SystemExit(f"r4u: this language needs an extra: start Read4U with READ4U_EXTRA={extra} ({e})") from None
+        self._models[device] = self.pipe.model
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
-        parts = [_mono(audio) for _, _, audio in self.pipe(sentence, voice=self.voice, speed=self.speed)
-                 if audio is not None]
+        parts, self.words, at, secs = [], [], 0, 0.0
+        for r in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo):
+            if r.audio is None:
+                continue
+            for t in r.tokens or []:  # English only; the other languages come without timing
+                found = sentence.find(t.text, at)
+                if found >= 0 and t.start_ts is not None and any(c.isalnum() for c in t.text):
+                    self.words.append((secs + t.start_ts, found))
+                    at = found + len(t.text)
+            parts.append(_mono(r.audio))
+            secs += len(parts[-1]) / self.rate
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
 
 
@@ -203,7 +266,8 @@ class SilentEngine:
         pass
 
     def synth(self, sentence: str) -> np.ndarray:
-        return np.zeros(int(self.rate * 0.03) * len(sentence.split()), np.float32)
+        self.words = [(i * .03, m.start()) for i, m in enumerate(re.finditer(r"\S+", sentence))]
+        return np.zeros(int(self.rate * 0.03) * len(self.words), np.float32)
 
 
 ENGINES = {"kokoro": KokoroEngine, "pocket": PocketEngine, "chatterbox": ChatterboxEngine, "voxcpm": VoxCPMEngine,

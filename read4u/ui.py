@@ -9,6 +9,9 @@ import json
 import os
 import re
 import secrets
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 import wave
@@ -20,6 +23,7 @@ from pathlib import Path
 import tomlkit
 
 from . import config, engines, themes
+from .textprep import SKIP
 
 PASSAGES = {
     "en": "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, silver under "
@@ -31,6 +35,17 @@ PASSAGES = {
 }
 KOKORO = ["af_heart", "af_bella", "af_nicole", "af_sarah", "af_aoede", "af_kore", "am_michael", "am_fenrir",
           "am_puck", "bf_emma", "bf_isabella", "bm_george", "bm_fable"]
+KOKORO_MORE = {  # Kokoro's voices in the other languages, best first
+    "es": ["ef_dora", "em_alex", "em_santa"],
+    "fr": ["ff_siwis"],
+    "it": ["if_sara", "im_nicola"],
+    "pt": ["pf_dora", "pm_alex", "pm_santa"],
+    "hi": ["hf_alpha", "hf_beta", "hm_omega", "hm_psi"],
+    "ja": ["jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo"],
+    "zh": ["zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang"],
+}
+EXTRA = {"ja": "pyopenjtalk", "zh": "pypinyin"}  # languages that need an extra, and a module it brings
+LANGS = [*PASSAGES, *KOKORO_MORE]
 MODULES = {"voxcpm": "voxcpm", "pocket": "pocket_tts", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
 MAX_BODY = 32 << 20
 IDLE = 300  # seconds without the page's ping before the server quits
@@ -63,7 +78,10 @@ def state() -> dict:
         "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref"))}
                    for k, v in cfg["voices"].items()],
         "builtin": [f"kokoro:{v}" for v in KOKORO],
-        "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in PASSAGES},
+        "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in LANGS},
+        "more": {lang: {"voices": [f"kokoro:{v}" for v in names], "extra": "" if lang not in EXTRA or find_spec(EXTRA[lang]) else lang}
+                 for lang, names in KOKORO_MORE.items()},
+        "say": config.sayings(cfg),
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
         "passages": PASSAGES,
         "config": str(config.path()),
@@ -71,6 +89,8 @@ def state() -> dict:
         "theme": themes.resolve(cfg.get("theme")),
         "themes": list(themes.NAMES),
         "device": cfg.get("device", "auto"),
+        "speed": config.speed(cfg),
+        **{k: cfg[k] for k in READING if k != "speed"},
         "quality": cfg.get("quality", "auto"),
         "threads": cfg.get("threads", 0),
     }
@@ -118,7 +138,7 @@ def add_voice(req: dict) -> dict:
 
 def delete_voice(req: dict) -> dict:
     label, cfg = req["label"], config.load()
-    if any(config.label(p, cfg, lang) == label for lang in PASSAGES for p in ("live", "studio")):
+    if any(config.label(p, cfg, lang) == label for lang in LANGS for p in ("live", "studio")):
         raise ValueError("This voice is in use. Choose another one under “Who reads what” first.")
 
     def change(doc):
@@ -147,9 +167,9 @@ def set_profiles(req: dict) -> dict:
         raise ValueError("Unknown theme.")
     for lang, chosen in req.get("profiles", {}).items():
         for profile, label in chosen.items():
-            if lang not in PASSAGES or profile not in ("live", "studio"):
+            if lang not in LANGS or profile not in ("live", "studio"):
                 raise ValueError("Unknown setting.")
-            if label not in cfg["voices"] and label.removeprefix("kokoro:") not in KOKORO:
+            if label not in cfg["voices"] and label.removeprefix("kokoro:") not in KOKORO + KOKORO_MORE.get(lang, []):
                 raise ValueError(f"There is no voice called {label}.")
 
     def change(doc):
@@ -174,30 +194,132 @@ def set_profiles(req: dict) -> dict:
     return {}
 
 
+def set_saying(req: dict) -> dict:
+    """How to say a word; an empty `spoken` forgets it again."""
+    word, spoken = " ".join(str(req["word"]).split()), " ".join(str(req.get("spoken", "")).split())
+    if not 1 <= len(word) <= 60 or len(spoken) > 200:
+        raise ValueError("Give a word or a name, and how to say it.")
+    if spoken and not re.search(r"^\w.*\w$|^\w$", word):
+        raise ValueError("The word has to start and end with a letter or number.")
+    if not spoken and word not in config.sayings():
+        raise ValueError(f"{word} is not in the list.")
+
+    def change(doc):
+        if spoken:
+            _table(doc, "say")[word] = spoken
+        else:
+            del doc["say"][word]
+    edit(change)
+    return {}
+
+
+READING = {  # setting -> is this value fine?
+    "speed": lambda v: type(v) in (int, float) and .5 <= v <= 4,
+    "caption": lambda v: type(v) is bool,
+    "text_size": lambda v: type(v) is int and 14 <= v <= 60,
+    "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
+    "focus": lambda v: type(v) is bool,
+    "skip": lambda v: isinstance(v, list) and all(x in SKIP for x in v),
+}
+
+
+def set_reading(req: dict) -> dict:
+    for k, v in req.items():
+        if k not in READING or not READING[k](v):
+            raise ValueError(f"That is not a valid value for {k.replace('_', ' ')}.")
+    edit(lambda doc: doc.update(req))
+    if "speed" in req:  # the rest is read when it is needed
+        from .cli import request
+        request("speed", speed=req["speed"])
+    return {}
+
+
 class Preview:
     """Keeps the last tried voice loaded, so trying it again is quick."""
     def __init__(self):
         self.lock, self.key, self.engine = threading.Lock(), None, None
 
+    def load(self, label: str, lang: str):
+        """Call it with the lock held."""
+        opts = config.voice(label, lang=lang)
+        if self.key != opts:
+            self.key = self.engine = None  # free the old model before loading the next
+            kw = dict(opts)
+            self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
+        return self.engine
+
     def wav(self, label: str, lang: str, text: str) -> bytes:
         import numpy as np
         from .textprep import sentences
         with self.lock:
-            opts = config.voice(label, lang=lang)
-            if self.key != opts:
-                self.key = self.engine = None  # free the old model before loading the next
-                kw = dict(opts)
-                self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
-            parts = [self.engine.synth(s) for s in sentences(text[:1000], lang)]
+            self.load(label, lang)
+            parts = [engines.speak(self.engine, s)[0] for s in sentences(text[:1000], lang)]
             if not parts:
                 raise ValueError("Type something to read.")
             return engines.wav_bytes(np.concatenate(parts), self.engine.rate)
 
 
+class Saver:
+    """Turns one file or text at a time into an MP3 in the music folder, while the page shows how far it is."""
+    TYPES = (".pdf", ".epub", ".docx", ".html", ".htm", ".txt", ".md")
+
+    def __init__(self, preview: Preview):
+        self.preview, self.job = preview, {}
+
+    def start(self, req: dict) -> dict:
+        from . import sources
+        from .cli import one_file, save_audio
+        from .textprep import language
+        if self.job.get("running"):
+            raise ValueError("Something is being saved already.")
+        name, text = Path(str(req.get("name", ""))).name, str(req.get("text", "")).strip()
+        if name:
+            if Path(name).suffix.lower() not in self.TYPES:
+                raise ValueError("Choose a PDF, EPUB, Word, HTML or text file.")
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / ("file" + Path(name).suffix.lower())
+                f.write_bytes(base64.b64decode(req["data"], validate=True))
+                _, chapters = sources.book(str(f))
+        else:
+            chapters = [{"title": "", "text": text}]
+        lang = language("\n".join(c["text"][:4000] for c in chapters[:5]))
+        lines = one_file(chapters, lang)
+        if not lines:
+            raise ValueError("There is nothing to read in that.")
+        title = Path(name).stem or text[:40]
+        stem = re.sub(r"[^\w .-]+", "", title).strip(" .")[:80] or "Read4U"
+        folder = music() / "Read4U"
+        folder.mkdir(parents=True, exist_ok=True)
+        out = next(p for n in range(1, 10000) if not (p := folder / (stem + (f" ({n})" if n > 1 else "") + ".mp3")).exists())
+        self.job = job = {"running": True, "done": 0, "total": len(lines), "path": str(out)}
+        label = str(req.get("voice") or "studio")
+        config.voice(label, lang=lang)  # an unknown voice shows up now, not in the thread
+
+        def run():
+            try:
+                with self.preview.lock:
+                    save_audio(self.preview.load(label, lang), title, lines, out, lambda done, _: job.update(done=done))
+            except (Exception, SystemExit) as e:
+                job["error"] = str(e) or type(e).__name__
+            job["running"] = False
+        threading.Thread(target=run, daemon=True).start()
+        return job
+
+
+def music() -> Path:
+    if shutil.which("xdg-user-dir"):
+        found = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True).stdout.strip()
+        if found and Path(found) != Path.home():  # that is its answer when none is set
+            return Path(found)
+    return Path.home() / "Music"
+
+
 def make_server() -> tuple[ThreadingHTTPServer, str]:
     token, preview = secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
-    actions = {"/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles}
+    saver = Saver(preview)
+    actions = {"/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
+               "/api/reading": set_reading, "/api/say": set_saying}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -233,6 +355,8 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
                 self.reply(200, page, "text/html; charset=utf-8")
             elif self.path == "/api/state":
                 self.api(state)
+            elif self.path == "/api/job":
+                self.api(lambda: saver.job)
             else:
                 self.reply(404, b"{}")
 
@@ -252,14 +376,12 @@ def make_server() -> tuple[ThreadingHTTPServer, str]:
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
-    server.busy, server.seen = 0, time.monotonic()
+    server.busy, server.seen, server.saver = 0, time.monotonic(), saver
     return server, token
 
 
 def window(url: str):
     """The page in a window of its own (a Chromium-family browser's app mode), else a browser tab."""
-    import shutil
-    import subprocess
     edge = Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"
     for exe in ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "vivaldi", "msedge"):
         found = shutil.which(exe) or (str(edge) if exe == "msedge" and edge.exists() else None)
@@ -274,7 +396,7 @@ def main():
     server, token = make_server()
 
     def watch():
-        while server.busy or time.monotonic() - server.seen < IDLE:
+        while server.busy or server.saver.job.get("running") or time.monotonic() - server.seen < IDLE:
             time.sleep(5)
         server.shutdown()
     threading.Thread(target=watch, daemon=True).start()
