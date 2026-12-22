@@ -294,8 +294,8 @@ class Speaker:
 
     def failed(self, e):
         self.current, self.speaking = f"error: {e}", False
-        try:  # a hotkey has no terminal to show the error in; the reason may quote the text, so it stays in `r4u status`
-            subprocess.Popen(["notify-send", "-a", "Read4U", "Read4U could not read that", "r4u status shows why."],
+        try:  # a hotkey has no terminal to show the error in; the reason may quote the text, so it stays in the window and `r4u status`
+            subprocess.Popen(["notify-send", "-a", "Read4U", "Read4U could not read that", "Open Read4U to see why."],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:  # no notify-send here
             pass
@@ -310,7 +310,7 @@ class Speaker:
     def status(self) -> dict:
         with self._lock:
             word = bisect_right(self._words, (self._played, 1 << 30)) - 1  # -1: this voice has no word timing
-            return {"speaking": self.speaking, "paused": self.paused, "current": self.current, "speed": self.speed,
+            return {"speaking": self.speaking, "loading": self.speaking and not self.paused and not self._played, "paused": self.paused, "current": self.current, "speed": self.speed,
                     "title": self.doc.title if self.speaking else "", "i": self.index,
                     "word": self._words[max(word, 0)][1] if self._words else None,
                     "n": len(self.doc.parts) if self.speaking else 0,

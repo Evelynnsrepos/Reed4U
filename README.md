@@ -107,8 +107,8 @@ Mod+Alt+T   { spawn "r4u" "box"; }
 Hover to read also needs Quickshell on niri's own PATH: add `pkgs.quickshell` to your packages.
 
 The first run downloads the Python packages (torch, Kokoro) into `~/.cache/read4u` and the voice model from
-Hugging Face, several GB in all. Run `r4u "Hello"` once in a terminal before you use the keys. Studio voices
-are extras: `READ4U_EXTRA=voxcpm r4u ...` (set it in your session to keep it).
+Hugging Face, several GB in all. A notification tells you when it is ready. Voice cloning, Japanese and Chinese are
+extras: add them under **Voices** in the window (kept in `~/.config/read4u/extras`), or with `READ4U_EXTRA=voxcpm`.
 
 ### Flatpak
 
@@ -169,12 +169,23 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 
 ## Quick start
 
+**No terminal needed.** Open **Read4U** from your apps. The window has three parts:
+
+- **Listen:** open a book or file, read marked or copied text, or paste a link. Big buttons pause, repeat and skip.
+- **Voices:** clone your voice in three steps and choose who reads. If cloning needs a big download, a button gets it.
+- **Settings:** speed, text size, letters for dyslexia, colors and more.
+
+Every part has a **Read this to me** button. You can also right-click a PDF, EPUB or Word file and open it with
+Read4U, or right-click the Read4U icon to read marked text. Installing Read4U still takes a few commands, see above.
+
+For the terminal:
+
 ```sh
 r4u "Hello there"              # read text
 git log -5 | r4u               # read what a command prints
 r4u book.epub                  # read a book (PDF, EPUB, Word) or a link; goes on where you stopped
 r4u sel                        # read the highlighted text; again: stop
-r4u setup                      # the settings window: clone a voice, choose who reads what
+r4u setup                      # the Read4U window
 ```
 
 <details>
@@ -209,7 +220,7 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u quality [auto\|best\|balanced\|fast]` | How much time voices may take |
 | `r4u threads [N]` | Processor threads for the voices (0: automatic) |
 | `r4u theme [NAME]` | List the themes, or switch the look |
-| `r4u setup` | The settings window: clone a voice, choose who reads what |
+| `r4u setup [FILE]` | The Read4U window: listen, clone a voice, settings. A file is read right away |
 | `r4u bench chapter.pdf [--quality best,fast]` | Every voice reads the same passage, timed; WAVs in `./read4u-bench` |
 | `r4u info` | What is set up, as JSON |
 | `r4u --app NAME ...` | Any command, with that app's own settings and voices |
@@ -277,15 +288,15 @@ a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists mo
 
 ## Voices and cloning
 
-`r4u setup` opens the settings window. Name a voice, read a short text aloud or choose a clip, save, listen.
+Open **Read4U** and go to **Voices**. Name a voice, read a short text aloud or choose a clip, save, listen.
 There you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
 language.
 
 > [!IMPORTANT]
 > Only clone a voice with the speaker's consent.
 
-Cloning needs a studio engine: `READ4U_EXTRA=voxcpm r4u setup`. Then use the same `READ4U_EXTRA` for normal
-reading. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
+Cloning needs a studio engine: press **Get voice cloning** there (about 5 GB, or 17 GB for an AMD graphics card on
+NixOS), or start with `READ4U_EXTRA=voxcpm`. The Flatpak can't add it. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
 127.0.0.1 only. It opens as its own window with Chromium, Chrome, Brave, Vivaldi or Edge, otherwise as a
 browser tab.
 
@@ -310,8 +321,7 @@ German text is read by the `[lang.de]` voices, because Kokoro has no German voic
 hotkey and VoxCPM2 for audiobooks by default. On the hotkey, the English voice steps in if neither is installed.
 
 **Other languages** are noticed by themselves and read by a Kokoro voice of that language: Spanish, French, Italian,
-Portuguese (Brazil) and Hindi work right away. Japanese and Chinese need an extra, `READ4U_EXTRA=ja` or
-`READ4U_EXTRA=zh`. Pick other voices under **More languages** in `r4u setup`, or with
+Portuguese (Brazil) and Hindi work right away. Japanese and Chinese need an extra, with a button there too. Pick other voices under **More languages** in `r4u setup`, or with
 `r4u use kokoro:em_alex --lang es`. A very short text may be taken for English.
 
 **A name or word comes out wrong?** Write it the way it sounds, under **Say it right** in `r4u setup` or with

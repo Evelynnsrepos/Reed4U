@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Read4U voices</title>
+<title>Read4U</title>
 <style>
   :root { color-scheme: light dark; --bg: light-dark(#f6f5f2, #17181b); --card: light-dark(#fff, #202226);
     --line: light-dark(#d9d6cf, #383b42); --dim: light-dark(#5c5a55, #a9acb4); --accent: light-dark(#0b6b5d, #6fd3c1);
     --on: light-dark(#fff, #10201d); --bad: light-dark(#a8261c, #ff9d92); }
   * { box-sizing: border-box; }
   :root { --text: light-dark(#1d1b20, #e6e0e9); --radius: 12px; --control: 8px; --font: system-ui, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); }
+  @font-face { font-family: OpenDyslexic; src: local("OpenDyslexic"), url(/font); }
+  html { font-size: 18px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 var(--font); }
   .upper h1, .upper h2, .upper h3, .upper button, .upper label { text-transform: uppercase; letter-spacing: .06em; }
   main { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem 6rem; }
   h1 { font-size: 1.6rem; margin: 0; } h2 { font-size: 1.2rem; margin: 0 0 .25rem; } h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
@@ -34,32 +36,89 @@
   ul { list-style: none; padding: 0; margin: 0; } li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line); }
   li span { flex: 1 1 12rem; } .msg { min-height: 1.5rem; margin: .5rem 0 0; } .bad { color: var(--bad); }
   summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; padding: .5rem 0; }
-  [hidden] { display: none !important; }
+  nav { display: flex; gap: .5rem; margin-top: 1rem; } nav button { flex: 1; font-size: 1.1rem; min-height: 3.25rem; }
+  nav [aria-current=page] { background: var(--accent); border-color: var(--accent); color: var(--on); }
+  .big { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin: .75rem 0; }
+  .big button { min-height: 4rem; font-size: 1.1rem; } .head { display: flex; gap: .6rem; align-items: start; justify-content: space-between; }
+  #line { font-size: 1.4rem; min-height: 4.5rem; margin: .5rem 0 1rem; } #line mark { background: var(--accent); color: var(--on); border-radius: 4px; padding: 0 .15em; }
+  .steps { display: flex; gap: .5rem; list-style: none; margin: .5rem 0 1rem; padding: 0; } .steps li { flex: 1; border: 0; border-top: .4rem solid var(--line); padding: .3rem 0; font-weight: 600; display: block; }
+  .steps li.on { border-color: var(--accent); }
+  [hidden], .away { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Read4U voices<span id="app" class="dim"></span></h1>
-  <p class="dim">Everything here stays on this computer, your recordings too.</p>
+  <h1>Read4U<span id="app" class="dim"></span></h1>
+  <p class="dim">Everything stays on this computer, your recordings too.</p>
+  <nav aria-label="Parts of this window">
+    <button type="button" data-show="listen">Listen</button><button type="button" data-show="voices">Voices</button><button type="button" data-show="settings">Settings</button>
+  </nav>
+  <p class="msg bad" id="page-msg" role="alert" hidden></p>
 
-  <section aria-labelledby="h-clone">
+  <section aria-labelledby="h-now" data-view="listen" id="now" hidden>
+    <h2 id="h-now">Reading now</h2>
+    <p class="dim" id="now-title"></p>
+    <p id="line"></p>
+    <div class="big">
+      <button type="button" id="pause" class="main">Pause</button>
+      <button type="button" id="stop">Stop</button>
+      <button type="button" data-control="back">Say it again</button>
+      <button type="button" data-control="next">Skip ahead</button>
+      <button type="button" data-speed="-0.1">Slower</button>
+      <button type="button" data-speed="0.1">Faster</button>
+    </div>
+    <label>Stop by itself <select id="sleep"><option value="off">No</option><option value="15">In 15 minutes</option><option value="30">In 30 minutes</option>
+      <option value="60">In an hour</option><option value="end">At the end of the chapter</option></select></label>
+  </section>
+
+  <section aria-labelledby="h-listen" data-view="listen">
+    <h2 id="h-listen">What do you want to hear?</h2>
+    <div class="big">
+      <button type="button" class="main" id="open">Open a book or file</button>
+      <button type="button" data-what="sel">Read the marked text</button>
+      <button type="button" data-what="clip">Read the copied text</button>
+      <button type="button" data-screen="look" hidden>Point at text on the screen</button>
+      <button type="button" data-screen="box" hidden>Draw a box around text</button>
+      <input type="file" id="open-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md" hidden>
+    </div>
+    <form id="type">
+      <label>Or put text or a web link here <textarea id="type-text" rows="3"></textarea></label>
+      <button class="main">Read it to me</button>
+    </form>
+    <p class="msg" id="listen-msg" role="status"></p>
+    <button type="button" id="over" hidden>Read it from the start</button>
+    <button type="button" id="use-cpu" hidden>Try without the graphics card</button>
+  </section>
+
+  <section aria-labelledby="h-clone" data-view="voices">
     <h2 id="h-clone">Clone a voice</h2>
-    <p id="none" hidden>Cloning needs a studio engine, and none is installed yet. Close this page and start it again with:
-      <br><code>READ4U_EXTRA=voxcpm r4u setup</code><br>(from a checkout: <code>uv run --extra voxcpm r4u setup</code>).
-      The first use downloads about 5 GB.</p>
+    <p>Read4U can read to you in your own voice. You read a short text aloud, and Read4U learns how you sound.</p>
+    <div id="none" hidden>
+      <p id="none-text"></p>
+      <button type="button" class="main" id="add-clone" data-part="clone">Get voice cloning</button>
+      <progress id="parts-bar" max="1" value="0" hidden aria-label="How far it is"></progress>
+    </div>
+    <p class="msg" id="parts-msg" role="status"></p>
     <form id="clone">
-      <h3>1. Name it</h3>
+      <ol class="steps"><li>1. Name</li><li>2. Record</li><li>3. Save</li></ol>
+      <div data-step="1">
+      <h3>Give the voice a name</h3>
       <div class="grid">
         <label>Name <input type="text" id="name" required maxlength="40" placeholder="My voice" autocomplete="off"></label>
-        <label>Language of the clip <select id="lang"><option value="en">English</option><option value="de">German</option></select></label>
+        <label>Language you will read in <select id="lang"><option value="en">English</option><option value="de">German</option></select></label>
         <label id="engine-row">Engine <select id="engine"></select></label>
       </div>
 
-      <h3>2. Record it, or choose a file</h3>
-      <p>Sit close to the microphone in a quiet room and read this the way you want to be read to. The clone copies your pace and mood.</p>
+      <button type="button" class="main" data-go="2">Next</button>
+      </div>
+      <div data-step="2">
+      <h3>Record your voice</h3>
+      <p>Find a quiet room. Sit close to the microphone. Press “Start recording” and read this text aloud. Take your time.</p>
+      <p>Reading it is hard? Press “Say the text to me” first. Or choose a recording you already have.</p>
       <blockquote id="passage"></blockquote>
       <div class="row">
         <button type="button" id="rec" class="main">Start recording</button>
+        <button type="button" id="say-passage">Say the text to me</button>
         <button type="button" id="pick">Choose an audio file</button>
         <input type="file" id="file" accept="audio/*" hidden>
       </div>
@@ -69,20 +128,30 @@
       <label id="text-row" hidden>What is said in the clip, word for word (makes a closer match)
         <textarea id="text" rows="3"></textarea></label>
 
-      <h3>3. Save it</h3>
+      <div class="row"><button type="button" data-go="1">Back</button><button type="button" class="main" id="to-save" data-go="3" disabled>Next</button></div>
+      </div>
+      <div data-step="3">
+      <h3>Save the voice</h3>
       <label class="check"><input type="checkbox" id="consent" required> This is my own voice, or the person agreed to it being cloned.</label>
-      <button class="main" id="save" disabled>Save and listen</button>
+      <div class="row"><button type="button" data-go="2">Back</button><button class="main" id="save" disabled>Save and listen</button></div>
+      </div>
       <p class="msg" id="clone-msg" role="status"></p>
     </form>
+    <div id="cloned" hidden>
+      <h3>Your voice is saved</h3>
+      <p>Where do you want to hear it? A cloned voice can be slow, so books are a good place to start.</p>
+      <div class="big"><button type="button" class="main" data-use="studio">When I save a book as audio</button><button type="button" data-use="both">For everything</button>
+        <button type="button" data-use="">Not yet</button></div>
+    </div>
   </section>
 
-  <section aria-labelledby="h-who">
+  <section aria-labelledby="h-who" data-view="voices">
     <h2 id="h-who">Who reads what</h2>
-    <p class="dim">Pick a fast voice for the hotkey. Audiobooks can take their time.</p>
+    <p class="dim">Pick a fast voice for reading now. A slow one is fine for saving books as audio.</p>
     <form id="profiles">
       <div class="grid" id="selects"></div>
       <details><summary>More languages</summary>
-        <p class="dim">Read4U notices the language by itself. These have a Kokoro voice of their own.</p>
+        <p class="dim">Read4U notices the language by itself. </p>
         <div class="grid" id="more"></div>
       </details>
       <label>Voices run on <select id="device"><option value="auto">Graphics card when there is one</option><option value="gpu">Graphics card</option><option value="cpu">Processor (keeps the graphics card free, e.g. for games)</option></select></label>
@@ -91,18 +160,18 @@
     </form>
   </section>
 
-  <section aria-labelledby="h-reading">
+  <section aria-labelledby="h-reading" data-view="settings">
     <h2 id="h-reading">Reading</h2>
     <label>Speed: <output id="speed-now" for="speed"></output>
       <input type="range" id="speed" min="0.5" max="4" step="0.1"></label>
-    <label class="check"><input type="checkbox" id="caption"> Show the sentence being read at the bottom of the screen (with the hotkey, on Linux)</label>
+    <label class="check"><input type="checkbox" id="caption"> Show the sentence at the bottom of the screen when you read with a key (Linux)</label>
     <div class="grid">
-      <label>Its text size: <output id="text_size-now" for="text_size"></output>
+      <label>Text size: <output id="text_size-now" for="text_size"></output>
         <input type="range" id="text_size" min="14" max="60" step="2"></label>
-      <label>Its font <input type="text" id="font" list="fonts" maxlength="60" placeholder="Same as the theme" autocomplete="off">
-        <datalist id="fonts"><option value="OpenDyslexic"><option value="Atkinson Hyperlegible"><option value="Lexend"></datalist></label>
+      <label>Letters <select id="font"><option value="">Normal</option><option value="OpenDyslexic">OpenDyslexic (made for dyslexia)</option>
+        <option value="Atkinson Hyperlegible">Atkinson Hyperlegible (if installed)</option><option value="Lexend">Lexend (if installed)</option></select></label>
     </div>
-    <label class="check"><input type="checkbox" id="focus"> Hover to read: darken everything but the line being read</label>
+    <label class="check"><input type="checkbox" id="focus"> When you point at text: darken everything but the line being read</label>
     <fieldset><legend>Leave out</legend>
       <label class="check"><input type="checkbox" data-skip="citations"> Citations, like [12] or (Smith, 2020)</label>
       <label class="check"><input type="checkbox" data-skip="urls"> Web addresses</label>
@@ -111,7 +180,7 @@
     <p class="msg" id="reading-msg" role="status"></p>
   </section>
 
-  <section aria-labelledby="h-say">
+  <section aria-labelledby="h-say" data-view="settings">
     <h2 id="h-say">Say it right</h2>
     <p class="dim">Names and words that come out wrong. Write how they sound; small letters fit any spelling of the word.</p>
     <form id="say-form">
@@ -125,7 +194,7 @@
     <ul id="sayings"></ul>
   </section>
 
-  <section aria-labelledby="h-save">
+  <section aria-labelledby="h-save" data-view="listen">
     <h2 id="h-save">Save as audio</h2>
     <p class="dim">Makes an MP3 in your music folder. Long books take a while; you can close this page meanwhile.</p>
     <form id="saving">
@@ -138,13 +207,13 @@
     </form>
   </section>
 
-  <section aria-labelledby="h-power">
+  <section aria-labelledby="h-power" data-view="settings">
     <h2 id="h-power">Quality and computer</h2>
-    <p class="dim">For slower computers. <code>r4u bench --quality best,balanced,fast</code> lets you hear and time each level on this one.</p>
+    <p class="dim">Reading stops and starts, or takes long to begin? Choose “Fastest”.</p>
     <form id="power">
       <div class="grid">
         <label>Quality <select id="quality">
-          <option value="auto">Automatic (hotkey balanced, audiobooks best)</option><option value="best">Best, slowest</option>
+          <option value="auto">Automatic</option><option value="best">Best, slowest</option>
           <option value="balanced">Balanced</option><option value="fast">Fastest</option></select></label>
         <label>Processor threads (0 is automatic) <input type="number" id="threads" min="0" max="256" step="1" required></label>
       </div>
@@ -153,16 +222,16 @@
     </form>
   </section>
 
-  <section aria-labelledby="h-look">
+  <section aria-labelledby="h-look" data-view="settings">
     <h2 id="h-look">Look</h2>
-    <p class="dim">For this window and the hover-to-read glass.</p>
+    <p class="dim">For this window and for pointing at text.</p>
     <label>Theme <select id="theme">
       <option value="material">Material You</option><option value="marathon">Marathon</option>
       <option value="follow-mrthn">Follow MRTHN-SHL's colors</option><option value="follow-noctalia">Follow Noctalia's colors</option>
       <option value="custom">My own (theme.toml next to the settings file)</option></select></label>
   </section>
 
-  <section aria-labelledby="h-voices">
+  <section aria-labelledby="h-voices" data-view="voices">
     <h2 id="h-voices">Try the voices</h2>
     <div class="grid">
       <label>Text <input type="text" id="sample"></label>
@@ -172,31 +241,38 @@
     <p class="msg" id="voices-msg" role="status"></p>
     <ul id="voices"></ul>
   </section>
-  <p class="dim">Settings file: <code id="config"></code></p>
+  <section aria-labelledby="h-keys" data-view="settings">
+    <h2 id="h-keys">Keys and other apps</h2>
+    <p id="keys"></p>
+    <label class="check" id="orca-row" hidden><input type="checkbox" id="orca"> Give Read4U's voices to the Orca screen reader. Log out and in after you change this.</label>
+    <p class="msg" id="orca-msg" role="status"></p>
+    <p class="dim">Settings file: <code id="config"></code></p>
+  </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
-const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast, needs a free Hugging Face login)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
+const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const LANG = { en: "English", de: "German", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", hi: "Hindi", ja: "Japanese", zh: "Chinese" };
 const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese.",
   es: "¡Hola! Así sueno cuando te leo.", fr: "Bonjour ! Voici ma voix quand je te fais la lecture.", it: "Ciao! Ecco come suono quando ti leggo qualcosa.",
   pt: "Olá! É assim que eu soo quando leio para você.", hi: "नमस्ते! जब मैं आपके लिए पढ़ती हूँ, तो मेरी आवाज़ ऐसी है।",
   ja: "こんにちは。私の読み上げる声はこんな感じです。", zh: "你好！我为你朗读的时候，就是这个声音。" };
 const READING = ["speed", "caption", "text_size", "font", "focus"];
+const TOO_BIG = "That file is too big. It can be up to 200 MB.";
 let S, wav = null, stopRecording = null, busy = false;
 
 async function api(path, body) {
   let r;
   try {
     r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": token }, body: body && JSON.stringify(body) });
-  } catch { throw new Error("The setup program has stopped. Run r4u setup again."); }
+  } catch { throw new Error("Read4U has stopped. Close this window and open Read4U again."); }
   if (!r.ok) throw new Error((await r.json()).error);
   return r.headers.get("Content-Type") === "audio/wav" ? r.blob() : r.json();
 }
 function say(id, text, bad) { $(id).textContent = text; $(id).classList.toggle("bad", !!bad); }
 function option(value, text) { return new Option(text ?? value, value); }
-function nice(label) { return label === "live" ? "the hotkey voice" : label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
+function nice(label) { return label === "live" ? "your reading voice" : label.startsWith("kokoro:") ? "Kokoro " + label.slice(7) : label; }
 
 function look(t) {  // the theme's colors become the page's CSS variables; light-dark() follows the system
   const root = document.documentElement.style;
@@ -214,30 +290,39 @@ async function refresh() {
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device; $("quality").value = S.quality; $("threads").value = S.threads;
   for (const k of READING) $(k)[$(k).type === "checkbox" ? "checked" : "value"] = S[k];
+  if ($("font").value !== S.font) { $("font").append(option(S.font)); $("font").value = S.font; }  // one written into the file by hand
   $("speed").oninput(); $("text_size").oninput();
+  document.querySelectorAll("[data-screen]").forEach(b => b.hidden = !S.screen);
+  $("orca-row").hidden = S.orca === null; $("orca").checked = S.orca === true;
   document.querySelectorAll("[data-skip]").forEach(b => b.checked = S.skip.includes(b.dataset.skip));
   const chosen = $("save-voice").value;
-  $("save-voice").replaceChildren(option("", "The audiobook voice"), ...[...S.voices.map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
+  $("save-voice").replaceChildren(option("", "The voice for saved books"), ...[...S.voices.map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
   $("save-voice").value = chosen;
-  look(S.theme);
-  $("none").hidden = S.engines.length > 0; $("clone").hidden = !S.engines.length;
+  look(S.theme); fit();
+  const cloning = S.clone.length > 0;
+  $("none").hidden = cloning; $("clone").hidden = !cloning || !$("cloned").hidden; $("add-clone").hidden = !S.parts.clone;
+  $("none-text").textContent = S.parts.clone ? `This needs one more part. It is big: about ${S.parts.clone} GB. You only do this once, and it can take a while.`
+    : "This version of Read4U can't clone voices.";
   const engine = $("engine").value;
-  $("engine").replaceChildren(...S.engines.map(e => option(e, ENGINES[e])));
-  if (S.engines.includes(engine)) $("engine").value = engine;
-  $("engine-row").hidden = S.engines.length < 2;
+  $("engine").replaceChildren(...S.clone.map(e => option(e, ENGINES[e])));
+  if (S.clone.includes(engine)) $("engine").value = engine;
+  $("engine-row").hidden = S.clone.length < 2;
   const picker = lang => ["live", "studio"].map(profile => {
     const l = document.createElement("label"), s = document.createElement("select");
-    l.append(LANG[lang] + (profile === "live" ? ", hotkey" : ", audiobooks"), s);
+    l.append(LANG[lang] + (profile === "live" ? ", reading now" : ", saved as audio"), s);
     s.dataset.lang = lang; s.dataset.profile = profile;
     const now = S.profiles[lang][profile];
     const labels = [...ownVoices(lang), ...builtin(lang)];
     if (!labels.includes(now)) labels.unshift(now);
     s.append(...labels.map(v => option(v, nice(v)))); s.value = now;
-    if (S.more[lang]?.extra) l.append(` Kokoro needs READ4U_EXTRA=${S.more[lang].extra} for this`);
     return l;
   });
+  const missing = Object.keys(S.more).filter(lang => S.more[lang].extra && S.parts[lang]).map(lang => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = `Get ${LANG[lang]} (about ${S.parts[lang]} GB)`; b.onclick = () => addPart(lang);
+    return b;
+  });
   $("selects").replaceChildren(...["en", "de"].flatMap(picker));
-  $("more").replaceChildren(...Object.keys(S.more).flatMap(picker));
+  $("more").replaceChildren(...Object.keys(S.more).flatMap(picker), ...missing);
   $("sayings").replaceChildren(...Object.entries(S.say).map(([word, spoken]) => {
     const li = document.createElement("li"), name = document.createElement("span"), hear = document.createElement("button"), d = document.createElement("button");
     name.textContent = `${word}: ${spoken}`;
@@ -276,13 +361,13 @@ function voices() {
 async function preview(label, lang, text, msg) {
   if (busy) return;
   busy = true; document.querySelectorAll(".try").forEach(b => b.disabled = true);
-  const t0 = Date.now(), tick = () => say(msg, `Preparing ${nice(label)}… ${Math.round((Date.now() - t0) / 1000)} s. The first time takes longest, a studio voice can need minutes.`);
+  const t0 = Date.now(), tick = () => say(msg, `Preparing ${nice(label)}… ${Math.round((Date.now() - t0) / 1000)} s. The first time takes longest, a cloned voice can need minutes.`);
   tick(); const timer = setInterval(tick, 5000);
   try {
     const p = $("player"); URL.revokeObjectURL(p.src);
     p.src = URL.createObjectURL(await api("preview", { label, lang, text })); p.hidden = false;
     clearInterval(timer); say(msg, `This is ${nice(label)}.`);
-    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play under “Try the voices”.`));
+    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play below, under “Try the voices”.`));
   } catch (e) { say(msg, e.message, true); }
   finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
 }
@@ -315,7 +400,7 @@ async function useClip(blob, ownText) {
     wav = null; $("take").hidden = true;
     say("take-msg", e.name === "EncodingError" ? "The browser can't read that file. Try WAV, MP3, FLAC or OGG." : e.message, true);
   }
-  $("save").disabled = !wav;
+  $("save").disabled = $("to-save").disabled = !wav;
 }
 
 $("rec").onclick = async () => {
@@ -337,7 +422,7 @@ $("rec").onclick = async () => {
   rec.ondataavailable = e => parts.push(e.data);
   rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); ctx.close(); useClip(new Blob(parts, { type: rec.mimeType }), false); };
   stopRecording = () => { stopRecording = null; clearInterval(timer); $("level").hidden = true; $("rec").textContent = "Record again"; $("lang").disabled = false; rec.stop(); };
-  $("lang").disabled = true; $("level").hidden = false; $("take").hidden = true; $("save").disabled = true;
+  $("lang").disabled = true; $("level").hidden = false; $("take").hidden = true; $("save").disabled = $("to-save").disabled = true;
   $("rec").textContent = "Stop recording"; say("take-msg", "Recording. Read the text above, then press stop.");
   rec.start();
 };
@@ -345,7 +430,7 @@ $("pick").onclick = () => $("file").click();
 $("file").onchange = () => { if ($("file").files[0]) useClip($("file").files[0], true); $("file").value = ""; };
 $("lang").onchange = () => {
   $("passage").textContent = S.passages[$("lang").value]; $("passage").lang = $("lang").value;
-  if (wav && !$("text-row").dataset.own) { wav = null; $("take").hidden = true; $("save").disabled = true; say("take-msg", "The text changed, so please record again."); }
+  if (wav && !$("text-row").dataset.own) { wav = null; $("take").hidden = true; $("save").disabled = $("to-save").disabled = true; say("take-msg", "The text changed, so please record again."); }
 };
 $("sample-lang").append(...Object.entries(LANG).map(([k, v]) => option(k, v)));
 $("sample-lang").onchange = () => { voices(); if (Object.values(SAMPLE).includes($("sample").value)) $("sample").value = SAMPLE[$("sample-lang").value]; };
@@ -359,10 +444,10 @@ $("clone").onsubmit = async ev => {
     const b64 = await base64(wav);
     const { label } = await api("voice", { name: $("name").value, engine: $("engine").value, lang, wav: b64,
       text: $("text-row").dataset.own ? $("text").value : S.passages[lang] });
-    wav = null; $("clone").reset(); $("take").hidden = true; $("text-row").hidden = true; $("lang").onchange(); say("take-msg", "");
-    await refresh();
-    say("clone-msg", `Saved as ${label}. Choose it under “Who reads what” to use it.`);
-    await preview(label, lang, SAMPLE[lang], "voices-msg");
+    wav = null; $("to-save").disabled = true; $("clone").reset(); $("take").hidden = true; $("text-row").hidden = true; $("lang").onchange(); say("take-msg", "");
+    step(1); say("clone-msg", ""); $("cloned").hidden = false; Object.assign($("cloned").dataset, { label, lang });
+    await refresh(); $("cloned").querySelector("button").focus();
+    await preview(label, lang, SAMPLE[lang], "parts-msg");
   } catch (e) { say("clone-msg", e.message, true); $("save").disabled = !wav; }
 };
 $("profiles").onsubmit = async ev => {
@@ -375,10 +460,15 @@ $("profiles").onsubmit = async ev => {
   catch (e) { say("profiles-msg", e.message, true); }
 };
 $("speed").oninput = () => $("speed-now").textContent = (+$("speed").value).toFixed(1) + "×";
-$("text_size").oninput = () => $("text_size-now").textContent = $("text_size").value;
+$("text_size").oninput = () => { $("text_size-now").textContent = $("text_size").value; fit(); };
+function fit() {  // the reading font and text size count for this window too; 26 is the default size
+  document.documentElement.style.fontSize = Math.min(Math.max(18 * $("text_size").value / 26, 14), 32) + "px";
+  document.body.style.fontFamily = $("font").value ? `"${$("font").value}", var(--font)` : "";
+}
 for (const k of READING) $(k).onchange = async () => {  // each one saves itself
   const v = $(k).type === "checkbox" ? $(k).checked : $(k).type === "range" ? +$(k).value : $(k).value.trim();
-  try { await api("reading", { [k]: v }); say("reading-msg", "Saved."); }
+  fit();
+  try { await api("reading", { [k]: v }); S[k] = v; say("reading-msg", "Saved."); }
   catch (e) { say("reading-msg", e.message, true); }
 };
 document.querySelectorAll("[data-skip]").forEach(b => b.onchange = async () => {
@@ -406,7 +496,7 @@ $("saving").onsubmit = async ev => {
   ev.preventDefault();
   const file = $("save-file").files[0], text = $("save-text").value;
   if (!file && !text.trim()) return say("save-msg", "Type something or choose a file first.", true);
-  if (file && file.size > 24e6) return say("save-msg", "That file is too large for this page. Use: r4u save FILE OUT.mp3", true);
+  if (file && file.size > 200e6) return say("save-msg", TOO_BIG, true);
   $("save-go").disabled = true; say("save-msg", "Opening it…");
   try {
     await api("save", { voice: $("save-voice").value, ...(file ? { name: file.name, data: await base64(file) } : { text }) });
@@ -419,7 +509,144 @@ $("power").onsubmit = async ev => {
   catch (e) { say("power-msg", e.message, true); }
 };
 $("sample").value = SAMPLE.en;
-refresh().then(() => { $("lang").onchange(); return watchSave(); }).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });
+
+// Listen, Voices, Settings
+function show(view) {
+  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("away", x.dataset.view !== view));
+  document.querySelectorAll("[data-show]").forEach(b => b.dataset.show === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  scrollTo(0, 0);
+}
+document.querySelectorAll("[data-show]").forEach(b => b.onclick = () => show(b.dataset.show));
+show("listen");
+
+let last = null, now = {}, tick = 0;
+async function listen(req, msg = "listen-msg") {
+  last = req; $("over").hidden = $("use-cpu").hidden = true; $("line").textContent = ""; say(msg, "Opening it…");
+  try {
+    const r = await api("read", req);
+    $("over").hidden = !r.from;
+    say(msg, r.from ? "Going on where you stopped last time." : "");
+    await watchNow();
+  } catch (e) { say(msg, e.message, true); }
+}
+$("open").onclick = () => $("open-file").click();
+$("open-file").onchange = async () => {
+  const f = $("open-file").files[0];
+  if (!f) return;
+  if (f.size > 200e6) return say("listen-msg", TOO_BIG, true);
+  await listen({ name: f.name, data: await base64(f) }); $("open-file").value = "";
+};
+$("type").onsubmit = ev => { ev.preventDefault(); if ($("type-text").value.trim()) listen({ text: $("type-text").value }); else say("listen-msg", "Put some text or a link in the box first.", true); };
+document.querySelectorAll("[data-what]").forEach(b => b.onclick = () => listen({ what: b.dataset.what }));
+$("over").onclick = () => listen({ ...last, start_over: true });
+document.querySelectorAll("[data-screen]").forEach(b => b.onclick = () => {
+  say("listen-msg", "Now bring the text to the front. It starts in 4 seconds. Press Esc to leave it.");
+  setTimeout(() => api("screen", { cmd: b.dataset.screen }).then(() => say("listen-msg", "")).catch(e => say("listen-msg", e.message, true)), 4000);
+});
+$("use-cpu").onclick = async () => {
+  try { await api("profiles", { device: "cpu" }); await refresh(); if (last) await listen(last); else say("listen-msg", "Changed. Try it again now."); }
+  catch (e) { say("listen-msg", e.message, true); }
+};
+
+async function watchNow() {
+  now = await api("now");
+  $("now").hidden = !now.speaking;
+  if (now.speaking) {
+    $("now-title").textContent = [now.title, now.n > 1 ? `Sentence ${now.i + 1} of ${now.n}` : ""].filter(Boolean).join(" · ");
+    $("pause").textContent = now.paused ? "Go on" : "Pause";
+    if (document.activeElement !== $("sleep")) {
+      const v = now.sleep === null ? "off" : now.sleep === "end" ? "end" : ["15", "30", "60"].find(m => now.sleep <= +m) ?? "60";
+      $("sleep").value = v;
+    }
+    if (now.loading && ++tick > 3) $("line").textContent = "Getting the voice ready. The first time can take a few minutes.";
+    else if (!now.loading) {
+      tick = 0;
+      $("line").replaceChildren(...now.current.split(/\s+/).filter(Boolean).flatMap((w, i) => {
+        if (i !== now.word) return [w + " "];
+        const m = document.createElement("mark"); m.textContent = w; return [m, " "];
+      }));
+    }
+  } else if (now.current?.startsWith("error:")) {
+    say("listen-msg", "Reading did not work: " + now.current.slice(6), true);
+    $("use-cpu").hidden = S?.device === "cpu";
+  }
+}
+(async function poll() {
+  if (!document.hidden) await watchNow().catch(() => {});
+  setTimeout(poll, now.speaking ? 250 : 1500);
+})();
+async function control(cmd, after) { try { await api("control", { cmd, after }); await watchNow(); } catch (e) { say("listen-msg", e.message, true); } }
+$("pause").onclick = () => control(now.paused ? "resume" : "pause");
+$("stop").onclick = () => control("stop");
+document.querySelectorAll("[data-control]").forEach(b => b.onclick = () => control(b.dataset.control));
+$("sleep").onchange = () => control("sleep", +$("sleep").value || $("sleep").value);
+document.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => { $("speed").value = +$("speed").value + +b.dataset.speed; $("speed").oninput(); $("speed").onchange(); });
+
+// "Read this to me": the words of a part of the window, without what is hidden or in a list to choose from
+function words(root) {
+  const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const p = walk.currentNode.parentElement, t = walk.currentNode.data.trim();
+    if (/\w/.test(t) && !p.closest("select, textarea, .hear, #voices, #config, blockquote") && p.checkVisibility()) out.push(/[.:!?]$/.test(t) ? t : t + ".");
+  }
+  return out.join("\n\n");
+}
+document.querySelectorAll("section h2").forEach(h => {
+  if (h.id === "h-now") return;
+  const head = document.createElement("div"), b = document.createElement("button");
+  head.className = "head"; b.type = "button"; b.className = "hear"; b.textContent = "🔊 Read this to me";
+  b.setAttribute("aria-label", "Read this part to me: " + h.textContent);
+  b.onclick = () => now.speaking && b.dataset.on ? (delete b.dataset.on, control("stop")) : (b.dataset.on = "1", listen({ text: words(h.closest("section")) }, "page-msg").then(() => $("page-msg").hidden = !$("page-msg").textContent));
+  h.replaceWith(head); head.append(h, b);
+});
+
+// cloning, one step at a time
+function step(n) {
+  document.querySelectorAll("[data-step]").forEach(x => x.hidden = +x.dataset.step !== n);
+  document.querySelectorAll(".steps li").forEach((li, i) => { li.classList.toggle("on", i < n); if (i === n - 1) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); });
+}
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { if (stopRecording || (b.dataset.go === "2" && !$("name").reportValidity())) return; step(+b.dataset.go); });
+$("name").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); document.querySelector("[data-go='2']").click(); } };
+$("say-passage").onclick = () => listen({ text: S.passages[$("lang").value] }, "take-msg");
+step(1);
+document.querySelectorAll("[data-use]").forEach(b => b.onclick = async () => {
+  const { label, lang } = $("cloned").dataset, use = b.dataset.use;
+  try {
+    if (use) await api("profiles", { profiles: { [lang]: { studio: label, ...(use === "both" && { live: label }) } } });
+    $("cloned").hidden = true; await refresh();
+    say("parts-msg", use ? "Done. You can change it any time under “Who reads what”." : "All right. You find it under “Who reads what”.");
+  } catch (e) { say("parts-msg", e.message, true); }
+});
+
+// parts that are too big to come with Read4U
+async function addPart(part) {
+  try { await api("parts", { part }); await watchParts(); } catch (e) { say("parts-msg", e.message, true); $("h-clone").scrollIntoView(); }
+}
+async function watchParts() {
+  let seen = false;
+  for (let lost = 0; lost < 120;) {  // it starts again at the end and is away for a moment
+    let job;
+    try { job = await api("parts"); lost = 0; } catch { lost++; await new Promise(r => setTimeout(r, 1500)); continue; }
+    if (job.error) { $("parts-bar").hidden = true; $("add-clone").disabled = false; return say("parts-msg", job.error, true); }
+    if (!job.running && !job.ready) {
+      if (seen) { $("parts-bar").hidden = true; $("add-clone").disabled = false; await refresh(); say("parts-msg", "It is ready. You can use it now."); }
+      return;
+    }
+    if (!seen) $("h-clone").scrollIntoView();
+    seen = true; $("add-clone").disabled = true; $("parts-bar").hidden = false;
+    if (job.running) { $("parts-bar").value = job.gb / job.size; say("parts-msg", `Getting it: ${job.gb} of about ${job.size} GB. You can leave this window open and do something else.`); }
+    else say("parts-msg", "Almost done…");
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  say("parts-msg", "Read4U did not come back. Close this window and open Read4U again.", true);
+}
+$("add-clone").onclick = () => addPart("clone");
+$("orca").onchange = async () => {
+  try { await api("orca", { on: $("orca").checked }); say("orca-msg", "Saved. Log out and in to finish."); } catch (e) { say("orca-msg", e.message, true); }
+};
+$("keys").textContent = navigator.platform.startsWith("Win") ? "Mark text in any app and press Windows, Shift and R. Press it again to stop."
+  : "A key can read the marked text in any app. Add one in the keyboard settings of your desktop, with the command: r4u sel";
+refresh().then(() => { $("lang").onchange(); watchParts(); return watchSave(); }).catch(e => { $("clone").hidden = true; $("page-msg").hidden = false; say("page-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
 $("theme").onchange = async () => {
   try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }

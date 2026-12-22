@@ -1,8 +1,18 @@
 [Desktop Entry]
 Type=Application
-Name=Read4U voices
-Comment=High-quality, on-device screen reader
-Exec=r4u setup
+Name=Read4U
+Comment=Reads text, books and web pages to you
+Exec=r4u setup %f
 Icon=io.github.evelynnsrepos.Read4U
 Terminal=false
 Categories=Utility;Accessibility;
+MimeType=application/pdf;application/epub+zip;application/vnd.openxmlformats-officedocument.wordprocessingml.document;
+Actions=sel;clip;
+
+[Desktop Action sel]
+Name=Read the marked text, or stop
+Exec=r4u sel
+
+[Desktop Action clip]
+Name=Read the copied text, or stop
+Exec=r4u clip
