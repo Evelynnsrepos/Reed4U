@@ -46,7 +46,7 @@ KOKORO_MORE = {  # Kokoro's voices in the other languages, best first
 }
 EXTRA = {"ja": "pyopenjtalk", "zh": "pypinyin"}  # languages that need an extra, and a module it brings
 LANGS = [*PASSAGES, *KOKORO_MORE]
-MODULES = {"voxcpm": "voxcpm", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
+MODULES = {"voxcpm": "voxcpm", "pocket": "pocket_tts", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
 MAX_BODY = 32 << 20
 IDLE = 300  # seconds without the page's ping before the server quits
 
@@ -91,6 +91,8 @@ def state() -> dict:
         "device": cfg.get("device", "auto"),
         "speed": config.speed(cfg),
         **{k: cfg[k] for k in READING if k != "speed"},
+        "quality": cfg.get("quality", "auto"),
+        "threads": cfg.get("threads", 0),
     }
 
 
@@ -115,10 +117,12 @@ def add_voice(req: dict) -> dict:
         raise ValueError("The clip must be 3 to 60 seconds long.")
 
     voice = {"engine": engine, "ref": str(clips() / f"{label}.wav")}
-    if text and engine != "chatterbox":
+    if text and engine not in ("chatterbox", "pocket"):
         voice["ref_text"] = text
     if engine == "qwen":
         voice["lang"] = {"en": "English", "de": "German"}[lang]
+    if engine == "pocket":
+        voice["lang"] = lang
     if engine == "chatterbox" and lang != "en":
         voice.update(variant="multilingual", lang=lang)
     clips().mkdir(parents=True, exist_ok=True)
@@ -153,6 +157,11 @@ def set_profiles(req: dict) -> dict:
     device = req.get("device")
     if device is not None and device not in config.DEVICES:
         raise ValueError("Unknown device.")
+    quality, threads = req.get("quality"), req.get("threads")
+    if quality is not None and quality not in config.QUALITIES:
+        raise ValueError("Unknown quality.")
+    if threads is not None and (type(threads) is not int or not 0 <= threads <= 256):
+        raise ValueError("Processor threads must be a whole number from 0 to 256.")
     theme = req.get("theme")
     if theme is not None and theme not in themes.NAMES:
         raise ValueError("Unknown theme.")
@@ -166,6 +175,10 @@ def set_profiles(req: dict) -> dict:
     def change(doc):
         if device is not None:
             doc["device"] = device
+        if quality is not None:
+            doc["quality"] = quality
+        if threads is not None:
+            doc["threads"] = threads
         if theme is not None:
             doc["theme"] = theme
         for lang, chosen in req.get("profiles", {}).items():
@@ -174,7 +187,7 @@ def set_profiles(req: dict) -> dict:
             for profile, label in chosen.items():
                 target[profile] = label
     edit(change)
-    if theme is not None and device is None and not req.get("profiles"):
+    if theme is not None and device is quality is threads is None and not req.get("profiles"):
         return {}  # only the look changed: the daemon can keep its voices
     from .cli import request
     request("quit")  # the daemon keeps voices loaded; the next read starts it with the new ones

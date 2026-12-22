@@ -31,6 +31,8 @@
             ${rx6000}
             # READ4U_EXTRA=voxcpm (or chatterbox, qwen) adds a studio engine, "voxcpm rocm" runs it on an AMD GPU
             extras=()
+            # the fast German voice, unless chatterbox is wanted: they need different numpy versions
+            case " ''${READ4U_EXTRA:-} " in *" chatterbox "*) ;; *) extras+=(--extra pocket) ;; esac
             for e in ''${READ4U_EXTRA:-}; do extras+=(--extra "$e"); done
             exec uv run --quiet --frozen --no-dev --python 3.12 "''${extras[@]}" --project ${self} r4u "$@"
           '';

@@ -1,5 +1,5 @@
 """Flathub builds offline, so every download is listed with its checksum. This turns uv.lock into
-flatpak/python3-deps.json for Linux x86_64 and Python 3.12 (default voices only, no extras):
+flatpak/python3-deps.json for Linux x86_64 and Python 3.12 (Kokoro and the fast German voice):
 
     uv run --no-project --with packaging python flatpak/flatpak_sources.py   (also writes python3.12.json)
 
@@ -54,7 +54,7 @@ def file_source(url: str, sha256: str) -> dict:
 
 
 ROCM = "--rocm" in sys.argv
-EXTRAS = ["--extra", "voxcpm", "--extra", "rocm"] if ROCM else []
+EXTRAS = ["--extra", "pocket", *(["--extra", "voxcpm", "--extra", "rocm"] if ROCM else [])]
 
 
 def pinned() -> list[tuple[str, str]]:

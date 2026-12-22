@@ -71,6 +71,7 @@ def test_daemon_rejects_bad_token(running_daemon):
 def test_config_profiles(tmp_path, monkeypatch):
     from read4u import config
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setitem(config.DEFAULT, "quality", "best")
     assert config.voice("live") == {"engine": "kokoro"}
     assert config.voice("studio") == {"engine": "kokoro"}  # falls back to live
     (tmp_path / "read4u").mkdir()
@@ -119,6 +120,8 @@ def test_german_detection_and_cleanup():
 def test_german_text_routes_to_german_voice(tmp_path, monkeypatch):
     from read4u import config
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setitem(config.DEFAULT, "quality", "best")
+    monkeypatch.setitem(config.DEFAULT["lang"], "de", {"live": "voxcpm", "studio": "voxcpm"})
     assert config.voice("live", lang="de") == {"engine": "voxcpm"}
     assert config.voice("live", lang="en") == {"engine": "kokoro"}
     (tmp_path / "read4u").mkdir()
@@ -133,8 +136,8 @@ def test_german_falls_back_when_its_engine_is_missing(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
 
     def load(name, **_):
-        if name == "voxcpm":
-            raise ImportError("voxcpm")
+        if name in ("voxcpm", "pocket"):
+            raise ImportError(name)
         return name
     monkeypatch.setattr(engines, "load", load)
     assert daemon.Speaker().engine("de") == "kokoro"
@@ -185,7 +188,7 @@ def test_setup_page_clones_and_assigns_a_voice(setup_page):
     chosen = {"en": {"studio": "my-voice", "live": "kokoro:bf_emma"}, "de": {"studio": "my-voice"}}
     assert call("/api/profiles", {"profiles": chosen})[0] == 200
     assert config.voice("studio")["ref"] == config.voice("studio", lang="de")["ref"] == str(clip)
-    assert config.voice("live") == {"engine": "kokoro", "voice": "bf_emma"}
+    assert config.voice("live") == {"engine": "kokoro", "voice": "bf_emma", "quality": "balanced"}
     text = (home / "config.toml").read_text()
     assert "# my notes" in text and "# fast" in text
 
@@ -307,6 +310,9 @@ def test_switch_voice_and_device_in_the_moment(tmp_path):
     assert r4u("use", "kokoro:bf_emma").returncode == 0
     assert "* kokoro:bf_emma" in r4u("use").stdout
     assert r4u("use", "nobody").returncode != 0
+    assert r4u("threads").stdout == "0\n" and r4u("quality", "fast").returncode == 0
+    assert r4u("threads", "4").returncode == 0 and r4u("threads").stdout == "4\n"
+    assert r4u("threads", "many").returncode != 0 and json.loads(r4u("info").stdout)["quality"] == "fast"
     from read4u import config
     text = (tmp_path / "read4u" / "config.toml").read_text()
     assert 'device = "cpu"' in text and 'live = "kokoro:bf_emma"' in text
@@ -756,7 +762,7 @@ def test_voices_for_more_languages(setup_page):
     call, _ = setup_page
     st = json.loads(call("/api/state")[1])
     assert st["profiles"]["es"] == {"live": "kokoro:ef_dora", "studio": "kokoro:ef_dora"}
-    assert config.voice("live", lang="ja") == {"engine": "kokoro", "voice": "jf_alpha"}
+    assert config.voice("live", lang="ja")["voice"] == "jf_alpha"
     assert call("/api/profiles", {"profiles": {"es": {"live": "kokoro:em_alex"}}})[0] == 200
     assert config.voice("live", lang="es")["voice"] == "em_alex"
     assert call("/api/profiles", {"profiles": {"fr": {"live": "kokoro:em_alex"}}})[0] == 400  # a Spanish voice
@@ -815,3 +821,99 @@ def test_orca_on_and_off(tmp_path):
     assert script.read_text() == f"#!/bin/sh\nexec {exe} orca module\n" and os.access(script, os.X_OK) and run() == "on\n"
     run("off")
     assert not script.exists() and run() == "off\n"
+def test_quality_and_threads_reach_the_voices(setup_page):
+    from read4u import config
+    call, home = setup_page
+    assert config.voice("live")["quality"] == "balanced"  # auto: quick on the hotkey, best for audiobooks
+    assert "quality" not in config.voice("studio") and "threads" not in config.voice("studio")
+    assert call("/api/profiles", {"quality": "fast", "threads": 3})[0] == 200
+    assert config.voice("studio") == {"engine": "kokoro", "quality": "fast", "threads": 3}
+    assert config.voice("studio", config.load() | {"voices": {"kokoro": {"engine": "kokoro", "quality": "best"}}})["quality"] == "best"
+    for bad in ({"quality": "ultra"}, {"threads": -1}, {"threads": "4"}, {"threads": True}):
+        assert call("/api/profiles", bad)[0] == 400
+    state = json.loads(call("/api/state")[1])
+    assert (state["quality"], state["threads"]) == ("fast", 3)
+
+
+def test_bench_compares_quality_levels(tmp_path):
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    bench = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "bench", "Hello.", "--voices", "kokoro",
+                                       "--out", str(tmp_path / "b"), *a], env=env, capture_output=True, text=True)
+    assert bench("--quality", "best,fast").returncode == 0
+    assert sorted(p.name for p in (tmp_path / "b").iterdir()) == ["kokoro_best.wav", "kokoro_fast.wav"]
+    assert bench("--quality", "ultra").returncode != 0
+
+
+def test_pocket_picks_its_model_and_leaves_the_other_voices_their_threads(monkeypatch):
+    import types
+    import torch
+    from read4u import engines
+    loaded, during = [], []
+
+    class Model:
+        sample_rate = 24000
+
+        @classmethod
+        def load_model(cls, **kw):
+            loaded.append(kw)
+            return cls()
+
+        def get_state_for_audio_prompt(self, voice):
+            return voice
+
+        def generate_audio(self, voice, text):
+            during.append((voice, torch.get_num_threads()))
+            return torch.zeros(10)
+    monkeypatch.setitem(sys.modules, "pocket_tts", types.SimpleNamespace(TTSModel=Model))
+    monkeypatch.setitem(sys.modules, "pocket_tts.default_parameters",
+                        types.SimpleNamespace(get_default_voice_for_language=lambda lang: "default-" + lang))
+    before = torch.get_num_threads()
+    try:
+        for quality in ("best", "balanced", "fast"):
+            assert engines.load("pocket", lang="de", quality=quality, threads=3).synth("Hallo.").shape == (10,)
+            assert torch.get_num_threads() == 3
+        engines.load("pocket", quality="best")
+    finally:
+        torch.set_num_threads(before)
+    assert loaded == [{"language": "german_24l", "quantize": False}, {"language": "german", "quantize": False},
+                      {"language": "german", "quantize": True}, {"language": "english", "quantize": False}]
+    assert during == [("default-german", 1)] * 3
+
+
+def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
+    import types
+    import torch
+    from read4u import engines
+    encoded, steps, caches = [], [], []
+
+    class LM:
+        def setup_cache(self, batch, length, device, dtype):
+            caches.append(length)
+
+    class TTS:
+        sample_rate, device = 48000, "cpu"
+        base_lm = residual_lm = LM()
+
+        def _dtype(self):
+            return torch.float32
+
+        def build_prompt_cache(self, **kw):
+            encoded.append(kw)
+
+    class VoxCPM:
+        @classmethod
+        def from_pretrained(cls, *a, **kw):
+            m = cls()
+            m.tts_model = TTS()
+            return m
+
+        def generate(self, text, inference_timesteps, reference_wav_path, **kw):
+            self.tts_model.build_prompt_cache(reference_wav_path=reference_wav_path)
+            steps.append(inference_timesteps)
+            return torch.zeros(4)
+    monkeypatch.setitem(sys.modules, "voxcpm", types.SimpleNamespace(VoxCPM=VoxCPM))
+    for opts in ({}, {"quality": "fast"}, {"quality": "fast", "steps": 12}):
+        engine = engines.load("voxcpm", ref="me.wav", **opts)
+        engine.synth("One."), engine.synth("Two.")
+    assert len(encoded) == 3 and caches == [2048] * 6
+    assert steps == [10, 10, 5, 5, 12, 12]

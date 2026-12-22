@@ -1,11 +1,13 @@
 """Speech engines. Each has `rate` (Hz) and `synth(sentence) -> float32 mono numpy array`.
 
 Heavy libraries are imported inside each engine, so only the engines you use need installing
-(`uv sync --extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an AMD GPU)."""
+(`uv sync --extra pocket`, `--extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an
+AMD GPU). `quality` is best, balanced or fast; engines with nothing to trade ignore it."""
 import io
 import os
 import re
 import wave
+from functools import lru_cache
 from pathlib import Path
 from weakref import WeakValueDictionary
 
@@ -115,6 +117,37 @@ class KokoroEngine:
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
 
 
+class PocketEngine:
+    """Kyutai Pocket TTS (code MIT, 100M): faster than real time on two processor cores, also in German.
+    Clones from a clip, but its cloning weights need a free Hugging Face login (the error says how)."""
+    LANGS = {"en": "english", "de": "german", "fr": "french", "es": "spanish", "it": "italian",
+             "pt": "portuguese", "nl": "dutch"}
+
+    def __init__(self, ref: str | None = None, voice: str | None = None, lang: str = "en",
+                 quality: str = "best", **_):
+        import torch
+        n = torch.get_num_threads()
+        from pocket_tts import TTSModel
+        from pocket_tts.default_parameters import get_default_voice_for_language
+        torch.set_num_threads(n)  # importing it sets 1 for the whole process, which would slow the other voices
+        language = self.LANGS.get(lang, lang)
+        # the 24-layer models sound better and take longer; English has only an older one
+        big = quality == "best" and language in self.LANGS.values() and language != "english"
+        self.model = TTSModel.load_model(language=language + "_24l" if big else language, quantize=quality == "fast")
+        self.voice = self.model.get_state_for_audio_prompt(
+            Path(_path(ref)) if ref else voice or get_default_voice_for_language(language))
+        self.rate = self.model.sample_rate
+
+    def synth(self, sentence: str) -> np.ndarray:
+        import torch
+        n = torch.get_num_threads()
+        torch.set_num_threads(1)  # it runs two threads of its own; more per thread only slows it down
+        try:
+            return _mono(self.model.generate_audio(self.voice, sentence))
+        finally:
+            torch.set_num_threads(n)
+
+
 class ChatterboxEngine:
     """Chatterbox (MIT): clones from a ~10 s clip. variant: turbo (English), nano (CPU), multilingual."""
 
@@ -153,20 +186,26 @@ def _padded(decode, step: int = 128):
 class VoxCPMEngine:
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
     With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
-    style = "a calm, warm female narrator" designs a voice from words (no clip needed)."""
+    style = "a calm, warm female narrator" designs a voice from words (no clip needed).
+    Every step costs time: `quality` picks how many, `steps` in the voice's own settings wins."""
+    STEPS = {"best": 10, "balanced": 7, "fast": 5}
 
     def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
-                 model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, seed: int = 42,
-                 device: str = "auto", **_):
+                 model: str = "openbmb/VoxCPM2", steps: int | None = None, cfg: float = 2.0, seed: int = 42,
+                 device: str = "auto", quality: str = "best", **_):
         import torch
         from voxcpm import VoxCPM
         rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
         # torch.compile gains nothing on ROCm and adds two minutes to loading
         self.model = VoxCPM.from_pretrained(model, load_denoiser=False, optimize=not rocm, device=device)
+        tts = self.model.tts_model
         if rocm:
-            self._tune_for_rocm(self.model.tts_model)
-        self.rate = self.model.tts_model.sample_rate
-        self.kw = {"cfg_value": cfg, "inference_timesteps": steps}
+            self._tune_for_rocm(tts)
+        if rocm or tts.device == "cpu":  # not where torch.compile has already compiled against the full cache
+            self._shrink_cache(tts)
+        tts.build_prompt_cache = lru_cache(1)(tts.build_prompt_cache)  # else it encodes the clip for every sentence
+        self.rate = tts.sample_rate
+        self.kw = {"cfg_value": cfg, "inference_timesteps": steps or self.STEPS[quality]}
         self.seed = seed
         self.prefix = f"({style})" if style else ""
         if ref:
@@ -181,9 +220,13 @@ class VoxCPMEngine:
         tts.config.dtype = "float16"  # RX 6000 cards run bfloat16 at about a third of the speed
         tts.to(torch.float16)
         tts.audio_vae.to(torch.float32)
-        for lm in (tts.base_lm, tts.residual_lm):  # every step scans the whole cache; 8192 is far more than a sentence
-            lm.setup_cache(1, 2048, tts.device, torch.float16)
         tts.audio_vae.decode = _padded(tts.audio_vae.decode)
+
+    @staticmethod
+    def _shrink_cache(tts):
+        """Every step scans the whole cache, and 8192 is far more than a sentence."""
+        for lm in (tts.base_lm, tts.residual_lm):
+            lm.setup_cache(1, 2048, tts.device, tts._dtype())
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch
@@ -227,7 +270,7 @@ class SilentEngine:
         return np.zeros(int(self.rate * 0.03) * len(self.words), np.float32)
 
 
-ENGINES = {"kokoro": KokoroEngine, "chatterbox": ChatterboxEngine, "voxcpm": VoxCPMEngine,
+ENGINES = {"kokoro": KokoroEngine, "pocket": PocketEngine, "chatterbox": ChatterboxEngine, "voxcpm": VoxCPMEngine,
            "qwen": QwenEngine, "silent": SilentEngine}
 
 
@@ -235,6 +278,10 @@ def load(name: str | None = None, **opts):
     name = os.environ.get("READ4U_ENGINE") or name or "kokoro"
     if name not in ENGINES:
         raise SystemExit(f"r4u: unknown engine {name!r} ({', '.join(ENGINES)})")
+    threads = opts.pop("threads", 0)
+    if threads and name != "silent":
+        import torch
+        torch.set_num_threads(threads)
     engine = ENGINES[name](**opts)
     if getattr(engine, "rate", None) is None:  # Qwen reports its rate with the first clip
         engine.synth("Ready.")

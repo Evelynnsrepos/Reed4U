@@ -17,7 +17,7 @@
   p { margin: .25rem 0 .75rem; } .dim { color: var(--dim); }
   section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-top: 1.25rem; }
   label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
-  input[type=text], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
+  input[type=text], input[type=number], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
     font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--control); }
   fieldset { border: 1px solid var(--line); border-radius: var(--control); margin: .75rem 0; } legend { font-weight: 600; }
   progress { width: 100%; height: 1rem; margin-top: .75rem; accent-color: var(--accent); }
@@ -138,6 +138,21 @@
     </form>
   </section>
 
+  <section aria-labelledby="h-power">
+    <h2 id="h-power">Quality and computer</h2>
+    <p class="dim">For slower computers. <code>r4u bench --quality best,balanced,fast</code> lets you hear and time each level on this one.</p>
+    <form id="power">
+      <div class="grid">
+        <label>Quality <select id="quality">
+          <option value="auto">Automatic (hotkey balanced, audiobooks best)</option><option value="best">Best, slowest</option>
+          <option value="balanced">Balanced</option><option value="fast">Fastest</option></select></label>
+        <label>Processor threads (0 is automatic) <input type="number" id="threads" min="0" max="256" step="1" required></label>
+      </div>
+      <button class="main">Save</button>
+      <p class="msg" id="power-msg" role="status"></p>
+    </form>
+  </section>
+
   <section aria-labelledby="h-look">
     <h2 id="h-look">Look</h2>
     <p class="dim">For this window and the hover-to-read glass.</p>
@@ -162,7 +177,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
-const ENGINES = { voxcpm: "VoxCPM2 (best match)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
+const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast, needs a free Hugging Face login)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const LANG = { en: "English", de: "German", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", hi: "Hindi", ja: "Japanese", zh: "Chinese" };
 const SAMPLE = { en: "Hello! This is how I sound when I read to you.", de: "Hallo! So klinge ich, wenn ich dir vorlese.",
   es: "¡Hola! Así sueno cuando te leo.", fr: "Bonjour ! Voici ma voix quand je te fais la lecture.", it: "Ciao! Ecco come suono quando ti leggo qualcosa.",
@@ -197,7 +212,7 @@ async function refresh() {
   S = await api("state");
   $("config").textContent = S.config;
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
-  $("device").value = S.device;
+  $("device").value = S.device; $("quality").value = S.quality; $("threads").value = S.threads;
   for (const k of READING) $(k)[$(k).type === "checkbox" ? "checked" : "value"] = S[k];
   $("speed").oninput(); $("text_size").oninput();
   document.querySelectorAll("[data-skip]").forEach(b => b.checked = S.skip.includes(b.dataset.skip));
@@ -236,7 +251,7 @@ async function refresh() {
   voices();
 }
 // Kokoro's plain voices speak English only, the ones of another language just that one
-function ownVoices(lang) { return S.voices.filter(v => lang === "en" || v.engine !== "kokoro").map(v => v.label); }
+function ownVoices(lang) { return S.voices.filter(v => v.label === "pocket-de" ? lang === "de" : lang === "en" || v.engine !== "kokoro").map(v => v.label); }
 function builtin(lang) { return lang === "en" ? S.builtin : S.more[lang]?.voices ?? []; }
 function voices() {
   const lang = $("sample-lang").value;
@@ -397,6 +412,11 @@ $("saving").onsubmit = async ev => {
     await api("save", { voice: $("save-voice").value, ...(file ? { name: file.name, data: await base64(file) } : { text }) });
     await watchSave();
   } catch (e) { say("save-msg", e.message, true); $("save-go").disabled = false; }
+};
+$("power").onsubmit = async ev => {
+  ev.preventDefault();
+  try { await api("profiles", { quality: $("quality").value, threads: Number($("threads").value) }); await refresh(); say("power-msg", "Saved. The next thing you read uses it."); }
+  catch (e) { say("power-msg", e.message, true); }
 };
 $("sample").value = SAMPLE.en;
 refresh().then(() => { $("lang").onchange(); return watchSave(); }).catch(e => { $("clone").hidden = true; say("profiles-msg", e.message, true); });

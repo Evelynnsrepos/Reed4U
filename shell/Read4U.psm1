@@ -10,6 +10,7 @@ $Read4UCommands = [ordered]@{
     add = 'Read this next'; queue = 'What is waiting to be read'; save = 'Save a file, link or text as audio'
     sleep = 'Sleep timer: minutes, end (of the chapter), off'; pronounce = 'Say a word your way'
     use = 'Switch voice now (no name: list)'; device = 'Run voices on auto, gpu or cpu'
+    quality = 'How much time voices may take'; threads = 'Processor threads for the voices (0: automatic)'
     tray = 'Tray icon and hotkeys'; synth = 'Raw PCM for other apps'; extract = 'Book chapters as JSON'
 }
 
@@ -18,6 +19,10 @@ Register-ArgumentCompleter -Native -CommandName r4u -ScriptBlock {
     if ($ast.CommandElements.Count -gt 2 -or ($ast.CommandElements.Count -eq 2 -and $word -eq '')) {
         if ($ast.CommandElements[1].Value -eq 'device') {
             'auto', 'gpu', 'cpu' | Where-Object { $_ -like "$word*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_) }
+        }
+        if ($ast.CommandElements[1].Value -eq 'quality') {
+            'auto', 'best', 'balanced', 'fast' | Where-Object { $_ -like "$word*" } |
                 ForEach-Object { [System.Management.Automation.CompletionResult]::new($_) }
         }
         if ($ast.CommandElements[1].Value -eq 'tray') {

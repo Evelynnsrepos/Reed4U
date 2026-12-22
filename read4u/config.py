@@ -8,6 +8,8 @@
     font = "OpenDyslexic"    # in that strip; empty: the theme's font
     focus = false            # hover to read: darken everything but the line being read
     skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
+    quality = "auto"         # auto (hotkey balanced, audiobooks best), best, balanced or fast; `r4u quality fast`
+    threads = 0              # processor threads for the voices; 0: as many as the voice wants
     theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
@@ -24,19 +26,24 @@
     niri = "neary"
 
     [lang.de]                # German text goes to these (Kokoro has no German voice)
-    live = "vox-me-de"
+    live = "pocket-de"       # fast on any processor
     studio = "vox-me-de"
 """
 import os
 import sys
 import tomllib
+from importlib.util import find_spec
 from pathlib import Path
 
 DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
-DEFAULT = {"live": "kokoro", "device": "auto", "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
-           "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
+QUALITIES = ("auto", "best", "balanced", "fast")
+POCKET = find_spec("pocket_tts") is not None  # an extra: without it German stays with VoxCPM2
+DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0,
+           "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
+           "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
+                      "pocket-de": {"engine": "pocket", "lang": "de"}},
            "say": {},
-           "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"},
+           "lang": {"de": {"live": "pocket-de" if POCKET else "voxcpm", "studio": "voxcpm"},
                     # Kokoro's own voices; ja and zh need the extra of that name
                     "es": {"live": "kokoro:ef_dora"}, "fr": {"live": "kokoro:ff_siwis"}, "it": {"live": "kokoro:if_sara"},
                     "pt": {"live": "kokoro:pf_dora"}, "hi": {"live": "kokoro:hf_alpha"},
@@ -95,6 +102,10 @@ def skip(cfg: dict | None = None) -> tuple:
 def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
     """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}."""
     cfg = cfg or load()
+    quality = cfg.get("quality", "auto")
+    if quality not in QUALITIES[1:]:
+        quality = "balanced" if name == "live" else "best"
+    threads = cfg.get("threads", 0)
     name = label(name, cfg, lang)
     engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
     device = DEVICES.get(str(cfg.get("device", "auto")), "auto")
@@ -104,4 +115,10 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         v = dict(cfg["voices"][name])
     else:
         raise SystemExit(f"r4u: no voice {name!r} in {path()}")
-    return v if device == "auto" else {"device": device, **v}  # a voice may pin its own device
+    # only what differs from the engines' defaults; a voice may pin its own values
+    extra = {"device": device} if device != "auto" else {}
+    if quality != "best":
+        extra["quality"] = quality
+    if isinstance(threads, int) and threads > 0:
+        extra["threads"] = threads
+    return {**extra, **v}
