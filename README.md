@@ -100,6 +100,10 @@ r4u book.pdf --pages 3-10  # read a PDF (or .txt / .md)
 r4u sel                    # read the highlighted text; run again to stop (bind this to a key)
 r4u clip                   # same for the clipboard
 r4u stop | pause | resume | status | quit
+r4u look                   # hover to read: point at text anywhere, click to hear it
+r4u use                    # list voices; `r4u use NAME` switches the hotkey voice now
+r4u use NAME --studio      # the audiobook voice (add --lang de for German)
+r4u device cpu             # voices on the processor (gpu, or auto): keeps the graphics card free
 r4u setup                  # clone a voice, choose who reads what (opens in your browser)
 r4u bench chapter.pdf      # every voice reads the same passage; WAVs in ./read4u-bench to compare
 ```
@@ -108,6 +112,18 @@ The first `r4u` starts a small background daemon that keeps the voice loaded, so
 return at once. It listens on 127.0.0.1 only and checks a random token kept in
 `~/.local/state/read4u/daemon.json` (readable by you only).
 
+## Hover to read
+
+`r4u look` puts a small glass bubble in the corner of the screen. Point at any text and it flows
+around that paragraph; click to hear it, Shift+click to hear everything from there on, Esc or a
+right click to close. It reads the text from a screenshot (`grim` + `tesseract`), so it works in
+every app, PDFs, images and games included. It needs Quickshell (`qs`) and a Wayland compositor
+with layer-shell (niri, Hyprland, Sway, KDE); the NixOS flake brings grim and tesseract. Bind it:
+
+```kdl
+Mod+Shift+T { spawn "r4u" "look"; }
+```
+
 ## Voices
 
 `r4u setup` walks you through cloning a voice: name it, read a short text aloud (English or German)
@@ -115,6 +131,10 @@ or choose a clip, save, listen. It also sets which voice reads on the hotkey (`l
 audiobooks (`studio`), per language. Cloning needs a studio engine: `READ4U_EXTRA=voxcpm r4u setup`.
 Then use the same `READ4U_EXTRA` for normal reading. The page is served on 127.0.0.1 only; clips stay
 in `~/.config/read4u/voices`.
+
+Switch in the moment without opening the page: `r4u use`, `r4u device`, scrolling over the
+MRTHN-SHL chip, or the Windows tray menu (Hotkey voice, Voices run on). `device = "cpu"` keeps the
+graphics card free for games; `"gpu"` forces it; `"auto"` (default) uses it when there is one.
 
 Settings are in `~/.config/read4u/config.toml` (`%APPDATA%\read4u` on Windows); there is an example in
 `read4u/config.py`.
@@ -165,7 +185,8 @@ for more speed. It used 5.6 GB of VRAM; close games first, or the desktop can ru
   end = [..., "read4u", ...]      # put it where you like
   ```
 
-- **MRTHN-SHL:** the `read4u` bar chip and `mrthn-shl ipc read4u sel|clip|stop|pause|resume`.
+- **MRTHN-SHL:** the `read4u` bar chip (click: selection, right click: clipboard, scroll: switch
+  voice) and `mrthn-shl ipc read4u sel|clip|look|stop|pause|resume`.
 
 ## For other apps
 

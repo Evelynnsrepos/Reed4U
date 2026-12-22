@@ -311,3 +311,22 @@ def test_switch_voice_and_device_in_the_moment(tmp_path):
     text = (tmp_path / "read4u" / "config.toml").read_text()
     assert 'device = "cpu"' in text and 'live = "kokoro:bf_emma"' in text
     assert config.voice("live", config.load() | {"device": "cpu"})["device"] == "cpu"
+
+
+def test_look_groups_ocr_words_into_paragraphs():
+    from read4u import look
+    head = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+    rows = [
+        "5\t1\t1\t1\t1\t1\t10\t20\t50\t12\t95\tThe",
+        "5\t1\t1\t1\t1\t2\t65\t20\t80\t12\t96\tquick",
+        "5\t1\t1\t1\t1\t3\t150\t20\t40\t12\t90\tcon-",
+        "5\t1\t1\t1\t2\t1\t10\t36\t90\t12\t93\ttinued",
+        "4\t1\t1\t1\t2\t0\t10\t36\t90\t12\t-1\t",
+        "5\t1\t2\t1\t1\t1\t300\t5\t12\t12\t91\t@",  # an icon
+        "5\t1\t3\t1\t1\t1\t10\t80\t60\t14\t20\tnoise",  # too unsure
+        "5\t1\t4\t1\t1\t1\t10\t100\t70\t14\t88\tHallo \"Welt\"",
+    ]
+    assert look.paragraphs("\n".join([head] + rows)) == [
+        {"x": 10, "y": 20, "w": 180, "h": 28, "text": "The quick continued"},
+        {"x": 10, "y": 100, "w": 70, "h": 14, "text": 'Hallo "Welt"'},
+    ]
