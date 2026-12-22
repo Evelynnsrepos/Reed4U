@@ -1091,10 +1091,15 @@ def test_a_button_adds_cloning(setup_page, tmp_path, monkeypatch):
 
 
 def test_parts_without_nix_come_from_uv(monkeypatch):
+    from pathlib import Path
     from read4u import parts
     monkeypatch.delenv("READ4U_RUN", raising=False)
     monkeypatch.setattr(parts, "_uv", lambda: "uv")
     assert parts._command(["voxcpm"]) == ["uv", "pip", "install", "--python", sys.executable, "voxcpm>=2.0.3"]
+    monkeypatch.setattr(parts, "FLATPAK", True)
+    monkeypatch.setattr(parts, "__file__", str(Path(parts.__file__).parent.parent / "parts.py"))  # where pyproject.toml is
+    assert parts._command(["voxcpm"])[1:5] == ["-m", "pip", "install", "--user"] and parts._command(["voxcpm"])[-1] == "voxcpm>=2.0.3"
+    monkeypatch.setattr(parts, "FLATPAK", False)
     monkeypatch.setattr(parts, "_uv", lambda: None)
     assert parts.available() == {}
 

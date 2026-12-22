@@ -10,7 +10,7 @@
   </developer>
   <description>
     <p>High-quality, on-device screen reader with all the features you could need. No subscription.</p>
-    <p>Reads highlighted text, the clipboard, PDFs and command output aloud with natural English voices. German and cloned voices need the native install, see the homepage.</p>
+    <p>Reads marked text, books, PDFs and web pages aloud with natural voices, in English, German and more. It can also learn your own voice.</p>
   </description>
   <launchable type="desktop-id">io.github.evelynnsrepos.Read4U.desktop</launchable>
   <url type="homepage">https://github.com/Evelynnsrepos/Reed4U</url>
