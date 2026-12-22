@@ -294,6 +294,7 @@ a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists mo
 ## Voices and cloning
 
 Open **Read4U** and go to **Voices**. Name a voice, read a short text aloud or choose a clip, save, listen.
+Under **Voice samples** you can play every preset voice with one click and press **Use** on the one you like.
 There you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
 language.
 

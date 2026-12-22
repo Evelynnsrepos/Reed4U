@@ -111,6 +111,8 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
     device = DEVICES.get(str(cfg.get("device", "auto")), "auto")
     if value:
         v = {"engine": engine, {"kokoro": "voice", "voxcpm": "style", "chatterbox": "variant"}.get(engine, "voice"): value}
+        if engine == "pocket":
+            v["lang"] = lang  # one model per language
     elif name in cfg["voices"]:
         v = dict(cfg["voices"][name])
     else:

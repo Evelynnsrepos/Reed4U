@@ -1141,3 +1141,40 @@ def test_the_window_comes_back_after_adding_a_part(tmp_path):
         assert call("api/state")["voices"]
     finally:
         proc.kill()
+
+
+def test_voice_samples(setup_page, tmp_path, monkeypatch):
+    from read4u import config, ui
+    call, _ = setup_page
+    monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
+    monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
+    (tmp_path / "en-bf_emma.mp3").write_bytes(b"recorded")
+    play = lambda label, lang, text: call("/api/preview", {"label": label, "lang": lang, "text": text})[1]
+    assert play("kokoro:bf_emma", "en", ui.SAMPLES["en"]) == b"recorded"
+    assert play("kokoro:bf_emma", "en", "Other words.")[:4] == b"RIFF"
+    assert play("kokoro:af_kore", "en", ui.SAMPLES["en"])[:4] == b"RIFF"  # not recorded yet
+
+    assert call("/api/profiles", {"profiles": {"de": {"live": "pocket:anna"}, "en": {"live": f"voxcpm:{ui.STYLES[0]}"}}})[0] == 200
+    assert config.voice("live", lang="de") == {"engine": "pocket", "voice": "anna", "lang": "de", "quality": "balanced"}
+    assert config.voice("live")["style"] == ui.STYLES[0]
+    assert call("/api/profiles", {"profiles": {"en": {"live": "voxcpm:something else"}}})[0] == 400
+
+
+def test_another_preset_keeps_the_model(tmp_path, monkeypatch):
+    from read4u import engines, ui
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    loaded = []
+
+    class Engine:
+        def __init__(self, **kw):
+            loaded.append(kw)
+
+        def pick(self, name):
+            self.name = name
+    monkeypatch.setattr(engines, "load", lambda name, **kw: Engine(**kw))
+    preview = ui.Preview()
+    preview.load("voxcpm:one", "en")
+    assert preview.load("voxcpm:two", "en").name == "two" and len(loaded) == 1
+    preview.load("pocket:anna", "en")
+    preview.load("pocket:anna", "de")  # another language is another model
+    assert len(loaded) == 3

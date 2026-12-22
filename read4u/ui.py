@@ -45,11 +45,36 @@ KOKORO_MORE = {  # Kokoro's voices in the other languages, best first
     "ja": ["jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo"],
     "zh": ["zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang"],
 }
+# Pocket's own voices: each one speaks every language it has. The two under a non-commercial license are left out
+POCKET = {"en": ["anna", "caro_davy", "eve", "mary", "charles", "george", "marius", "peter_yearsley", "stuart_bell"],
+          "de": ["juergen", "anna", "eve", "charles", "michael"]}
+STYLES = ["a calm, warm woman", "a bright, friendly young woman", "a soft, quiet woman, for falling asleep",
+          "a deep, calm man telling a story", "an old, kind man, slow and gentle"]  # VoxCPM2
+SAMPLES = {  # what the voice samples say; after a change, run scripts/make_samples.py again
+    "en": "Hello! This is how I sound when I read to you. I can read a message, a web page, or a whole book.",
+    "de": "Hallo! So klinge ich, wenn ich dir vorlese. Ich kann eine Nachricht, eine Webseite oder ein ganzes Buch lesen.",
+    "es": "¡Hola! Así sueno cuando te leo.", "fr": "Bonjour ! Voici ma voix quand je te fais la lecture.",
+    "it": "Ciao! Ecco come suono quando ti leggo qualcosa.", "pt": "Olá! É assim que eu soo quando leio para você.",
+    "hi": "नमस्ते! जब मैं आपके लिए पढ़ती हूँ, तो मेरी आवाज़ ऐसी है।", "ja": "こんにちは。私の読み上げる声はこんな感じです。",
+    "zh": "你好！我为你朗读的时候，就是这个声音。",
+}
 EXTRA = {"ja": "pyopenjtalk", "zh": "pypinyin"}  # languages that need an extra, and a module it brings
 LANGS = [*PASSAGES, *KOKORO_MORE]
 MODULES = {"voxcpm": "voxcpm", "pocket": "pocket_tts", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
 MAX_BODY = 280 << 20  # a 200 MB book as base64
 IDLE = 300  # seconds without the page's ping before the server quits
+
+
+def presets(lang: str) -> list[str]:
+    """The voices that need no clip and no config entry, of the engines that are installed."""
+    return ([f"kokoro:{v}" for v in (KOKORO if lang == "en" else KOKORO_MORE.get(lang, []))]
+            + [f"pocket:{v}" for v in POCKET.get(lang, []) if find_spec("pocket_tts")]
+            + [f"voxcpm:{v}" for v in STYLES if lang in PASSAGES and find_spec("voxcpm")])
+
+
+def sample(label: str, lang: str) -> Path:
+    """The recording of a preset that comes with Read4U, so that it plays at once (scripts/make_samples.py)."""
+    return Path(__file__).with_name("samples") / lang / (re.sub(r"[^a-z0-9]+", "-", label.lower()) + ".mp3")
 
 
 def clips() -> Path:
@@ -88,7 +113,9 @@ def state() -> dict:
     return {
         "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref"))}
                    for k, v in cfg["voices"].items()],
-        "builtin": [f"kokoro:{v}" for v in KOKORO],
+        "builtin": presets("en"),
+        "presets": {lang: presets(lang) for lang in LANGS},
+        "samples": SAMPLES,
         "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in LANGS},
         "more": {lang: {"voices": [f"kokoro:{v}" for v in names], "extra": "" if lang not in EXTRA or find_spec(EXTRA[lang]) else lang}
                  for lang, names in KOKORO_MORE.items()},
@@ -184,7 +211,7 @@ def set_profiles(req: dict) -> dict:
         for profile, label in chosen.items():
             if lang not in LANGS or profile not in ("live", "studio"):
                 raise ValueError("Unknown setting.")
-            if label not in cfg["voices"] and label.removeprefix("kokoro:") not in KOKORO + KOKORO_MORE.get(lang, []):
+            if label not in cfg["voices"] and label not in presets(lang):
                 raise ValueError(f"There is no voice called {label}.")
 
     def change(doc):
@@ -316,7 +343,15 @@ class Preview:
         """Call it with the lock held."""
         opts = config.voice(label, lang=lang)
         if self.key != opts:
-            self.key = self.engine = None  # free the old model before loading the next
+            old, name = self.key or {}, opts["engine"]
+            rest = [{k: v for k, v in o.items() if k not in ("voice", "style")} for o in (old, opts)]
+            if hasattr(self.engine, "pick") and rest[0] == rest[1] and "ref" not in opts:
+                self.engine.pick(opts.get("voice") or opts.get("style"))  # same model, other preset
+                self.key = opts
+                return self.engine
+            self.key = None
+            if name != "kokoro" or old.get("engine") != "kokoro":  # Kokoro's voices share one model
+                self.engine = None  # free the old model before loading the next
             kw = dict(opts)
             self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
         return self.engine
@@ -324,6 +359,8 @@ class Preview:
     def wav(self, label: str, lang: str, text: str) -> bytes:
         import numpy as np
         from .textprep import sentences
+        if text == SAMPLES.get(lang) and label in presets(lang) and sample(label, lang).exists():
+            return sample(label, lang).read_bytes()
         with self.lock:
             self.load(label, lang)
             parts = [engines.speak(self.engine, s)[0] for s in sentences(text[:1000], lang)]
@@ -428,7 +465,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             server.busy += 1
             try:
                 out = fn()
-                kind, body = ("audio/wav", out) if isinstance(out, bytes) else ("application/json", json.dumps(out).encode())
+                kind, body = ("audio/wav" if out[:4] == b"RIFF" else "audio/mpeg", out) if isinstance(out, bytes) else ("application/json", json.dumps(out).encode())
                 self.reply(200, body, kind)
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the page was closed while a preview was being made
