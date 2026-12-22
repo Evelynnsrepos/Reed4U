@@ -20,7 +20,9 @@
       packages = forAll (pkgs: {
         default = pkgs.writeShellApplication {
           name = "r4u";
-          runtimeInputs = [ pkgs.uv pkgs.wl-clipboard pkgs.xclip ];
+          # grim + tesseract: `r4u look` (hover to read) photographs the screen and finds the text on it
+          runtimeInputs = [ pkgs.uv pkgs.wl-clipboard pkgs.xclip pkgs.grim
+            (pkgs.tesseract.override { enableLanguages = [ "eng" "deu" ]; }) ];
           text = ''
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib pkgs.portaudio ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

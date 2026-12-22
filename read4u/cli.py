@@ -17,6 +17,8 @@ USAGE = """usage:
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
+  r4u look              hover to read: a glass box follows the text under the pointer, click reads it
+                        (shift+click: from there on), Esc closes. Needs grim, tesseract and quickshell
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
                         Win+Ctrl+Shift+R clipboard); --autostart starts it at login
   r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
@@ -233,6 +235,9 @@ def main(argv=None):
     if cmd == "tray":
         from . import win
         return win.tray(args[1:])
+    if cmd == "look":
+        from . import look
+        return look.main(args[1:])
     if cmd == "extract":
         return extract(args[1:])
     if cmd in ("stop", "pause", "resume", "quit"):
