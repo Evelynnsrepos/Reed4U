@@ -191,7 +191,7 @@ def tray(args: list[str]):
         pystray.Menu.SEPARATOR,
         item("Hotkey voice", pystray.Menu(voices)),
         item("Voices run on", pystray.Menu(devices)),
-        item("Voices and cloning…", setup),
+        item("Open Read4U…", setup),
         item("Quit", quit_)))
     threading.Thread(target=run_hotkeys, args=(act,), daemon=True).start()
     icon.run()

@@ -99,7 +99,7 @@ class KokoroEngine:
             extra = {"j": "ja", "z": "zh"}.get(lang)
             if not extra:
                 raise
-            raise SystemExit(f"r4u: this language needs an extra: start Read4U with READ4U_EXTRA={extra} ({e})") from None
+            raise SystemExit(f"r4u: this language needs one more part. Add it in the Read4U window: Voices, More languages (or READ4U_EXTRA={extra}) ({e})") from None
         self._models[device] = self.pipe.model
         self.voice, self.speed = voice, speed
 

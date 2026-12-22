@@ -1034,3 +1034,92 @@ def test_a_failed_read_is_shown(tmp_path, monkeypatch, capsys):
         raise FileNotFoundError("notify-send")
     monkeypatch.setattr(daemon.subprocess, "Popen", missing)
     assert read(daemon.Speaker())["current"] == "error: no such card"
+
+
+def test_the_window_reads_and_controls(setup_page, running_daemon, tmp_path):
+    import base64
+    call, _ = setup_page
+    book = {"name": "../My book.txt", "data": base64.b64encode(b"One two three four five six. " * 30).decode()}
+    now = lambda: json.loads(call("/api/now")[1])
+    assert json.loads(call("/api/read", book)[1])["sentences"] == 30
+    assert now()["speaking"] and now()["title"] == "My book"
+    for _ in range(3):
+        call("/api/control", {"cmd": "next"})
+    assert call("/api/control", {"cmd": "pause"})[0] == call("/api/control", {"cmd": "sleep", "after": 30})[0] == 200
+    _wait(lambda _: now()["paused"])
+    at = now()["i"]
+    assert at >= 3 and now()["sleep"] == 30
+    call("/api/control", {"cmd": "stop"})
+    assert json.loads(call("/api/read", book)[1])["from"] == at  # goes on where it stopped
+    assert json.loads(call("/api/read", {**book, "start_over": True})[1])["from"] == 0
+    call("/api/control", {"cmd": "stop"})
+    for path, bad in (("control", {"cmd": "quit"}), ("control", {"cmd": "sleep", "after": True}), ("read", {"text": " "}),
+                      ("read", {"name": "a.exe", "data": ""}), ("screen", {"cmd": "rm"})):
+        assert call(f"/api/{path}", bad)[0] == 400
+    assert call("/api/read", {"text": "Hi."}, token="wrong")[0] == 403
+
+
+def test_a_button_adds_cloning(setup_page, tmp_path, monkeypatch):
+    from read4u import parts
+    call, home = setup_page
+    run = tmp_path / "r4u"  # stands in for the Nix wrapper
+    run.write_text('#!/bin/sh\necho "$1 $(cat "$XDG_CONFIG_HOME/read4u/extras")" > "$XDG_CONFIG_HOME/asked"\necho "no network" >&2\nexit "$(cat "$XDG_CONFIG_HOME/code")"\n')
+    run.chmod(0o755)
+    monkeypatch.setenv("READ4U_RUN", str(run))
+    monkeypatch.setattr(parts, "_amd", lambda: True)
+    monkeypatch.setattr(parts.shutil, "disk_usage", lambda _: shutil._ntuple_diskusage(0, 0, 100 << 30))
+    home.mkdir(exist_ok=True)
+    (home / "extras").write_text("ja\n")
+    job = lambda: json.loads(call("/api/parts")[1])
+
+    (tmp_path / "code").write_text("1")
+    assert call("/api/parts", {"part": "clone"})[0] == 200
+    _wait(lambda _: not job().get("running"))
+    assert "no network" in job()["error"] and (home / "extras").read_text() == "ja\n"  # as it was
+    assert (tmp_path / "asked").read_text() == "info ja voxcpm rocm\n"
+    assert call("/api/parts", {"part": "rm -rf"})[0] == 400
+    monkeypatch.setattr(parts.shutil, "disk_usage", lambda _: shutil._ntuple_diskusage(0, 0, 10 << 30))
+    assert b"17 GB" in call("/api/parts", {"part": "clone"})[1]  # not enough space
+
+    monkeypatch.setattr(parts.shutil, "disk_usage", lambda _: shutil._ntuple_diskusage(0, 0, 100 << 30))
+    (tmp_path / "code").write_text("0")
+    done = []
+    it = parts.Installer(lambda: done.append(1))
+    it.start({"part": "clone"})
+    _wait(lambda _: done)
+    assert it.job == {"ready": True} and (home / "extras").read_text() == "ja voxcpm rocm\n"
+
+
+def test_parts_without_nix_come_from_uv(monkeypatch):
+    from read4u import parts
+    monkeypatch.delenv("READ4U_RUN", raising=False)
+    monkeypatch.setattr(parts, "_uv", lambda: "uv")
+    assert parts._command(["voxcpm"]) == ["uv", "pip", "install", "--python", sys.executable, "voxcpm>=2.0.3"]
+    monkeypatch.setattr(parts, "_uv", lambda: None)
+    assert parts.available() == {}
+
+
+def test_the_window_comes_back_after_adding_a_part(tmp_path):
+    """The same address answers again, so the open page goes on."""
+    import urllib.request
+    run = tmp_path / "r4u"
+    run.write_text(f'#!/bin/sh\n[ "$1" = info ] && exit 0\necho again >> "$XDG_CONFIG_HOME/again"\nexec {sys.executable} -m read4u.cli "$@"\n')
+    run.chmod(0o755)
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path), "READ4U_RUN": str(run),
+           "READ4U_PAGE": "0:secret", "READ4U_ENGINE": "silent", "PATH": str(tmp_path), "BROWSER": "/bin/true"}
+    proc = subprocess.Popen([sys.executable, "-m", "read4u.cli", "setup"], env=env, stdout=subprocess.PIPE, text=True)
+    try:
+        url = proc.stdout.readline().split()[1].split("#")[0]
+
+        def call(path, body=None):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url + path, body, {"X-Token": "secret"})) as r:
+                    return json.loads(r.read())
+            except OSError:
+                return None
+        if call("api/parts", b'{"part": "ja"}') is None:
+            pytest.skip("not enough free space here")
+        _wait(lambda _: (tmp_path / "again").exists() and call("api/parts") == {}, 15)
+        assert call("api/state")["voices"]
+    finally:
+        proc.kill()
