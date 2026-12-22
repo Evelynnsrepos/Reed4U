@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Read4U voices
+Comment=Choose who reads what
+Exec=r4u setup
+Icon=io.github.evelynnsrepos.Read4U
+Terminal=false
+Categories=Utility;Accessibility;

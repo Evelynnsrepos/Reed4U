@@ -1,37 +1,177 @@
-"""Speech engines. Each has `rate` (Hz) and `synth(sentence) -> float32 mono numpy array`."""
+"""Speech engines. Each has `rate` (Hz) and `synth(sentence) -> float32 mono numpy array`.
+
+Heavy libraries are imported inside each engine, so only the engines you use need installing
+(`uv sync --extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an AMD GPU)."""
+import io
 import os
+import wave
+from pathlib import Path
 
 import numpy as np
 
 
+def _device(want: str = "auto") -> str:
+    if want != "auto":
+        return want
+    import torch
+    return "cuda" if torch.cuda.is_available() else "cpu"  # ROCm builds of torch also report "cuda"
+
+
+def _mono(wav) -> np.ndarray:
+    a = wav.detach().float().cpu().numpy() if hasattr(wav, "detach") else np.asarray(wav, dtype=np.float32)
+    return a.reshape(-1).astype(np.float32)
+
+
+def wav_bytes(audio: np.ndarray, rate: int) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+    return buf.getvalue()
+
+
+def _path(p):
+    return str(Path(p).expanduser()) if p else None
+
+
 class KokoroEngine:
-    """Default voice: Kokoro 82M (Apache 2.0), fast on CPU, 24 kHz."""
+    """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
 
-    def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str = "a"):
-        from kokoro import KPipeline  # heavy import: only when the engine is really used
-        self.pipe = KPipeline(lang_code=lang)
+    def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, device: str = "auto", **_):
+        from kokoro import KPipeline
+        self.pipe = KPipeline(lang_code=lang or voice[0],  # af_* American, bf_* British, ...
+                              device=None if device == "auto" else device)
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
-        parts = [np.asarray(audio, dtype=np.float32)
-                 for _, _, audio in self.pipe(sentence, voice=self.voice, speed=self.speed)
+        parts = [_mono(audio) for _, _, audio in self.pipe(sentence, voice=self.voice, speed=self.speed)
                  if audio is not None]
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
+
+
+class ChatterboxEngine:
+    """Chatterbox (MIT): clones from a ~10 s clip. variant: turbo (English), nano (CPU), multilingual."""
+
+    def __init__(self, ref: str | None = None, variant: str = "turbo", lang: str = "en",
+                 device: str = "auto", **_):
+        dev = _device(device)
+        if variant == "multilingual":
+            from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+            self.model = ChatterboxMultilingualTTS.from_pretrained(device=dev, t3_model="v3")
+            self.kw = {"language_id": lang}
+        else:
+            from chatterbox.tts_turbo import ChatterboxTurboTTS
+            self.model = ChatterboxTurboTTS.from_pretrained(device=dev, nano=variant == "nano")
+            self.kw = {}
+        if ref:
+            self.kw["audio_prompt_path"] = _path(ref)
+        self.rate = self.model.sr
+
+    def synth(self, sentence: str) -> np.ndarray:
+        return _mono(self.model.generate(sentence, **self.kw))
+
+
+def _padded(decode, step: int = 128):
+    """Run a causal audio decoder on lengths rounded up to `step` and cut the extra off. ROCm compiles its
+    kernels anew for every input length (about 25 s), so only a few lengths may ever reach it."""
+    from torch.nn.functional import pad
+
+    def run(z, *args, **kw):
+        n = z.shape[-1]
+        full = n + -n % step
+        out = decode(pad(z, (0, full - n)), *args, **kw)
+        return out[..., :out.shape[-1] * n // full]
+    return run
+
+
+class VoxCPMEngine:
+    """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
+    With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
+    style = "a calm, warm female narrator" designs a voice from words (no clip needed)."""
+
+    def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
+                 model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, seed: int = 42,
+                 device: str = "auto", **_):
+        import torch
+        from voxcpm import VoxCPM
+        rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
+        # torch.compile gains nothing on ROCm and adds two minutes to loading
+        self.model = VoxCPM.from_pretrained(model, load_denoiser=False, optimize=not rocm, device=device)
+        if rocm:
+            self._tune_for_rocm(self.model.tts_model)
+        self.rate = self.model.tts_model.sample_rate
+        self.kw = {"cfg_value": cfg, "inference_timesteps": steps}
+        self.seed = seed
+        self.prefix = f"({style})" if style else ""
+        if ref:
+            self.kw["reference_wav_path"] = _path(ref)
+            if ref_text:
+                self.kw.update(prompt_wav_path=_path(ref), prompt_text=ref_text)
+
+    @staticmethod
+    def _tune_for_rocm(tts):
+        """Settings found by timing an RX 6750 XT."""
+        import torch
+        tts.config.dtype = "float16"  # RX 6000 cards run bfloat16 at about a third of the speed
+        tts.to(torch.float16)
+        tts.audio_vae.to(torch.float32)
+        for lm in (tts.base_lm, tts.residual_lm):  # every step scans the whole cache; 8192 is far more than a sentence
+            lm.setup_cache(1, 2048, tts.device, torch.float16)
+        tts.audio_vae.decode = _padded(tts.audio_vae.decode)
+
+    def synth(self, sentence: str) -> np.ndarray:
+        import torch
+        torch.manual_seed(self.seed)  # keeps a designed voice steadier from sentence to sentence
+        return _mono(self.model.generate(text=self.prefix + sentence, **self.kw))
+
+
+class QwenEngine:
+    """Qwen3-TTS 1.7B Base (Apache 2.0): clones from ~3 s plus its transcript, German included."""
+
+    def __init__(self, ref: str | None = None, ref_text: str | None = None, lang: str = "English",
+                 model: str = "Qwen/Qwen3-TTS-12Hz-1.7B-Base", device: str = "auto", **_):
+        if not (ref and ref_text):
+            raise SystemExit("r4u: the qwen engine needs ref (a voice clip) and ref_text (what it says)")
+        import torch
+        from qwen_tts import Qwen3TTSModel
+        dev = _device(device)
+        # sdpa, not flash_attention_2: flash-attn isn't built for AMD/ROCm or CPU
+        self.model = Qwen3TTSModel.from_pretrained(
+            model, device_map="cuda:0" if dev == "cuda" else dev,
+            dtype=torch.bfloat16 if dev == "cuda" else torch.float32, attn_implementation="sdpa")
+        self.prompt = self.model.create_voice_clone_prompt(ref_audio=_path(ref), ref_text=ref_text)
+        self.lang = lang
+        self.rate = None
+
+    def synth(self, sentence: str) -> np.ndarray:
+        wavs, self.rate = self.model.generate_voice_clone(
+            text=sentence, language=self.lang, voice_clone_prompt=self.prompt)
+        return _mono(wavs[0])
 
 
 class SilentEngine:
     """For tests and machines without a voice: 30 ms of silence per word."""
     rate = 24000
 
+    def __init__(self, **_):
+        pass
+
     def synth(self, sentence: str) -> np.ndarray:
         return np.zeros(int(self.rate * 0.03) * len(sentence.split()), np.float32)
 
 
-def load(name: str | None = None, **kw):
-    name = name or os.environ.get("READ4U_ENGINE", "kokoro")
-    if name == "silent":
-        return SilentEngine()
-    if name == "kokoro":
-        return KokoroEngine(**kw)
-    raise SystemExit(f"r4u: unknown engine {name!r} (kokoro, silent)")
+ENGINES = {"kokoro": KokoroEngine, "chatterbox": ChatterboxEngine, "voxcpm": VoxCPMEngine,
+           "qwen": QwenEngine, "silent": SilentEngine}
+
+
+def load(name: str | None = None, **opts):
+    name = os.environ.get("READ4U_ENGINE") or name or "kokoro"
+    if name not in ENGINES:
+        raise SystemExit(f"r4u: unknown engine {name!r} ({', '.join(ENGINES)})")
+    engine = ENGINES[name](**opts)
+    if getattr(engine, "rate", None) is None:  # Qwen reports its rate with the first clip
+        engine.synth("Ready.")
+    return engine

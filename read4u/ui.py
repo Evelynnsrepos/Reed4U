@@ -1,0 +1,275 @@
+"""`r4u setup`: a local page to clone voices and choose which voice reads what.
+
+The browser records or decodes the clip and sends WAV; this side checks it, saves it next to the
+config, edits config.toml (keeping comments) and synthesizes previews. 127.0.0.1 only, and every
+/api call needs the random token from the opened address."""
+import base64
+import io
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import wave
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.util import find_spec
+from pathlib import Path
+
+import tomlkit
+
+from . import config, engines, themes
+
+PASSAGES = {
+    "en": "The old lighthouse keeper climbed the stairs one last time. Below him, the sea was calm, silver under "
+          "the moon. He had kept the light burning for forty years, through storms and quiet nights alike, and it "
+          "had never once let him down.",
+    "de": "Der alte Leuchtturmwärter stieg ein letztes Mal die Treppe hinauf. Unter ihm lag das Meer ruhig und "
+          "silbern im Mondlicht. Vierzig Jahre lang hatte er das Licht gehütet, in stürmischen wie in stillen "
+          "Nächten, und es hatte ihn nie im Stich gelassen.",
+}
+KOKORO = ["af_heart", "af_bella", "af_nicole", "af_sarah", "af_aoede", "af_kore", "am_michael", "am_fenrir",
+          "am_puck", "bf_emma", "bf_isabella", "bm_george", "bm_fable"]
+MODULES = {"voxcpm": "voxcpm", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
+MAX_BODY = 32 << 20
+IDLE = 300  # seconds without the page's ping before the server quits
+
+
+def clips() -> Path:
+    return config.path().parent / "voices"
+
+
+def edit(change):
+    """Apply change(doc) to config.toml in one step; comments and unknown keys survive."""
+    p = config.path().resolve()  # a symlinked dotfile stays a symlink
+    doc = tomlkit.parse(p.read_text(encoding="utf-8")) if p.exists() else tomlkit.document()
+    change(doc)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _table(doc, key):
+    if key not in doc:
+        doc[key] = tomlkit.table()
+    return doc[key]
+
+
+def state() -> dict:
+    cfg = config.load()
+    return {
+        "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref"))}
+                   for k, v in cfg["voices"].items()],
+        "builtin": [f"kokoro:{v}" for v in KOKORO],
+        "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in PASSAGES},
+        "engines": [e for e, module in MODULES.items() if find_spec(module)],
+        "passages": PASSAGES,
+        "config": str(config.path()),
+        "app": config.app(),
+        "theme": themes.resolve(cfg.get("theme")),
+        "themes": list(themes.NAMES),
+        "device": cfg.get("device", "auto"),
+    }
+
+
+def add_voice(req: dict) -> dict:
+    label = re.sub(r"[^a-z0-9]+", "-", str(req["name"]).lower()).strip("-")[:40]
+    engine, lang, text = req["engine"], req["lang"], str(req.get("text", "")).strip()
+    if not label:
+        raise ValueError("Give the voice a name with letters or numbers.")
+    if engine not in MODULES or lang not in PASSAGES:
+        raise ValueError("Unknown engine or language.")
+    if label in config.load()["voices"] or (clips() / f"{label}.wav").exists():
+        raise ValueError(f"There is already a voice called {label}.")
+    if engine == "qwen" and not text:
+        raise ValueError("Qwen needs the exact words of the clip.")
+    data = base64.b64decode(req["wav"], validate=True)
+    try:
+        with wave.open(io.BytesIO(data)) as w:
+            ok, secs = w.getnchannels() == 1 and w.getsampwidth() == 2, w.getnframes() / w.getframerate()
+    except (wave.Error, EOFError, ZeroDivisionError):
+        raise ValueError("That is not a readable recording.") from None
+    if not ok or not 3 <= secs <= 60:
+        raise ValueError("The clip must be 3 to 60 seconds long.")
+
+    voice = {"engine": engine, "ref": str(clips() / f"{label}.wav")}
+    if text and engine != "chatterbox":
+        voice["ref_text"] = text
+    if engine == "qwen":
+        voice["lang"] = {"en": "English", "de": "German"}[lang]
+    if engine == "chatterbox" and lang != "en":
+        voice.update(variant="multilingual", lang=lang)
+    clips().mkdir(parents=True, exist_ok=True)
+    with os.fdopen(os.open(voice["ref"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+        f.write(data)
+    try:
+        edit(lambda doc: _table(doc, "voices").update({label: voice}))
+    except Exception:
+        Path(voice["ref"]).unlink()
+        raise
+    return {"label": label}
+
+
+def delete_voice(req: dict) -> dict:
+    label, cfg = req["label"], config.load()
+    if any(config.label(p, cfg, lang) == label for lang in PASSAGES for p in ("live", "studio")):
+        raise ValueError("This voice is in use. Choose another one under “Who reads what” first.")
+
+    def change(doc):
+        if label not in doc.get("voices", {}):
+            raise ValueError("This voice is built in and can't be deleted.")
+        del doc["voices"][label]
+    edit(change)
+    ref = Path(cfg["voices"][label].get("ref", "")).expanduser()
+    if ref.parent == clips():  # only clips this page saved, never the user's own files
+        ref.unlink(missing_ok=True)
+    return {}
+
+
+def set_profiles(req: dict) -> dict:
+    cfg = config.load()
+    device = req.get("device")
+    if device is not None and device not in config.DEVICES:
+        raise ValueError("Unknown device.")
+    theme = req.get("theme")
+    if theme is not None and theme not in themes.NAMES:
+        raise ValueError("Unknown theme.")
+    for lang, chosen in req.get("profiles", {}).items():
+        for profile, label in chosen.items():
+            if lang not in PASSAGES or profile not in ("live", "studio"):
+                raise ValueError("Unknown setting.")
+            if label not in cfg["voices"] and label.removeprefix("kokoro:") not in KOKORO:
+                raise ValueError(f"There is no voice called {label}.")
+
+    def change(doc):
+        if device is not None:
+            doc["device"] = device
+        if theme is not None:
+            doc["theme"] = theme
+        for lang, chosen in req.get("profiles", {}).items():
+            # English is the top level of the file, unless someone wrote a [lang.en] table by hand
+            target = doc if lang == "en" and "en" not in doc.get("lang", {}) else _table(_table(doc, "lang"), lang)
+            for profile, label in chosen.items():
+                target[profile] = label
+    edit(change)
+    if theme is not None and device is None and not req.get("profiles"):
+        return {}  # only the look changed: the daemon can keep its voices
+    from .cli import request
+    request("quit")  # the daemon keeps voices loaded; the next read starts it with the new ones
+    return {}
+
+
+class Preview:
+    """Keeps the last tried voice loaded, so trying it again is quick."""
+    def __init__(self):
+        self.lock, self.key, self.engine = threading.Lock(), None, None
+
+    def wav(self, label: str, lang: str, text: str) -> bytes:
+        import numpy as np
+        from .textprep import sentences
+        with self.lock:
+            opts = config.voice(label, lang=lang)
+            if self.key != opts:
+                self.key = self.engine = None  # free the old model before loading the next
+                kw = dict(opts)
+                self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
+            parts = [self.engine.synth(s) for s in sentences(text[:1000], lang)]
+            if not parts:
+                raise ValueError("Type something to read.")
+            return engines.wav_bytes(np.concatenate(parts), self.engine.rate)
+
+
+def make_server() -> tuple[ThreadingHTTPServer, str]:
+    token, preview = secrets.token_urlsafe(24), Preview()
+    page = Path(__file__).with_name("ui.html").read_bytes()
+    actions = {"/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def reply(self, code: int, body: bytes, kind: str = "application/json"):
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def api(self, fn):
+            if not secrets.compare_digest(self.headers.get("X-Token", "").encode(), token.encode()):
+                return self.reply(403, b'{"error": "This page has expired. Run r4u setup again."}')
+            server.busy += 1
+            try:
+                out = fn()
+                kind, body = ("audio/wav", out) if isinstance(out, bytes) else ("application/json", json.dumps(out).encode())
+                self.reply(200, body, kind)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the page was closed while a preview was being made
+            except (Exception, SystemExit) as e:
+                self.reply(400, json.dumps({"error": str(e) or type(e).__name__}).encode())
+            finally:
+                server.busy -= 1
+                server.seen = time.monotonic()
+
+        def do_GET(self):
+            if self.path == "/":
+                self.reply(200, page, "text/html; charset=utf-8")
+            elif self.path == "/api/state":
+                self.api(state)
+            else:
+                self.reply(404, b"{}")
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length") or 0)
+            if size > MAX_BODY:
+                self.close_connection = True
+                return self.reply(413, b'{"error": "That clip is too large."}')
+            body = self.rfile.read(size)
+            if self.path == "/api/ping":
+                return self.api(dict)
+            if self.path == "/api/preview":
+                return self.api(lambda: (lambda r: preview.wav(r["label"], r["lang"], r["text"]))(json.loads(body)))
+            if self.path in actions:
+                return self.api(lambda: actions[self.path](json.loads(body)))
+            self.reply(404, b"{}")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    server.busy, server.seen = 0, time.monotonic()
+    return server, token
+
+
+def window(url: str):
+    """The page in a window of its own (a Chromium-family browser's app mode), else a browser tab."""
+    import shutil
+    import subprocess
+    edge = Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"
+    for exe in ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "vivaldi", "msedge"):
+        found = shutil.which(exe) or (str(edge) if exe == "msedge" and edge.exists() else None)
+        if found:
+            subprocess.Popen([found, f"--app={url}", "--window-size=760,900"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+    webbrowser.open(url)
+
+
+def main():
+    server, token = make_server()
+
+    def watch():
+        while server.busy or time.monotonic() - server.seen < IDLE:
+            time.sleep(5)
+        server.shutdown()
+    threading.Thread(target=watch, daemon=True).start()
+    # after "#", so the token never reaches a server log or a referrer
+    url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
+    print(f"Voice setup: {url}\nIt closes by itself a few minutes after you close the page (or press Ctrl+C).", flush=True)
+    window(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

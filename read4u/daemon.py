@@ -7,10 +7,12 @@ import secrets
 import socketserver
 import sys
 import threading
+
+import numpy as np
 from pathlib import Path
 
-from . import engines
-from .textprep import sentences
+from . import config, engines
+from .textprep import language, script
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
 
@@ -20,13 +22,13 @@ def state_file() -> Path:
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
         base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    return base / "read4u" / "daemon.json"
+    return config.home(base) / "daemon.json"
 
 
 class Speaker:
-    def __init__(self, engine_name=None):
-        self._engine_name = engine_name
-        self._engine = None
+    def __init__(self, profile="live"):
+        self._profile = profile
+        self._engines = {}  # one per language, loaded on first use
         self._synth_lock = threading.Lock()  # one synth at a time; engines aren't thread-safe
         self._gen = 0                        # bumped on every say/stop; old playback sees it and quits
         self._running = threading.Event()
@@ -34,20 +36,30 @@ class Speaker:
         self.current = ""
         self.speaking = False
 
-    @property
-    def engine(self):
+    def _load(self, lang: str):
+        v = config.voice(self._profile, lang=lang)
+        return engines.load(v.pop("engine"), **v)
+
+    def engine(self, lang: str):
         with self._synth_lock:
-            if self._engine is None:
-                self._engine = engines.load(self._engine_name)
-            return self._engine
+            if lang not in self._engines:
+                try:
+                    self._engines[lang] = self._load(lang)
+                except ImportError as e:  # extra not installed: a wrong accent beats silence
+                    if lang == "en":
+                        raise
+                    print(f"read4ud: no {lang} voice ({e}), using the default one", file=sys.stderr)
+                    self._engines[lang] = self._load("en")
+            return self._engines[lang]
 
     def say(self, text: str) -> int:
-        parts = sentences(text)
+        lang = language(text)
+        parts = script(text, lang)  # (sentence, pause after it)
         self._gen += 1
         self._running.set()
         if parts:
             self.speaking = True
-            threading.Thread(target=self._run, args=(self._gen, parts), daemon=True).start()
+            threading.Thread(target=self._run, args=(self._gen, parts, lang), daemon=True).start()
         return len(parts)
 
     def stop(self):
@@ -61,17 +73,18 @@ class Speaker:
     def resume(self):
         self._running.set()
 
-    def _run(self, gen: int, parts: list[str]):
+    def _run(self, gen: int, parts: list[str], lang: str):
         try:
-            engine = self.engine
+            engine = self.engine(lang)
             chunks: queue.Queue = queue.Queue(maxsize=2)  # synth the next sentence while one plays
 
             def produce():
-                for s in parts:
+                for s, pause in parts:
                     if gen != self._gen:
                         break
                     with self._synth_lock:
                         audio = engine.synth(s)
+                    audio = np.concatenate([audio, np.zeros(int(pause * engine.rate), audio.dtype)])
                     while gen == self._gen:
                         try:
                             chunks.put((s, audio), timeout=0.2)
@@ -139,9 +152,9 @@ def handle(speaker: Speaker, req: dict) -> dict:
     return {"ok": False, "error": f"unknown command {cmd!r}"}
 
 
-def serve(engine_name=None):
+def serve():
     token = secrets.token_hex(16)
-    speaker = Speaker(engine_name)
+    speaker = Speaker()
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):

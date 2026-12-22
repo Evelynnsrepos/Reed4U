@@ -4,13 +4,53 @@ version = "0.1.0"
 description = "Natural AI screen reader: hotkey, shell and documents, with your own voice"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10,<3.13"  # kokoro supports up to 3.12
+requires-python = ">=3.11,<3.13"  # kokoro supports up to 3.12; tomllib needs 3.11
 dependencies = [
   "kokoro>=0.9.4",
   "numpy",
   "sounddevice",
   "pymupdf",
+  "tomlkit",  # `r4u setup` edits config.toml without losing comments
+  "pystray; sys_platform == 'win32'",  # `r4u tray`
+  "pillow; sys_platform == 'win32'",  # the tray icon
+  "torch<2.16",  # 2.16 dropped torch.jit.script, which kokoro's phonemizer (curated-transformers) needs
 ]
+
+[project.optional-dependencies]
+# Studio voices (see `r4u bench`). Each brings its own torch/transformers pins.
+chatterbox = ["chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox@ab55923c27757c90cfcc407baa57dc25a7d25217"]
+voxcpm = ["voxcpm>=2.0.3"]
+qwen = ["qwen-tts>=0.1.1"]
+pypi-torch = ["torch<2.16"]
+# AMD GPU (Linux x86_64): add it to a voice extra, e.g. READ4U_EXTRA="voxcpm rocm"
+# Exact versions: uv would otherwise stream other 6 GB wheels just to read their metadata
+rocm = [
+  "torch==2.14.1; sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "torchaudio==2.11.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "triton-rocm; sys_platform == 'linux' and platform_machine == 'x86_64'",  # torch needs it, only this index has it
+]
+
+[tool.uv]
+# chatterbox pins transformers 5.2, qwen-tts pins 4.57: install one of them at a time
+# chatterbox also pins torch 2.6, which has no wheel for this ROCm version
+conflicts = [
+  [{ extra = "chatterbox" }, { extra = "qwen" }],
+  [{ extra = "chatterbox" }, { extra = "rocm" }],
+  [{ extra = "pypi-torch" }, { extra = "rocm" }],
+]
+
+[[tool.uv.index]]
+name = "pytorch-rocm"
+url = "https://download.pytorch.org/whl/rocm7.2"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-rocm", extra = "rocm" }]
+torchaudio = [{ index = "pytorch-rocm", extra = "rocm" }]
+triton-rocm = [{ index = "pytorch-rocm", extra = "rocm" }]
+
+[tool.hatch.metadata]
+allow-direct-references = true  # the chatterbox git pin
 
 [project.scripts]
 r4u = "read4u.cli:main"
@@ -22,3 +62,6 @@ dev = ["pytest"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]  # not the Flatpak's build-dir

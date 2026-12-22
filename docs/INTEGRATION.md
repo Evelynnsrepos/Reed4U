@@ -1,0 +1,36 @@
+# Using Read4U from another app
+
+Everything goes through the `r4u` program. Apps never read Read4U's files or talk to its daemon directly,
+so they keep working when those change. This is the contract; it holds from Read4U 0.1.0 on.
+
+## Two ways to set it up
+
+An app offers both and remembers the choice:
+
+- **Connect:** run `r4u` as it is. The app uses the voices and settings the person already chose
+  in Read4U (`~/.config/read4u/config.toml`).
+- **Just for this app:** run every `r4u` command with the environment variable `READ4U_APP=<app>`
+  (letters, digits, `-` and `_`; e.g. `tympanicz`). The app then gets its own settings, voices and
+  background daemon in `~/.config/read4u/apps/<app>/` (state in `~/.local/state/read4u/apps/<app>/`;
+  on Windows `%APPDATA%\read4u\apps\<app>` and `%LOCALAPPDATA%\read4u\apps\<app>`), and the
+  person's own setup stays untouched. `r4u --app <app> ...` does the same from a shell.
+  Remove `READ4U_APP` from the environment in Connect mode, so a value inherited from elsewhere
+  can't leak in.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `voices` (`[{label, engine, clone}]`), `builtin` (more voice labels), `profiles` (`{en: {live, studio}, de: {...}}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
+| `r4u use` | Lists the hotkey voices, `* ` before the current one. |
+| `r4u use LABEL [--studio] [--lang de]` | Sets the hotkey (or, with `--studio`, audiobook) voice. Exit code 1 + message on stderr for an unknown voice. |
+| `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
+| `r4u setup` | Opens Read4U's own settings window: cloning, voices, who reads what. |
+| `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle` or `speaking: …`. |
+| `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
+| `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
+| `r4u extract BOOK.pdf` | `{title, lang, chapters: [{title, sentences}]}` as JSON. |
+
+Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
+`pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `info`,
+`use` and `device` never do, so polling them is cheap.
