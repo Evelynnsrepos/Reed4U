@@ -106,6 +106,7 @@ class Speaker:
         self.queue: list[Doc] = []
         self.places = Places()
         self.speed = config.speed()
+        self.gain = 1.0      # louder or softer, for `r4u orca`
         self._played = 0.0   # seconds of the current sentence that have been heard
         self._words = []     # [(seconds, word number)] of the current sentence
         self.current = ""
@@ -267,15 +268,12 @@ class Speaker:
                         self._played, self._words = 0.0, words
                         if i != first and self._sleepy(i in doc.starts):
                             self.pause()  # before this sentence, so `resume` goes on right here
-                        try:
-                            self.places.keep(doc, i)
-                        except OSError as e:  # a full disk is no reason to stop reading
-                            print(f"read4ud: can't keep the place: {e}", file=sys.stderr)
+                        self.begins(doc, i)
                     for at in range(0, len(audio), BLOCK):
                         self._running.wait()
                         if gen != self._gen:
                             break
-                        out.write(audio[at:at + BLOCK])
+                        out.write(audio[at:at + BLOCK] * self.gain)
                         self._played = (at + BLOCK) / engine.rate - latency
                 if gen != self._gen:
                     out.abort()  # drop what is still buffered: stop and skip should feel instant
@@ -283,7 +281,7 @@ class Speaker:
             print(f"read4ud: {e}", file=sys.stderr)
             with self._lock:
                 if gen == self._gen:
-                    self.current, self.speaking = f"error: {e}", False
+                    self.failed(e)
             return
         with self._lock:
             if gen == self._gen:
@@ -292,6 +290,16 @@ class Speaker:
                 self.next_doc()
                 if asleep and self.speaking:
                     self.pause()
+
+    def failed(self, e):
+        self.current, self.speaking = f"error: {e}", False
+
+    def begins(self, doc: Doc, i: int):
+        """A sentence starts to play."""
+        try:
+            self.places.keep(doc, i)
+        except OSError as e:  # a full disk is no reason to stop reading
+            print(f"read4ud: can't keep the place: {e}", file=sys.stderr)
 
     def status(self) -> dict:
         with self._lock:

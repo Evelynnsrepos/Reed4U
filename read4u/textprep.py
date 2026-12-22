@@ -85,10 +85,10 @@ def clean(text: str, lang: str = "en", skip=()) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
-def script(text: str, lang: str | None = None, skip=()) -> list[tuple[str, float]]:
+def script(text: str, lang: str | None = None, skip=(), longest: int = _MAX) -> list[tuple[str, float]]:
     """Sentences, each with the pause to leave after it: longer after paragraphs and headings."""
     out, lang = [], lang or language(text)
-    longest = _MAX_BY_LANG.get(lang, _MAX)
+    longest = min(longest, _MAX_BY_LANG.get(lang, _MAX))
     for para in clean(text, lang, skip).split("\n"):
         heading = para.endswith("\u2063")  # invisible separator: clean() marked it as a heading
         start = len(out)

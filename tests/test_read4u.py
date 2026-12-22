@@ -762,3 +762,56 @@ def test_voices_for_more_languages(setup_page):
     assert call("/api/profiles", {"profiles": {"fr": {"live": "kokoro:em_alex"}}})[0] == 400  # a Spanish voice
     assert call("/api/say", {"word": "niri", "spoken": "neary"})[0] == 200
     assert json.loads(call("/api/state")[1])["say"] == {"niri": "neary"}
+
+
+def test_orca_module_speaks_the_protocol(tmp_path):
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path), "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
+    p = subprocess.Popen([sys.executable, "-m", "read4u.cli", "orca", "module"], env=env, text=True,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def send(text, until):
+        p.stdin.write(text + "\n")
+        p.stdin.flush()
+        got = []
+        while not got or not got[-1].startswith(until):
+            line = p.stdout.readline()
+            assert line, got
+            got.append(line.rstrip("\n"))
+        return got
+    assert send("INIT", "299 ")[-1] == "299 OK LOADED SUCCESSFULLY"
+    send("AUDIO\naudio_output_method=pulse\n.", "203 OK AUDIO")
+    send("LOGLEVEL\nlog_level=3\n.", "203 OK LOGLEVEL")
+    assert "200-kokoro:ef_dora\tes-ES\tnone" in send("LIST VOICES", "200 OK VOICE")
+    assert send("SET\nrate=0\nvolume=100\nlanguage=en-US\nsynthesis_voice=NULL\n.", "203 OK SETTINGS")
+    said = send('SPEAK\n<speak>One &amp; two. <mark name="a"/>Three.<mark name="b"/></speak>\n.', "702")
+    assert said == ["202 OK RECEIVING MESSAGE", "200 OK SPEAKING", "701 BEGIN", "700-a", "700 INDEX MARK", "700-b", "700 INDEX MARK", "702 END"]
+    assert send("CHAR\n,\n.", "70")[-1] == "701 BEGIN" and send("", "702")
+    send("SPEAK\n" + "One two three four. " * 50 + "\n.", "701")
+    assert send("STOP", "703") == ["703 STOP"]
+    send("SPEAK\n" + "One two three four. " * 50 + "\n.", "701")
+    assert send("PAUSE", "704") == ["704 PAUSE"]
+    send("KEY\nshift_a\n.", "702")
+    send("SPEAK\n \n.", "702")  # nothing to say still ends
+    assert send("NONSENSE", "300")
+    assert send("QUIT", "210") and p.wait(timeout=5) == 0
+
+
+def test_orca_parts():
+    from read4u.orca import parse
+    said = lambda *a: [s for s, _ in parse(*a, "en")[0]]
+    assert said("CHAR", ",") == ["comma"] and said("CHAR", "a") == ["A"] and said("CHAR", "space") == ["space"]
+    assert said("KEY", "shift_a") == ["shift a"] and said("SPEAK", "<speak>...</speak>") == ["dot, dot, dot"]
+    assert said("SPEAK", "a < b") == ["a < b"]
+
+
+def test_orca_on_and_off(tmp_path):
+    env = {**os.environ, "HOME": str(tmp_path), "XDG_DATA_HOME": "", "PATH": f"{sys.prefix}/bin:{tmp_path}"}
+    exe = tmp_path / "r4u"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    run = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "orca", *a], env=env, capture_output=True, text=True, check=True).stdout
+    run("on")
+    script = tmp_path / ".local/libexec/speech-dispatcher-modules/sd_read4u"
+    assert script.read_text() == f"#!/bin/sh\nexec {exe} orca module\n" and os.access(script, os.X_OK) and run() == "on\n"
+    run("off")
+    assert not script.exists() and run() == "off\n"

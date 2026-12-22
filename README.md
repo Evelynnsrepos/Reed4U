@@ -200,6 +200,7 @@ r4u setup                      # the settings window: clone a voice, choose who 
 | `r4u speed [1.5\|+\|-]` | Reading speed, 0.5 to 4 |
 | `r4u sleep [30\|end\|off]` | Stop after 30 minutes, or at the end of the chapter; `r4u resume` goes on there |
 | `r4u pronounce WORD SPOKEN` | Say a word your way (`--remove` forgets it, no word lists them) |
+| `r4u orca [on\|off]` | Offer Read4U's voices to Orca (Linux) |
 | `r4u use [NAME]` | List the voices, or switch the hotkey voice now |
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
@@ -255,6 +256,17 @@ Nix flake), switch it off, or turn on the focus mode, which darkens everything b
 
 Single words are marked for English Kokoro voices. The other voices don't report their timing, so there you see
 the sentence.
+
+## With Orca and other screen readers
+
+`r4u orca on` adds Read4U to the voices of Speech Dispatcher (0.12 or newer), which Orca, Firefox and others speak
+through. Log out and in, then choose **read4u** in Orca's preferences under **Voice**, or try
+`spd-say -o read4u Hello`. `r4u orca off` takes it out again.
+
+Speed and volume come from the screen reader, words you taught Read4U to say count here too. The first words after
+a login take several seconds, because the voice loads only when something uses it. Pitch settings have no effect, and
+a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists modules with `AddModule`, add
+`AddModule "read4u" "sd_read4u" ""` there.
 
 ## Voices and cloning
 

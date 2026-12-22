@@ -26,6 +26,7 @@ USAGE = """usage:
   r4u speed [1.5 | + | -]                    reading speed, 0.5 to 4
   r4u sleep [30 | end | off]                 stop after so many minutes, or at the end of the chapter; resume goes on
   r4u pronounce [WORD [SPOKEN | --remove]]   say a word your way: r4u pronounce niri neary; no WORD: list them
+  r4u orca [on | off]   Linux: offer Read4U's voices to Orca and other screen readers (Speech Dispatcher)
   r4u look              hover to read: a glass box follows the text under the pointer, click reads it
                         (shift+click: from there on), Esc closes. Needs grim, tesseract and quickshell
   r4u caption [on|off]  a strip with the sentence being read: show it now, or always (or never) with the hotkey
@@ -423,6 +424,9 @@ def main(argv=None):
         return
     if cmd == "pronounce":
         return pronounce(args[1:])
+    if cmd == "orca":
+        from . import orca
+        return orca.main(args[1:])
     if cmd == "sleep":
         return sleep(args[1] if len(args) > 1 else None)
     if cmd == "speed":

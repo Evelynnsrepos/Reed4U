@@ -90,7 +90,7 @@ class KokoroEngine:
         from kokoro import KPipeline
         lang = lang or voice[0]  # af_* American, bf_* British, ef_* Spanish, ...
         try:
-            self.pipe = KPipeline(lang_code=lang, model=self._models.get(device, True),
+            self.pipe = KPipeline(lang_code=lang, repo_id="hexgrad/Kokoro-82M", model=self._models.get(device, True),
                                   device=None if device == "auto" else device)
         except ImportError as e:
             extra = {"j": "ja", "z": "zh"}.get(lang)
