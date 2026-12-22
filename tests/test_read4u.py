@@ -296,3 +296,18 @@ def test_padded_decode_keeps_the_exact_output():
         z = torch.rand(1, 2, n)
         assert torch.equal(_padded(decode)(z), z.repeat_interleave(4, -1))
     assert seen == [128, 128, 128, 256]
+
+
+def test_switch_voice_and_device_in_the_moment(tmp_path):
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state")}
+    r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", *a], env=env, capture_output=True, text=True)
+    assert "* auto" in r4u("device").stdout
+    assert r4u("device", "cpu").returncode == 0 and "* cpu" in r4u("device").stdout
+    assert r4u("device", "warp").returncode != 0
+    assert r4u("use", "kokoro:bf_emma").returncode == 0
+    assert "* kokoro:bf_emma" in r4u("use").stdout
+    assert r4u("use", "nobody").returncode != 0
+    from read4u import config
+    text = (tmp_path / "read4u" / "config.toml").read_text()
+    assert 'device = "cpu"' in text and 'live = "kokoro:bf_emma"' in text
+    assert config.voice("live", config.load() | {"device": "cpu"})["device"] == "cpu"

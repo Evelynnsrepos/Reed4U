@@ -67,6 +67,7 @@ def state() -> dict:
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
         "passages": PASSAGES,
         "config": str(config.path()),
+        "device": cfg.get("device", "auto"),
     }
 
 
@@ -126,7 +127,10 @@ def delete_voice(req: dict) -> dict:
 
 def set_profiles(req: dict) -> dict:
     cfg = config.load()
-    for lang, chosen in req["profiles"].items():
+    device = req.get("device")
+    if device is not None and device not in config.DEVICES:
+        raise ValueError("Unknown device.")
+    for lang, chosen in req.get("profiles", {}).items():
         for profile, label in chosen.items():
             if lang not in PASSAGES or profile not in ("live", "studio"):
                 raise ValueError("Unknown setting.")
@@ -134,7 +138,9 @@ def set_profiles(req: dict) -> dict:
                 raise ValueError(f"There is no voice called {label}.")
 
     def change(doc):
-        for lang, chosen in req["profiles"].items():
+        if device is not None:
+            doc["device"] = device
+        for lang, chosen in req.get("profiles", {}).items():
             # English is the top level of the file, unless someone wrote a [lang.en] table by hand
             target = doc if lang == "en" and "en" not in doc.get("lang", {}) else _table(_table(doc, "lang"), lang)
             for profile, label in chosen.items():

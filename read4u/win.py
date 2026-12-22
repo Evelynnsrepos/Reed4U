@@ -125,7 +125,7 @@ def tray(args: list[str]):
     import subprocess
     import pystray
     from PIL import Image, ImageDraw
-    from . import cli
+    from . import cli, config, ui
 
     def act(cmd):
         try:
@@ -140,6 +140,28 @@ def tray(args: list[str]):
 
     def setup():
         subprocess.Popen([sys.executable, "-m", "read4u.cli", "setup"], creationflags=0x08000000)  # no console
+
+    def pick(req):  # quick switch, same as `r4u use` / `r4u device`
+        def go():
+            try:
+                ui.set_profiles(req)
+            except (ValueError, SystemExit) as e:
+                icon.notify(str(e), "Read4U")
+            icon.update_menu()
+        return go
+
+    def now(key):
+        cfg = config.load()
+        return cfg.get("device", "auto") if key == "device" else config.label("live", cfg, "en")
+
+    def voices():
+        return [item(v, pick({"profiles": {"en": {"live": v}}}), checked=lambda _, v=v: now("voice") == v, radio=True)
+                for v in config.load()["voices"]]
+
+    def devices():
+        names = {"auto": "Automatic", "gpu": "Graphics card", "cpu": "Processor (keeps the graphics card free)"}
+        return [item(names[d], pick({"device": d}), checked=lambda _, d=d: now("device") == d, radio=True)
+                for d in config.DEVICES]
 
     def quit_(icon_):
         try:
@@ -161,6 +183,8 @@ def tray(args: list[str]):
         item("Resume", lambda: act("resume")),
         item("Stop", lambda: act("stop")),
         pystray.Menu.SEPARATOR,
+        item("Hotkey voice", pystray.Menu(voices)),
+        item("Voices run on", pystray.Menu(devices)),
         item("Voices and cloning…", setup),
         item("Quit", quit_)))
     threading.Thread(target=run_hotkeys, args=(act,), daemon=True).start()

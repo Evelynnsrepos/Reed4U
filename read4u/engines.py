@@ -40,9 +40,10 @@ class KokoroEngine:
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
 
-    def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, **_):
+    def __init__(self, voice: str = "af_heart", speed: float = 1.0, lang: str | None = None, device: str = "auto", **_):
         from kokoro import KPipeline
-        self.pipe = KPipeline(lang_code=lang or voice[0])  # af_* American, bf_* British, ...
+        self.pipe = KPipeline(lang_code=lang or voice[0],  # af_* American, bf_* British, ...
+                              device=None if device == "auto" else device)
         self.voice, self.speed = voice, speed
 
     def synth(self, sentence: str) -> np.ndarray:
@@ -92,12 +93,13 @@ class VoxCPMEngine:
     style = "a calm, warm female narrator" designs a voice from words (no clip needed)."""
 
     def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
-                 model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, seed: int = 42, **_):
+                 model: str = "openbmb/VoxCPM2", steps: int = 10, cfg: float = 2.0, seed: int = 42,
+                 device: str = "auto", **_):
         import torch
         from voxcpm import VoxCPM
-        rocm = bool(torch.version.hip) and torch.cuda.is_available()
+        rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
         # torch.compile gains nothing on ROCm and adds two minutes to loading
-        self.model = VoxCPM.from_pretrained(model, load_denoiser=False, optimize=not rocm)
+        self.model = VoxCPM.from_pretrained(model, load_denoiser=False, optimize=not rocm, device=device)
         if rocm:
             self._tune_for_rocm(self.model.tts_model)
         self.rate = self.model.tts_model.sample_rate
