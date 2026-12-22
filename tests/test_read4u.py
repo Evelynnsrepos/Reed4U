@@ -736,6 +736,19 @@ def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
     assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400
 
 
+def test_flatpak_saves_without_a_music_folder(tmp_path, monkeypatch):
+    from read4u import parts, ui
+    monkeypatch.setattr(ui.shutil, "which", lambda name: None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert ui.music() == tmp_path / "Music"
+    monkeypatch.setattr(parts, "FLATPAK", True)
+    assert ui.music() == tmp_path / "data"
+    (tmp_path / "Music").mkdir()
+    assert ui.music() == tmp_path / "Music"
+
+
 def test_tells_languages_apart():
     from read4u.textprep import language
     for lang, text in {
@@ -1091,10 +1104,15 @@ def test_a_button_adds_cloning(setup_page, tmp_path, monkeypatch):
 
 
 def test_parts_without_nix_come_from_uv(monkeypatch):
+    from pathlib import Path
     from read4u import parts
     monkeypatch.delenv("READ4U_RUN", raising=False)
     monkeypatch.setattr(parts, "_uv", lambda: "uv")
     assert parts._command(["voxcpm"]) == ["uv", "pip", "install", "--python", sys.executable, "voxcpm>=2.0.3"]
+    monkeypatch.setattr(parts, "FLATPAK", True)
+    monkeypatch.setattr(parts, "__file__", str(Path(parts.__file__).parent.parent / "parts.py"))  # where pyproject.toml is
+    assert parts._command(["voxcpm"])[1:5] == ["-m", "pip", "install", "--user"] and parts._command(["voxcpm"])[-1] == "voxcpm>=2.0.3"
+    monkeypatch.setattr(parts, "FLATPAK", False)
     monkeypatch.setattr(parts, "_uv", lambda: None)
     assert parts.available() == {}
 

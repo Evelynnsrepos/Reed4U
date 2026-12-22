@@ -1,0 +1,85 @@
+# Builds the installers and tries them on a clean computer. Nothing is published: they are files of the run,
+# kept for 14 days.
+name: Installers
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/installers.yml", "windows/**", "flatpak/**", "read4u/**", "pyproject.toml", "uv.lock", "tests/try_installed.py"]
+permissions:
+  contents: read
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build
+        shell: pwsh
+        run: |
+          Copy-Item (Get-Command uv).Source windows\uv.exe
+          uv run --no-project --with pillow python -c "import runpy; runpy.run_path('read4u/win.py')['picture']().save('windows/read4u.ico', sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp windows\setup.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v7
+        with: { name: Read4U-Windows, path: dist/Read4U-Setup.exe, retention-days: 14 }
+      - name: Install it
+        shell: pwsh
+        run: |
+          Start-Process dist\Read4U-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\Read4U"
+          Get-Content $app\install.log -Tail 15
+          if (!(Test-Path "$app\venv\Scripts\r4u.exe")) { exit 1 }
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Read4U.lnk")) { exit 1 }
+      - name: Use it
+        shell: pwsh
+        env:
+          PYTHONSAFEPATH: 1  # the installed code, not this folder's
+          READ4U_LOG: ${{ runner.temp }}\read4u.log
+        run: python tests\try_installed.py --clone "$env:LOCALAPPDATA\Programs\Read4U\venv\Scripts\pythonw.exe" -m read4u.cli
+      - name: What went wrong
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Content "${{ runner.temp }}\read4u.log" -Tail 80 -ErrorAction SilentlyContinue
+          Get-Process python, pythonw, uv -ErrorAction SilentlyContinue | Format-Table Id, StartTime, Path -AutoSize
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+          exit 0
+      - name: Remove it
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Read4U"
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 10
+          if (Test-Path "$app\venv") { exit 1 }
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      APP: io.github.evelynnsrepos.Read4U
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc  # room for torch
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true  # flatpak's sandbox needs it
+          sudo apt-get update -q && sudo apt-get install -qy flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          uv run --no-project --with packaging python flatpak/flatpak_sources.py
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean --repo=repo build-dir flatpak/$APP.yml
+          mkdir -p dist
+          flatpak build-bundle repo dist/Read4U.flatpak $APP --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          rm -rf build-dir repo .flatpak-builder
+          ls -lh dist
+      - uses: actions/upload-artifact@v7
+        with: { name: Read4U-Linux, path: dist/Read4U.flatpak, retention-days: 14 }
+      - name: Install it
+        run: flatpak install --user -y dist/Read4U.flatpak
+      - name: Use it
+        run: python3 tests/try_installed.py --clone flatpak run --env=READ4U_PAGE=47831:try --env=READ4U_NO_AUDIO=1 $APP

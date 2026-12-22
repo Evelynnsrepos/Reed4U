@@ -7,6 +7,8 @@ license = "MIT"
 requires-python = ">=3.11,<3.13"  # kokoro supports up to 3.12; tomllib needs 3.11
 dependencies = [
   "kokoro>=0.9.4",
+  # Kokoro's English would get this with pip on first use, which uv's environments don't have. Its 3.8 goes with spacy's
+  "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
   "numpy",
   "sounddevice",
   "pymupdf",

@@ -413,7 +413,10 @@ def music() -> Path:
         found = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True).stdout.strip()
         if found and Path(found) != Path.home():  # that is its answer when none is set
             return Path(found)
-    return Path.home() / "Music"
+    folder = Path.home() / "Music"
+    if parts.FLATPAK and not os.access(folder, os.W_OK):  # it may only write to a music folder the desktop has set
+        return Path(os.environ["XDG_DATA_HOME"])
+    return folder
 
 
 def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, str]:
@@ -553,4 +556,7 @@ def main(files: list[str] = ()):
     if server.restart:
         run = [os.environ["READ4U_RUN"]] if os.environ.get("READ4U_RUN") else [sys.executable, "-m", "read4u.cli"]
         env = {**os.environ, "READ4U_PAGE": f"{server.server_address[1]}:{token}"}
-        os.execve(run[0], [*run, "setup"], env)
+        if sys.platform == "win32":  # exec is a new process there too, but breaks paths with spaces and hides errors
+            subprocess.Popen([*run, "setup"], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            os.execve(run[0], [*run, "setup"], env)

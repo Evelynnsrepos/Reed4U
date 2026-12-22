@@ -8,3 +8,7 @@ build-dir/
 flatpak/python3-deps.json
 flatpak/python3-deps-rocm.json
 flatpak/python3.12.json
+/dist/
+/repo/
+/windows/uv.exe
+/windows/read4u.ico

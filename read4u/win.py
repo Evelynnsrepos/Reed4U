@@ -114,6 +114,17 @@ def autostart(on: bool):
                 pass
 
 
+def picture():
+    """The icon: three sound bars."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (64, 64))
+    d = ImageDraw.Draw(img)
+    d.ellipse((4, 4, 60, 60), fill=(167, 243, 201, 255))
+    for i, h in enumerate((14, 30, 22)):
+        d.rounded_rectangle((18 + i * 11, 32 - h // 2, 25 + i * 11, 32 + h // 2), 3, fill=(21, 19, 27, 255))
+    return img
+
+
 def tray(args: list[str]):
     """Tray icon + hotkeys: what the niri binds and the Noctalia/MRTHN-SHL button do on Linux."""
     if sys.platform != "win32":
@@ -124,7 +135,6 @@ def tray(args: list[str]):
         return
     import subprocess
     import pystray
-    from PIL import Image, ImageDraw
     from . import cli, config, ui
 
     def act(cmd, **kw):
@@ -170,13 +180,8 @@ def tray(args: list[str]):
             pass
         icon_.stop()
 
-    img = Image.new("RGBA", (64, 64))
-    d = ImageDraw.Draw(img)
-    d.ellipse((4, 4, 60, 60), fill=(167, 243, 201, 255))
-    for i, h in enumerate((14, 30, 22)):  # three sound bars
-        d.rounded_rectangle((18 + i * 11, 32 - h // 2, 25 + i * 11, 32 + h // 2), 3, fill=(21, 19, 27, 255))
     item = pystray.MenuItem
-    icon = pystray.Icon("read4u", img, "Read4U  (Win+Shift+R: read selection)", pystray.Menu(
+    icon = pystray.Icon("read4u", picture(), "Read4U  (Win+Shift+R: read selection)", pystray.Menu(
         # no "Read selection" here: clicking the tray takes the focus, so there is nothing to copy
         item("Read clipboard", lambda: act("clip"), default=True),
         item("Pause", lambda: act("pause")),

@@ -18,7 +18,7 @@ finish-args:
   - --share=network             # voice models download once; the daemon listens on 127.0.0.1 only
   - --device=all                # ROCm needs /dev/kfd as well as the render node
   - --filesystem=home:ro        # read the PDFs and text files you point it at
-  - --filesystem=xdg-music      # r4u bench writes WAVs there
+  - --filesystem=xdg-music:create   # saved MP3s, and WAVs of r4u bench
 cleanup:
   - /include
   - /lib/pkgconfig

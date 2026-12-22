@@ -11,11 +11,11 @@ command: r4u
 finish-args:
   # Wayland only: xclip needs libXmu, which the runtime doesn't have
   - --socket=wayland            # wl-paste: the highlighted text
-  - --socket=pulseaudio         # speech out (PipeWire's pulse socket)
+  - --socket=pulseaudio         # speech out, microphone for voice cloning (PipeWire's pulse socket)
   - --own-name=org.mpris.MediaPlayer2.read4u   # media keys
   - --share=network             # voice models download once; the daemon listens on 127.0.0.1 only
   - --filesystem=home:ro        # read the PDFs and text files you point it at
-  - --filesystem=xdg-music      # r4u bench can write WAVs there
+  - --filesystem=xdg-music:create   # saved MP3s, and WAVs of r4u bench
 cleanup:
   - /include
   - /lib/pkgconfig
@@ -41,7 +41,16 @@ modules:
     build-commands:
       # the package itself, no build backend needed; r4u runs it as a module
       - cp -r read4u /app/lib/python3.12/site-packages/
-      - printf '#!/bin/sh\nexec /app/bin/python3.12 -m read4u.cli "$@"\n' > /app/bin/r4u && chmod 755 /app/bin/r4u
+      - cp pyproject.toml /app/lib/python3.12/site-packages/read4u/   # what read4u/parts.py can add
+      # parts added in the window (voice cloning) go to the app's data folder, because /app can't change
+      - |
+        cat > /app/bin/r4u <<'EOF'
+        #!/bin/sh
+        export PYTHONUSERBASE="$XDG_DATA_HOME/python"
+        export PYTHONSAFEPATH=1   # not the code of a read4u folder it happens to be started in
+        exec /app/bin/python3.12 -m read4u.cli "$@"
+        EOF
+        chmod 755 /app/bin/r4u
       - install -Dm644 flatpak/io.github.evelynnsrepos.Read4U.desktop -t /app/share/applications
       - install -Dm644 flatpak/io.github.evelynnsrepos.Read4U.metainfo.xml -t /app/share/metainfo
       - install -Dm644 flatpak/io.github.evelynnsrepos.Read4U.svg -t /app/share/icons/hicolor/scalable/apps
