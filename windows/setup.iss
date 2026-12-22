@@ -74,8 +74,9 @@ procedure StopRead4U;  // Windows can't replace or delete the files of a running
 var
   Code: Integer;
 begin
-  Exec('powershell.exe', '-NoProfile -Command "Get-Process python,pythonw,uv -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' +
-    ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // sysnative: Setup is a 32-bit program, and the 32-bit PowerShell can't see the paths of 64-bit programs
+  Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -Command "Get-Process python,pythonw,uv -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' +
+    ExpandConstant('{app}') + '\*'' } | Stop-Process -Force -PassThru | Wait-Process -Timeout 10"', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
