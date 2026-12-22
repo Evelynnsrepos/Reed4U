@@ -1,6 +1,7 @@
 """~/.config/read4u/config.toml (Windows: %APPDATA%\\read4u\\config.toml). Example:
 
     live = "kokoro"          # hotkey and shell: must start fast
+    device = "auto"          # auto (GPU when there is one), gpu or cpu; `r4u device cpu` switches
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
     [voices.kokoro]
@@ -21,7 +22,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-DEFAULT = {"live": "kokoro", "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
+DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
+DEFAULT = {"live": "kokoro", "device": "auto", "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"}},
            "lang": {"de": {"live": "voxcpm", "studio": "voxcpm"}}}
 
 
@@ -51,8 +53,11 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
     cfg = cfg or load()
     name = label(name, cfg, lang)
     engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
+    device = DEVICES.get(str(cfg.get("device", "auto")), "auto")
     if value:
-        return {"engine": engine, {"kokoro": "voice", "voxcpm": "style", "chatterbox": "variant"}.get(engine, "voice"): value}
-    if name not in cfg["voices"]:
+        v = {"engine": engine, {"kokoro": "voice", "voxcpm": "style", "chatterbox": "variant"}.get(engine, "voice"): value}
+    elif name in cfg["voices"]:
+        v = dict(cfg["voices"][name])
+    else:
         raise SystemExit(f"r4u: no voice {name!r} in {path()}")
-    return dict(cfg["voices"][name])
+    return v if device == "auto" else {"device": device, **v}  # a voice may pin its own device

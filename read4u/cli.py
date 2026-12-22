@@ -19,6 +19,8 @@ USAGE = """usage:
   r4u stop | pause | resume | status | quit
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
                         Win+Ctrl+Shift+R clipboard); --autostart starts it at login
+  r4u use [VOICE] [--studio] [--lang de]   switch the hotkey (or audiobook) voice; no VOICE: list them
+  r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
   r4u setup             clone your voice and choose who reads what (opens in the browser)
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
@@ -64,6 +66,31 @@ def toggle(text_fn) -> dict:
 
 def _opt(args: list[str], flag: str, default=None):
     return args[args.index(flag) + 1] if flag in args else default
+
+
+def use(args: list[str]):
+    """Switch voices or the device in the moment: `r4u use VOICE [--studio] [--lang de]`, `r4u device gpu`.
+    Without a value it lists the choices and marks the current one."""
+    from . import config, ui
+    cfg, lang = config.load(), _opt(args, "--lang", "en")
+    rest = [a for a in args[1:] if not a.startswith("--") and a != _opt(args, "--lang")]
+    if args[0] == "device":
+        if not rest:
+            print("\n".join(("* " if d == cfg.get("device", "auto") else "  ") + d for d in config.DEVICES))
+            return
+        req = {"device": rest[0]}
+    else:
+        profile = "studio" if "--studio" in args else "live"
+        if not rest:
+            now = config.label(profile, cfg, lang)
+            choices = list(cfg["voices"]) + (ui.state()["builtin"] if lang == "en" else [])
+            print("\n".join(("* " if v == now else "  ") + v for v in choices))
+            return
+        req = {"profiles": {lang: {profile: rest[0]}}}
+    try:
+        ui.set_profiles(req)  # validates, writes config.toml and restarts the daemon with it
+    except ValueError as e:
+        raise SystemExit(f"r4u: {e}")
 
 
 def _engine(label: str, lang: str = "en"):
@@ -196,6 +223,8 @@ def main(argv=None):
         return
     if cmd == "synth":
         return synth(args[1:])
+    if cmd in ("use", "device"):
+        return use(args)
     if cmd == "setup":
         from . import ui
         return ui.main()
