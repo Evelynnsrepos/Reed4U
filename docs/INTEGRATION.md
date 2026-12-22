@@ -21,7 +21,7 @@ An app offers both and remembers the choice:
 
 | Command | What it does |
 | --- | --- |
-| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `voices` (`[{label, engine, clone}]`), `builtin` (more voice labels), `profiles` (`{en: {live, studio}, de: {...}}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
+| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `voices` (`[{label, engine, clone}]`), `builtin` (more voice labels), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
 | `r4u use` | Lists the hotkey voices, `* ` before the current one. |
 | `r4u use LABEL [--studio] [--lang de]` | Sets the hotkey (or, with `--studio`, audiobook) voice. Exit code 1 + message on stderr for an unknown voice. |
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
@@ -29,10 +29,17 @@ An app offers both and remembers the choice:
 | `r4u threads [N]` | Prints or sets how many processor threads voices may use, 0 to 256 (0 = automatic). |
 | `r4u setup` | Opens Read4U's own settings window: cloning, voices, who reads what. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle` or `speaking: …`. |
+| `r4u next` / `back` / `speed [N\|+\|-]` | Skip a sentence, go back one, print or set the reading speed (0.5 to 4). |
+| `r4u follow` | One line of JSON per change until the reading ends: `{speaking, paused, current, i, n, word, speed, title, sleep, queue}`. `i` of `n` is the sentence, `word` the number of the word in `current` split at spaces (null when the voice has no word timing), `sleep` the minutes left, `end` or null, `queue` the titles waiting. |
+| `r4u FILE\|LINK\|TEXT [--start]` | Read a PDF, EPUB, Word, HTML or text file or a web page; goes on where it stopped, `--start` starts over. |
+| `r4u add FILE\|LINK\|TEXT\|sel\|clip` / `r4u queue [next\|clear]` | Read it next / print the queue, skip to the next one, empty it. |
+| `r4u save FILE\|LINK\|TEXT OUT.mp3 [--voice LABEL] [--lang de] [--force]` | Save as audio (mp3, ogg, opus, flac, wav). |
+| `r4u sleep [MINUTES\|end\|off]` | Print or set the sleep timer. It pauses, so `resume` goes on there. |
+| `r4u pronounce [WORD [SPOKEN\|--remove]]` | List, print, set or forget how a word is said. |
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
-| `r4u extract BOOK.pdf` | `{title, lang, chapters: [{title, sentences}]}` as JSON. |
+| `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. |
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
-`pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `info`,
-`use`, `device`, `quality` and `threads` never do, so polling them is cheap.
+`pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `next`,
+`back`, `speed`, `info`, `use`, `device`, `quality` and `threads` never do, so polling them is cheap.

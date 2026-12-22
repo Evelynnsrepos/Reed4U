@@ -127,12 +127,12 @@ def tray(args: list[str]):
     from PIL import Image, ImageDraw
     from . import cli, config, ui
 
-    def act(cmd):
+    def act(cmd, **kw):
         try:
             if cmd in ("sel", "clip"):
                 reply = cli.toggle(lambda: selection() if cmd == "sel" else (get_clipboard() or ""))
             else:
-                reply = cli.request(cmd)
+                reply = cli.request(cmd, **kw)
             if not reply.get("ok") and reply.get("error"):
                 icon.notify(reply["error"], "Read4U")
         except Exception as e:  # a hotkey must never kill the tray
@@ -182,6 +182,12 @@ def tray(args: list[str]):
         item("Pause", lambda: act("pause")),
         item("Resume", lambda: act("resume")),
         item("Stop", lambda: act("stop")),
+        item("Next sentence", lambda: act("next")),
+        item("Previous sentence", lambda: act("back")),
+        item("Sleep timer", pystray.Menu(
+            item("In 15 minutes", lambda: act("sleep", after=15)), item("In 30 minutes", lambda: act("sleep", after=30)),
+            item("In an hour", lambda: act("sleep", after=60)), item("At the end of the chapter", lambda: act("sleep", after="end")),
+            item("Off", lambda: act("sleep", after="off")))),
         pystray.Menu.SEPARATOR,
         item("Hotkey voice", pystray.Menu(voices)),
         item("Voices run on", pystray.Menu(devices)),

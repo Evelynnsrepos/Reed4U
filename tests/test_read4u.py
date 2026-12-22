@@ -332,7 +332,9 @@ def test_look_groups_ocr_words_into_paragraphs():
         "5\t1\t3\t1\t1\t1\t10\t80\t60\t14\t20\tnoise",  # too unsure
         "5\t1\t4\t1\t1\t1\t10\t100\t70\t14\t88\tHallo \"Welt\"",
     ]
-    assert look.paragraphs("\n".join([head] + rows)) == [
+    found = look.paragraphs("\n".join([head] + rows))
+    assert found[1].pop("words") == [[10, 100, 70, 14, 'Hallo "Welt"', 1]] and len(found[0].pop("words")) == 4
+    assert found == [
         {"x": 10, "y": 20, "w": 180, "h": 28, "text": "The quick continued"},
         {"x": 10, "y": 100, "w": 70, "h": 14, "text": 'Hallo "Welt"'},
     ]
@@ -375,6 +377,450 @@ def test_themes_resolve_safely(tmp_path, monkeypatch):
     assert t["radius"] == 6 and t["font"] == "Inter" and t["light"] == t["dark"]
 
 
+def test_stretch_changes_the_tempo_not_the_pitch():
+    import numpy as np
+    from read4u.engines import stretch
+    rate = 24000
+    t = np.arange(rate * 2) / rate
+    tone = (np.sin(2 * np.pi * 180 * t) * .5).astype(np.float32)
+    for speed in (.5, .8, 1.7, 3):
+        out = stretch(tone, speed, rate)
+        assert abs(len(out) - len(tone) / speed) < 2
+        mid = out[len(out) // 4:-len(out) // 4]
+        peak = np.argmax(np.abs(np.fft.rfft(mid * np.hanning(len(mid))))) * rate / len(mid)
+        assert abs(peak - 180) < 3
+        assert .3 < np.sqrt(np.mean(mid ** 2)) < .4  # no holes, no doubling (a 0.5 sine has 0.354)
+    assert len(stretch(tone[:100], 2, rate)) == 100
+
+
+def _wait(check, seconds=5):
+    end = time.time() + seconds
+    while time.time() < end:
+        if check(request("status")):
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_skip_back_pause_and_speed(running_daemon):
+    long = " ".join(f"Number {i} " + "word " * 40 + "ends." for i in range(6))  # about 1.7 s each
+    request("say", text=long, title="Notes")
+    assert request("status")["title"] == "Notes"
+    request("next")
+    request("next")
+    assert _wait(lambda s: s["i"] == 2 and s["current"].startswith("Number 2"))
+    request("back")
+    assert _wait(lambda s: s["i"] == 1 and s["current"].startswith("Number 1"))
+    request("pause")
+    assert request("status")["paused"]
+    request("next")  # moves, and stays paused
+    assert request("status")["paused"] and request("status")["i"] == 2
+    time.sleep(2.2)
+    assert request("status")["i"] == 2
+    request("resume")
+    assert not request("status")["paused"]
+    request("speed", speed=9)
+    assert request("status")["speed"] == 4 and request("status")["i"] == 2
+    for _ in range(9):
+        request("next")
+    assert _wait(lambda s: not s["speaking"] and s["current"] == "")
+    request("back")  # nothing to skip: harmless
+    assert not request("status")["speaking"]
+
+
+def test_speed_command_is_kept(tmp_path):
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state")}
+    r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "speed", *a], env=env, capture_output=True, text=True)
+    assert r4u().stdout == "1\n"
+    assert r4u("1.5").returncode == r4u("+").returncode == 0 and r4u().stdout == "1.6\n"
+    assert r4u("99").returncode == 0 and r4u().stdout == "4\n"
+    assert r4u("fast").returncode != 0
+    assert not (tmp_path / "state").exists()  # does not start the daemon
+
+
+def test_reading_a_pdf_leaves_out_running_heads(tmp_path):
+    from read4u import sources
+    pdf = tmp_path / "book.pdf"
+    _make_pdf(pdf, ["First page text.", "Second page text.", "Third page text.", "Fourth page text."])
+    text = sources.read_file(str(pdf))
+    assert "running head" not in text and sentences(text) == [f"{n} page text." for n in ("First", "Second", "Third", "Fourth")]
+    assert sentences(sources.read_file(str(pdf), "2-3")) == ["Second page text.", "Third page text."]
+    assert sentences(sources.read_file(str(pdf), "4")) == ["Fourth page text."]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("dbus-run-session"), reason="needs dbus")
+def test_media_keys(tmp_path):
+    import shutil
+    script = '''
+import time, subprocess, sys
+from read4u import cli
+call = lambda *a: subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.mpris.MediaPlayer2.read4u",
+    "/org/mpris/MediaPlayer2", *a], capture_output=True, text=True).stdout
+get = lambda p: call("org.freedesktop.DBus.Properties.Get", "string:org.mpris.MediaPlayer2.Player", "string:" + p)
+cli.request("status")
+cli.request("say", text=("word " * 60 + "end. ") * 5, title="Notes")
+for _ in range(50):
+    if "Playing" in get("PlaybackStatus"): break
+    time.sleep(.1)
+assert "Notes" in get("Metadata")
+call("org.mpris.MediaPlayer2.Player.PlayPause")
+assert cli.request("status")["paused"] and "Paused" in get("PlaybackStatus")
+call("org.mpris.MediaPlayer2.Player.Next")
+assert cli.request("status")["i"] == 1
+call("org.mpris.MediaPlayer2.Player.Stop")
+assert not cli.request("status")["speaking"]
+cli.request("quit")
+print("fine")
+'''
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path),
+           "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
+    r = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=30)
+    assert r.stdout.endswith("fine\n"), r.stdout + r.stderr
+
+
+def test_look_finds_spoken_words_on_the_screen():
+    from read4u import look
+    para = lambda n, *words: {"words": [[10 * i, 20 * line, 8, 12, w, line] for i, (w, line) in enumerate(words)]}
+    paras = [para(0, ("See", 1), ("e.g.", 1), ("con-", 1), ("tinued", 2), ("text.", 2), ("Bye.", 2)), para(1, ("Next", 1), ("one.", 1))]
+    got = look.locate(["See for example continued text.", "Bye.", "Next one."], paras)
+    assert [s["para"] for s in got] == [0, 0, 1]
+    assert [len(s["words"]) for s in got] == [5, 1, 2]
+    assert got[0]["words"][0] == [0, 20, 8, 12] and got[0]["words"][4] == [40, 40, 8, 12]
+    assert got[0]["lines"] == [[0, 20, 28, 12], [30, 40, 18, 12]]
+    assert got[2]["lines"] == [[0, 20, 18, 12]]
+    assert look.locate(["Extra."], [{"words": []}]) == []
+
+
+def test_follow_reports_each_word(running_daemon):
+    from read4u.cli import follow
+    request("say", text="one two three four five six seven eight nine ten " * 4 + "end.")
+    seen = [s["word"] for s in follow() if s.get("speaking") and s["word"] is not None]
+    assert seen == sorted(seen) and len(set(seen)) > 8 and seen[-1] == 40
+
+
+def test_reading_settings_are_checked(setup_page):
+    from read4u import config
+    call, home = setup_page
+    assert call("/api/reading", {"speed": 1.5, "caption": False, "font": "OpenDyslexic", "text_size": 30})[0] == 200
+    cfg = config.load()
+    assert (cfg["speed"], cfg["caption"], cfg["font"], cfg["text_size"]) == (1.5, False, "OpenDyslexic", 30)
+    for bad in ({"speed": 9}, {"speed": True}, {"font": "x; }"}, {"live": "nobody"}, {"text_size": 500}):
+        assert call("/api/reading", bad)[0] == 400
+    assert json.loads(call("/api/state")[1])["font"] == "OpenDyslexic"
+
+
+def _make_epub(path, drm=False):
+    import zipfile
+    page = lambda body: f"<html><head><title>x</title><style>p{{}}</style></head><body>{body}</body></html>"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                   '<rootfile full-path="OEBPS/book.opf"/></rootfiles></container>')
+        items = "".join(f'<item id="c{i}" href="text/c%20{i}.xhtml" media-type="application/xhtml+xml"/>' for i in (1, 2, 3))
+        z.writestr("OEBPS/book.opf", '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                   f'<dc:title>Two Tales</dc:title></metadata><manifest>{items}<item id="nav" href="nav.xhtml" properties="nav" '
+                   'media-type="application/xhtml+xml"/></manifest><spine><itemref idref="nav"/>'
+                   '<itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/></spine></package>')
+        z.writestr("OEBPS/nav.xhtml", page('<nav><a href="text/c%201.xhtml#top">The <b>First</b></a><a href="text/c%203.xhtml">The Second</a></nav>'))
+        z.writestr("OEBPS/text/c 1.xhtml", page('<h1>The First</h1><p>It be<em>gan</em>.<sup>1</sup></p><script>no()</script><p>Then <br/>more.</p>'))
+        z.writestr("OEBPS/text/c 2.xhtml", page("<p>It went on.</p>"))
+        z.writestr("OEBPS/text/c 3.xhtml", page("<h1>The Second</h1><p>The end &amp; all.</p>"))
+        if drm:
+            z.writestr("META-INF/rights.xml", "<rights/>")
+
+
+def test_epub_chapters(tmp_path):
+    from read4u import sources
+    _make_epub(tmp_path / "b.epub")
+    title, chapters = sources.book(str(tmp_path / "b.epub"))
+    assert title == "Two Tales" and [c["title"] for c in chapters] == ["The First", "The Second"]
+    assert sentences(chapters[0]["text"]) == ["The First", "It began.", "Then more.", "It went on."]
+    assert sentences(chapters[1]["text"]) == ["The Second", "The end & all."]
+    _make_epub(tmp_path / "locked.epub", drm=True)
+    with pytest.raises(SystemExit, match="DRM"):
+        sources.book(str(tmp_path / "locked.epub"))
+    (tmp_path / "bad.epub").write_text("nope")
+    with pytest.raises(SystemExit):
+        sources.book(str(tmp_path / "bad.epub"))
+
+
+def test_word_file(tmp_path):
+    import zipfile
+    from read4u import sources
+    p = lambda text, style="": f'<w:p><w:pPr>{style and f"""<w:pStyle w:val="{style}"/>"""}</w:pPr><w:r><w:t>{text[:3]}</w:t></w:r><w:r><w:t>{text[3:]}</w:t></w:r></w:p>'
+    with zipfile.ZipFile(tmp_path / "a.docx", "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                   + p("Before it.") + p("Teil Eins", "berschrift1") + p("Hello there.") + p("Bye.") + "</w:body></w:document>")
+    title, chapters = sources.book(str(tmp_path / "a.docx"))
+    assert title == "a" and [c["title"] for c in chapters] == ["Start", "Teil Eins"]
+    assert sentences(chapters[1]["text"]) == ["Hello there.", "Bye."]
+    (tmp_path / "x.bin").write_bytes(b"\0\1\2")
+    with pytest.raises(SystemExit, match="can't read .bin"):
+        sources.book(str(tmp_path / "x.bin"))
+
+
+def test_web_page_without_its_menus(tmp_path):
+    import http.server
+    import threading
+    from read4u import sources
+    body = " ".join(["The lamp had burned for forty years and nobody thought it would ever stop."] * 6)
+    page = (f"<html><head><title>The Lamp</title></head><body><nav><a href='/'>Home</a><a href='/x'>Subscribe now</a></nav>"
+            f"<article><h1>The Lamp</h1><p>{body}</p><p>{body}</p></article><footer>Cookie settings</footer></body></html>").encode()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200 if self.path == "/a" else 404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, *_):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    os.environ["no_proxy"] = "127.0.0.1"
+    title, [chapter] = sources.book(base + "/a")
+    assert title == "The Lamp" and "forty years" in chapter["text"]
+    assert "Subscribe" not in chapter["text"] and "Cookie" not in chapter["text"]
+    with pytest.raises(SystemExit, match="can't open"):
+        sources.book(base + "/missing")
+    server.shutdown()
+
+
+@pytest.mark.skipif(not __import__("shutil").which("tesseract"), reason="needs tesseract")
+def test_scanned_pdf(tmp_path, monkeypatch):
+    import pymupdf
+    from read4u import documents, sources
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    plain, scan = pymupdf.open(), pymupdf.open()
+    for text in ("The first page was scanned.", "The second page as well."):
+        plain.new_page().insert_text((72, 100), text, fontsize=20)
+        scan.new_page().insert_image(plain[-1].rect, pixmap=plain[-1].get_pixmap(dpi=150))
+    scan.save(tmp_path / "scan.pdf")
+    want = ["The first page was scanned.", "The second page as well."]
+    assert sentences(sources.read_file(str(tmp_path / "scan.pdf"))) == want
+    monkeypatch.setattr(documents.subprocess, "run", None)  # the second time it is known
+    assert sentences(sources.read_file(str(tmp_path / "scan.pdf"))) == want
+    assert sentences(sources.read_file(str(tmp_path / "scan.pdf"), "2")) == want[1:]
+    with pytest.raises(SystemExit, match="2 pages"):
+        sources.read_file(str(tmp_path / "scan.pdf"), "7")
+
+
+def test_leaving_things_out():
+    text = ("It works [12], as shown (Smith, 2020; Lee et al., 2021, p. 4). See https://example.org/a(b)?q=x. "
+            "The rest (all of it) stays (in May 2020 too) [3, 5-7].")
+    assert sentences(text, "en")[-2:] == ["See https://example.org/a(b)?q=x.",
+                                      "The rest (all of it) stays (in May 2020 too) [3, 5-7]."]
+    assert " ".join(sentences(text, "en", ("citations", "urls"))) == "It works, as shown. See. The rest (all of it) stays (in May 2020 too)."
+    assert " ".join(sentences(text, "en", ("urls", "brackets"))) == "It works, as shown. See. The rest stays."
+
+
+def test_goes_on_where_it_stopped(running_daemon, tmp_path):
+    from read4u import cli
+    book = tmp_path / "notes.txt"
+    lines = [f"Line number {i} " + "word " * 30 + "end." for i in range(20)]
+    book.write_text("\n\n".join(lines))
+    say = lambda **kw: request("say", **cli.source(str(book)), **kw)
+    assert say()["from"] == 0
+    for _ in range(7):
+        request("next")
+    assert _wait(lambda s: s["i"] == 7 and s["title"] == "notes")
+    time.sleep(.3)
+    request("stop")
+    assert say()["from"] == 7
+    request("stop")
+    book.write_text("\n\n".join(["Something new.", "And more."] + lines))
+    assert say()["from"] == 9  # the same sentence, now further down
+    request("stop")
+    assert say(start_over=True)["from"] == 0
+    for _ in range(25):
+        request("next")
+    assert not request("status")["speaking"] and say()["from"] == 0  # read to the end: starts over
+    kept = tmp_path / "read4u" / "places.json"
+    assert kept.stat().st_mode & 0o777 == 0o600 and "Line number" not in kept.read_text()
+
+
+def test_queue(running_daemon):
+    request("say", text="First one. " + "word " * 100)
+    assert request("say", text="Second one. " * 3, queue=True)["queued"] == 1
+    assert request("say", text="Third.", title="The Third", queue=True)["queued"] == 2
+    assert request("status")["queue"] == ["Second one.", "The Third"]
+    request("queue", what="next")
+    assert request("status")["current"].startswith("Second") and request("status")["queue"] == ["The Third"]
+    assert _wait(lambda s: s["title"] == "The Third") and _wait(lambda s: not s["speaking"])
+    assert "queued" not in request("say", text="word " * 100, queue=True)  # nothing was being read
+    request("say", text="Later.", queue=True)
+    request("stop")
+    assert request("status")["queue"] == [] and not request("status")["speaking"]
+
+
+def test_save_as_audio(tmp_path):
+    import soundfile
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "save", *a], env=env, capture_output=True, text=True)
+    _make_epub(tmp_path / "b.epub")
+    for kind in ("mp3", "ogg", "opus", "flac", "wav"):
+        out = tmp_path / f"b.{kind}"
+        assert r4u(str(tmp_path / "b.epub"), str(out)).returncode == 0
+        assert 10 < soundfile.info(str(out)).duration < 14  # two chapters: 2 x (0.75 + 1.6 + 2) of silence and more
+    assert soundfile.SoundFile(str(tmp_path / "b.mp3")).title == "Two Tales"
+    assert "already there" in r4u("Hello.", str(tmp_path / "b.mp3")).stderr
+    assert r4u("Hello.", str(tmp_path / "b.mp3"), "--force").returncode == 0
+    assert r4u("Hello.", str(tmp_path / "b.doc")).returncode != 0
+    assert r4u("Hello.", str(tmp_path / "c.mp3"), "--voice", "nobody").returncode != 0
+    assert not list(tmp_path.glob("*.part")) and not list(tmp_path.glob(".*.part")) and not (tmp_path / "c.mp3").exists()
+
+
+def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
+    import base64
+    from pathlib import Path
+    from read4u import ui
+    call, _ = setup_page
+    monkeypatch.setattr(ui, "music", lambda: tmp_path / "Music")
+
+    def save(**req):
+        status, body = call("/api/save", req)
+        for _ in range(100):
+            job = json.loads(call("/api/job")[1])
+            if not job.get("running"):
+                break
+            time.sleep(.05)
+        return status, job
+    data = base64.b64encode(b"Hello there.").decode()
+    status, job = save(name="../../My notes.txt", data=data)
+    assert status == 200 and "error" not in job and Path(job["path"]) == tmp_path / "Music" / "Read4U" / "My notes.mp3"
+    assert Path(job["path"]).stat().st_size > 100
+    assert save(name="My notes.txt", data=data)[1]["path"].endswith("My notes (2).mp3")
+    assert save(text="Hi: you/there!")[1]["path"].endswith("Hi youthere.mp3")
+    assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400
+
+
+def test_tells_languages_apart():
+    from read4u.textprep import language
+    for lang, text in {
+        "es": "El sol salió por la mañana y los niños corrieron hacia la playa. ¿Quién llegó primero?",
+        "fr": "Le soleil s'est levé ce matin et les enfants ont couru vers la plage. Qui est arrivé le premier ?",
+        "it": "Il sole è sorto questa mattina e i bambini sono corsi verso la spiaggia. Chi è arrivato per primo?",
+        "pt": "O sol nasceu hoje de manhã e as crianças correram para a praia. Quem não chegou primeiro?",
+        "hi": "आज सुबह सूरज निकला और बच्चे समुद्र तट की ओर दौड़े।",
+        "ja": "今朝、太陽が昇り、子供たちは浜辺へ走りました。", "zh": "今天早上太阳升起，孩子们跑向海滩。",
+    }.items():
+        assert language(text) == lang
+    for text in ("Do a barrel roll as a team", "Pack the jalapeño, no more", "import os; del x, e.g. example.com", "Los Angeles", "42",
+                 "The word 你好 means hello and is easy to say."):
+        assert language(text) == "en", text
+
+
+def test_sentences_in_other_languages():
+    assert sentences("El Sr. García llegó. ¿Quién es? ¡Él! Ángel lo sabe.", "es") == [
+        "El Señor García llegó.", "¿Quién es?", "¡Él!", "Ángel lo sabe."]
+    assert sentences("今天很好。我们去\n北京吧！你来吗？", "zh") == ["今天很好。", "我们去北京吧！", "你来吗？"]
+    assert sentences("वह आया। फिर गया।", "hi") == ["वह आया।", "फिर गया।"]
+    parts = sentences("今天我们在北京见了很多人，" * 20, "zh")
+    assert max(map(len, parts)) <= 110 and all(p.endswith("，") for p in parts)
+
+
+def test_words_said_your_way(tmp_path, monkeypatch):
+    from read4u import cli, config, engines
+    from read4u.textprep import came_from, respell
+    said, pieces = respell("Niri and US, us.", {"niri": "nee ree", "US": "you ess"})
+    assert said == "nee ree and you ess, us."
+    assert [came_from(said.index(w), pieces) for w in ("nee", "ree", "and", "ess", "us.")] == [0, 0, 5, 9, 13]
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    cli.main(["pronounce", "niri", "nee", "ree"])
+    assert config.sayings() == {"niri": "nee ree"}
+    audio, words = engines.speak(engines.SilentEngine(), "Use niri now")
+    assert len(audio) == 4 * 720 and [at for _, at in words] == [0, 4, 4, 9]  # both halves mark the word on the page
+    cli.main(["pronounce", "niri", "--remove"])
+    assert config.sayings() == {}
+    for bad in (["pronounce", "?!", "what"], ["pronounce", "nobody", "--remove"]):
+        with pytest.raises(SystemExit):
+            cli.main(bad)
+
+
+def test_sleep_timer(running_daemon):
+    book = [{"title": t, "text": "One two three. Four five six."} for t in ("First", "Second")]
+    request("say", chapters=book)
+    request("sleep", after="end")
+    assert request("status")["sleep"] == "end"
+    assert _wait(lambda s: s["paused"])
+    st = request("status")
+    assert st["i"] == 3 and st["current"] == "Second" and st["sleep"] is None
+    request("resume")
+    assert _wait(lambda s: not s["speaking"], 5)
+    request("say", text="One two three. " * 9)
+    request("sleep", after="0.002")
+    assert request("status")["sleep"] == 1
+    assert _wait(lambda s: s["paused"]) and 0 < request("status")["i"] < 8
+    request("sleep", after="30")
+    request("sleep", after="off")
+    assert request("status")["sleep"] is None
+
+
+def test_voices_for_more_languages(setup_page):
+    from read4u import config
+    call, _ = setup_page
+    st = json.loads(call("/api/state")[1])
+    assert st["profiles"]["es"] == {"live": "kokoro:ef_dora", "studio": "kokoro:ef_dora"}
+    assert config.voice("live", lang="ja")["voice"] == "jf_alpha"
+    assert call("/api/profiles", {"profiles": {"es": {"live": "kokoro:em_alex"}}})[0] == 200
+    assert config.voice("live", lang="es")["voice"] == "em_alex"
+    assert call("/api/profiles", {"profiles": {"fr": {"live": "kokoro:em_alex"}}})[0] == 400  # a Spanish voice
+    assert call("/api/say", {"word": "niri", "spoken": "neary"})[0] == 200
+    assert json.loads(call("/api/state")[1])["say"] == {"niri": "neary"}
+
+
+def test_orca_module_speaks_the_protocol(tmp_path):
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path), "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
+    p = subprocess.Popen([sys.executable, "-m", "read4u.cli", "orca", "module"], env=env, text=True,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def send(text, until):
+        p.stdin.write(text + "\n")
+        p.stdin.flush()
+        got = []
+        while not got or not got[-1].startswith(until):
+            line = p.stdout.readline()
+            assert line, got
+            got.append(line.rstrip("\n"))
+        return got
+    assert send("INIT", "299 ")[-1] == "299 OK LOADED SUCCESSFULLY"
+    send("AUDIO\naudio_output_method=pulse\n.", "203 OK AUDIO")
+    send("LOGLEVEL\nlog_level=3\n.", "203 OK LOGLEVEL")
+    assert "200-kokoro:ef_dora\tes-ES\tnone" in send("LIST VOICES", "200 OK VOICE")
+    assert send("SET\nrate=0\nvolume=100\nlanguage=en-US\nsynthesis_voice=NULL\n.", "203 OK SETTINGS")
+    said = send('SPEAK\n<speak>One &amp; two. <mark name="a"/>Three.<mark name="b"/></speak>\n.', "702")
+    assert said == ["202 OK RECEIVING MESSAGE", "200 OK SPEAKING", "701 BEGIN", "700-a", "700 INDEX MARK", "700-b", "700 INDEX MARK", "702 END"]
+    assert send("CHAR\n,\n.", "70")[-1] == "701 BEGIN" and send("", "702")
+    send("SPEAK\n" + "One two three four. " * 50 + "\n.", "701")
+    assert send("STOP", "703") == ["703 STOP"]
+    send("SPEAK\n" + "One two three four. " * 50 + "\n.", "701")
+    assert send("PAUSE", "704") == ["704 PAUSE"]
+    send("KEY\nshift_a\n.", "702")
+    send("SPEAK\n \n.", "702")  # nothing to say still ends
+    assert send("NONSENSE", "300")
+    assert send("QUIT", "210") and p.wait(timeout=5) == 0
+
+
+def test_orca_parts():
+    from read4u.orca import parse
+    said = lambda *a: [s for s, _ in parse(*a, "en")[0]]
+    assert said("CHAR", ",") == ["comma"] and said("CHAR", "a") == ["A"] and said("CHAR", "space") == ["space"]
+    assert said("KEY", "shift_a") == ["shift a"] and said("SPEAK", "<speak>...</speak>") == ["dot, dot, dot"]
+    assert said("SPEAK", "a < b") == ["a < b"]
+
+
+def test_orca_on_and_off(tmp_path):
+    env = {**os.environ, "HOME": str(tmp_path), "XDG_DATA_HOME": "", "PATH": f"{sys.prefix}/bin:{tmp_path}"}
+    exe = tmp_path / "r4u"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    run = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "orca", *a], env=env, capture_output=True, text=True, check=True).stdout
+    run("on")
+    script = tmp_path / ".local/libexec/speech-dispatcher-modules/sd_read4u"
+    assert script.read_text() == f"#!/bin/sh\nexec {exe} orca module\n" and os.access(script, os.X_OK) and run() == "on\n"
+    run("off")
+    assert not script.exists() and run() == "off\n"
 def test_quality_and_threads_reach_the_voices(setup_page):
     from read4u import config
     call, home = setup_page

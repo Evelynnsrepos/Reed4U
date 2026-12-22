@@ -5,7 +5,9 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 // `r4u look`: a glass box waits in the corner, morphs around the paragraph under the pointer and
-// reads it on click (shift+click: from there to the end). Esc or right click closes.
+// reads it on click (shift+click: from there to the end), marking the sentence and the word being read.
+// While it reads: space pauses, the arrows skip, a click elsewhere reads that. Esc stops and closes,
+// right click closes and lets it read on.
 // R4U_SHOT is the screenshot taken just before (`grim`), R4U_OUTPUT the monitor it shows.
 ShellRoot {
     id: root
@@ -22,9 +24,39 @@ ShellRoot {
     property var paras: []
     property bool ready: false
 
-    function say(text) {
-        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | r4u", "r4u-look", text]);
-        Qt.quit();
+    // reading: which paragraph was clicked, where its sentences are, and what is being said
+    property int from: -1
+    property var places: []
+    property var st: ({})
+    readonly property bool reading: st.speaking === true && from >= 0
+    readonly property var place: reading ? places[st.i] || null : null
+    readonly property var word: place && typeof st.word === "number" ? place.words[st.word] || null : null
+
+    function read(hit, on) {
+        reader.running = false;
+        root.from = hit; root.places = []; root.st = { speaking: true, i: 0 };
+        reader.command = ["r4u", "look", "--read", root.shot, String(hit)].concat(on ? ["--on"] : []);
+        reader.running = true;
+    }
+    function r4u(cmd) { Quickshell.execDetached(["r4u", cmd]); }
+    function toggle() { r4u(root.st.paused ? "resume" : "pause"); }
+
+    Process {
+        id: reader
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const got = JSON.parse(line);
+                    if (got.places) root.places = got.places; else root.st = got;
+                } catch (e) {}
+            }
+        }
+        onExited: if (!running) root.st = ({})
+    }
+    Timer {  // left open and forgotten
+        id: idle
+        running: root.ready && root.paras.length > 0 && !root.reading; interval: 30000
+        onTriggered: Qt.quit()
     }
 
     Process {
@@ -67,7 +99,10 @@ ShellRoot {
         Item {
             anchors.fill: parent
             focus: true
-            Keys.onEscapePressed: Qt.quit()
+            Keys.onEscapePressed: { if (root.reading) root.r4u("stop"); Qt.quit(); }
+            Keys.onSpacePressed: if (root.reading) root.toggle()
+            Keys.onRightPressed: if (root.reading) root.r4u("next")
+            Keys.onLeftPressed: if (root.reading) root.r4u("back")
 
             // the screenshot, only seen through the glass (frosted while it rests in the corner)
             Image { id: frost; source: "file://" + root.shot; width: win.width; height: win.height }
@@ -80,9 +115,48 @@ ShellRoot {
                 visible: false
             }
 
+            Repeater {  // the sentence being read, line by line
+                model: root.place ? root.place.lines : []
+                Rectangle {
+                    required property var modelData
+                    x: modelData[0] / win.k - 3; y: modelData[1] / win.k - 3
+                    width: modelData[2] / win.k + 6; height: modelData[3] / win.k + 6
+                    radius: Math.min(root.t.radius ?? 4, 4)
+                    color: root.c("mark", "#ffd54a", 0.14)
+                }
+            }
+            Rectangle {  // the word
+                visible: !!root.word
+                x: root.word ? root.word[0] / win.k - 3 : 0; y: root.word ? root.word[1] / win.k - 3 : 0
+                width: root.word ? root.word[2] / win.k + 6 : 0; height: root.word ? root.word[3] / win.k + 6 : 0
+                radius: Math.min(root.t.radius ?? 4, 4)
+                color: root.c("mark", "#ffd54a", 0.16)  // light enough to read the word through it
+                border { width: 2; color: root.c("mark", "#ffd54a") }
+                Behavior on x { NumberAnimation { duration: 70 } }
+                Behavior on width { NumberAnimation { duration: 70 } }
+            }
+            Rectangle {  // focus mode: everything but the line being read goes dark (one huge border with a hole)
+                id: dark
+                readonly property var hole: {
+                    if (!root.place || !root.place.lines.length) return null;
+                    const lines = root.place.lines, w = root.word;
+                    const now = lines.filter(l => w && w[1] + w[3] / 2 >= l[1] && w[1] + w[3] / 2 <= l[1] + l[3]);
+                    const show = now.length ? now : lines, last = show[show.length - 1];  // no word timing: the whole sentence
+                    return [glass.p.x, show[0][1], glass.p.w, last[1] + last[3] - show[0][1]];
+                }
+                readonly property real size: Math.max(win.width, win.height)
+                visible: root.t.focus === true && !!hole
+                x: hole ? hole[0] / win.k - 10 - size : 0; y: hole ? hole[1] / win.k - 8 - size : 0
+                width: (hole ? hole[2] / win.k + 20 : 0) + 2 * size; height: (hole ? hole[3] / win.k + 16 : 0) + 2 * size
+                radius: size + 6
+                color: "transparent"
+                border { width: size; color: Qt.rgba(0, 0, 0, 0.62) }
+            }
+
             Item {
                 id: glass
-                readonly property var p: win.hit >= 0 ? root.paras[win.hit] : null
+                readonly property var p: root.reading ? root.paras[root.from + (root.place ? root.place.para : 0)]
+                    : win.hit >= 0 ? root.paras[win.hit] : null
                 readonly property real radius: Math.min(root.t.radius ?? 12, p ? 12 : height / 2)
                 x: p ? p.x / win.k - 10 : win.width - 76
                 y: p ? p.y / win.k - 8 : win.height - 76
@@ -150,8 +224,8 @@ ShellRoot {
             }
 
             Rectangle {  // a short hint next to the resting glass
-                visible: win.hit < 0
-                anchors { right: glass.left; rightMargin: 10; verticalCenter: glass.verticalCenter }
+                visible: win.hit < 0 || root.reading
+                x: win.width - 86 - width; y: win.height - 50 - height / 2
                 width: hint.implicitWidth + 20; height: 30; radius: Math.min(root.t.radius ?? 15, 15)
                 color: root.c("card", "#000000", 0.72)
                 border.color: Qt.rgba(1, 1, 1, 0.12)
@@ -160,7 +234,8 @@ ShellRoot {
                     anchors.centerIn: parent
                     color: root.c("text", "white")
                     font.family: root.t.font || "sans-serif"
-                    text: !root.ready ? "Reading the screen…"
+                    text: root.reading ? (root.st.paused ? "Paused · space goes on" : "Space pauses · ← → skip · Esc stops · right click closes")
+                        : !root.ready ? "Reading the screen…"
                         : root.paras.length ? "Point at text · click reads · shift+click reads on · Esc"
                         : "No text found here"
                 }
@@ -171,12 +246,10 @@ ShellRoot {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: win.hit >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onPositionChanged: mouse => win.hit = win.find(mouse.x, mouse.y)
+                onPositionChanged: mouse => { win.hit = win.find(mouse.x, mouse.y); idle.restart(); }
                 onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) return Qt.quit();
-                    if (win.hit < 0) return;
-                    const from = mouse.modifiers & Qt.ShiftModifier ? root.paras.slice(win.hit) : [root.paras[win.hit]];
-                    root.say(from.map(p => p.text).join("\n\n"));
+                    if (win.hit >= 0) root.read(win.hit, !!(mouse.modifiers & Qt.ShiftModifier));
                 }
             }
         }

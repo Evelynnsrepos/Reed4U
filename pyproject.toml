@@ -10,6 +10,9 @@ dependencies = [
   "numpy",
   "sounddevice",
   "pymupdf",
+  "soundfile",    # `r4u save`: mp3, ogg, flac
+  "trafilatura",  # the article on a web page, without the menus
+  "dbus-fast; sys_platform == 'linux'",  # media keys (MPRIS)
   "tomlkit",  # `r4u setup` edits config.toml without losing comments
   "pystray; sys_platform == 'win32'",  # `r4u tray`
   "pillow; sys_platform == 'win32'",  # the tray icon
@@ -23,6 +26,10 @@ pocket = ["pocket-tts>=4.0.1"]
 chatterbox = ["chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox@ab55923c27757c90cfcc407baa57dc25a7d25217"]
 voxcpm = ["voxcpm>=2.0.3"]
 qwen = ["qwen-tts>=0.1.1"]
+# Kokoro in Japanese and Chinese (the other languages need nothing extra). Not misaki[ja]: its pyopenjtalk
+# has to be compiled and its dictionary downloaded by hand; these two bring both along.
+ja = ["fugashi", "jaconv", "mojimoji", "pyopenjtalk-plus", "unidic-lite"]
+zh = ["misaki[zh]"]
 pypi-torch = ["torch<2.16"]
 # AMD GPU (Linux x86_64): add it to a voice extra, e.g. READ4U_EXTRA="voxcpm rocm"
 # Exact versions: uv would otherwise stream other 6 GB wheels just to read their metadata

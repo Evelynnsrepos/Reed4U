@@ -6,9 +6,12 @@ $Read4UCommands = [ordered]@{
     sel = 'Read highlighted text (again: stop)'; clip = 'Read the clipboard (again: stop)'
     stop = 'Stop reading'; pause = 'Pause'; resume = 'Resume'; status = 'What is being read'
     quit = 'Stop the background daemon'; setup = 'Clone your voice, choose voices'
+    next = 'Skip to the next sentence'; back = 'Hear the last sentence again'; speed = 'Reading speed: 0.5 to 4, + or -'
+    add = 'Read this next'; queue = 'What is waiting to be read'; save = 'Save a file, link or text as audio'
+    sleep = 'Sleep timer: minutes, end (of the chapter), off'; pronounce = 'Say a word your way'
     use = 'Switch voice now (no name: list)'; device = 'Run voices on auto, gpu or cpu'
     quality = 'How much time voices may take'; threads = 'Processor threads for the voices (0: automatic)'
-    tray = 'Tray icon and hotkeys'; synth = 'Raw PCM for other apps'; extract = 'PDF chapters as JSON'
+    tray = 'Tray icon and hotkeys'; synth = 'Raw PCM for other apps'; extract = 'Book chapters as JSON'
 }
 
 Register-ArgumentCompleter -Native -CommandName r4u -ScriptBlock {

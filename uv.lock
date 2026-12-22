@@ -35,8 +35,8 @@ dependencies = [
     { name = "psutil" },
     { name = "pyyaml" },
     { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or (extra == 'extra-6-read4u-pypi-torch' or extra == 'extra-6-read4u-qwen') and extra == 'extra-6-read4u-rocm'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-qwen' and extra != 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-qwen' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32') and extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-qwen' and extra != 'extra-6-read4u-rocm'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4a/8e/ac2a9566747a93f8be36ee08532eb0160558b07630a081a6056a9f89bf1d/accelerate-1.12.0.tar.gz", hash = "sha256:70988c352feb481887077d2ab845125024b2a137a5090d6d7a32b57d03a45df6", size = 398399, upload-time = "2025-11-21T11:27:46.973Z" }
 wheels = [
@@ -341,7 +341,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -488,6 +488,18 @@ wheels = [
 ]
 
 [[package]]
+name = "cn2an"
+version = "0.5.24"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "proces" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4e/07/b45328cc4a4b88adea7b24d84d82f569e362773d4a4b69aba6e2350b058a/cn2an-0.5.24.tar.gz", hash = "sha256:c276cfc4b3c9e758214841de597502eb178de50b8da2633ed345564f90705f0e", size = 23744, upload-time = "2026-04-22T18:57:22.124Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8c/e6/f3436a83c6dddc306ee8d6cf7dc1b90a5a3496ae66d9392100c0c5c3f578/cn2an-0.5.24-py3-none-any.whl", hash = "sha256:3d57d862a56133070ba6a737b8095bfc94716b41b7684e7a98d2d5b049495db7", size = 227468, upload-time = "2026-04-22T18:57:20.496Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -523,12 +535,12 @@ name = "contourpy"
 version = "1.3.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'emscripten'",
+    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
@@ -604,6 +616,18 @@ wheels = [
 ]
 
 [[package]]
+name = "courlan"
+version = "1.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7b/24/24d78cee217be9435ebc246009524f0372d1aa86b01714d06e753671a0f1/courlan-1.5.0.tar.gz", hash = "sha256:68adfdef9eed04240ce081d4fc9faf796db0e820795e9cc545b822aed8d26fc0", size = 108347, upload-time = "2026-11-16T16:31:37.376Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8b/59/4f564893812e0b1f2775437f43bb6b9d492e36c659dd3a1f52a29a0b189e/courlan-1.5.0-py3-none-any.whl", hash = "sha256:a5b121409f864e6ddf39a026ebafabf59c64511d11b336ae30ad4034bbd42b77", size = 64860, upload-time = "2026-11-16T16:31:35.685Z" },
+]
+
+[[package]]
 name = "crcmod"
 version = "1.7"
 source = { registry = "https://pypi.org/simple" }
@@ -614,7 +638,7 @@ name = "cryptography"
 version = "51.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz", hash = "sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483", size = 909613, upload-time = "2026-12-04T04:10:42.507Z" }
 wheels = [
@@ -692,7 +716,7 @@ name = "cuda-bindings"
 version = "13.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "cuda-pathfinder", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/dd/4c/55740a55de40c489b337dd52001786738b9466dbc9a2c914c6ca22b00545/cuda_bindings-13.5.1-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:4b9d751665e4b9ab5e3a37b6499b8e0114d238456b0d111f71074b84541f468d", size = 7428321, upload-time = "2026-12-08T01:03:19.105Z" },
@@ -723,40 +747,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 cufile = [
     { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 
 [[package]]
@@ -794,8 +818,8 @@ version = "0.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "torch", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/70/06/6c12c149a7f737dacc76b4c3949dbc7ff87d622567b86996896ae4d104aa/curated-transformers-0.1.1.tar.gz", hash = "sha256:4671f03314df30efda2ec2b59bc7692ea34fcea44cb65382342c16684e8a2119", size = 16313, upload-time = "2023-05-24T07:29:22.801Z" }
 wheels = [
@@ -862,6 +886,41 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/1a/89/d3d6fef58a488f8569c82fd293ab7cbd4250244d67f425dcae64c63800ea/datasets-3.6.0.tar.gz", hash = "sha256:1b2bf43b19776e2787e181cfd329cb0ca1a358ea014780c3581e0f276375e041", size = 569336, upload-time = "2025-05-07T15:15:02.659Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/20/34/a08b0ee99715eaba118cbe19a71f7b5e2425c2718ef96007c325944a1152/datasets-3.6.0-py3-none-any.whl", hash = "sha256:25000c4a2c0873a710df127d08a202a06eab7bf42441a6bc278b499c2f72cd1b", size = 491546, upload-time = "2025-05-07T15:14:59.742Z" },
+]
+
+[[package]]
+name = "dateparser"
+version = "1.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "python-dateutil" },
+    { name = "pytz" },
+    { name = "regex" },
+    { name = "tzlocal" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/89/d9/d15e289b14dd41758bcc89ad41cab96647ed221e7d4fa8b0dc27bf089740/dateparser-1.5.1.tar.gz", hash = "sha256:1c3d4a568b4f4d615adfc2945b54596adffc14f955c9b435030b5236226a4366", size = 503120, upload-time = "2026-11-17T12:24:46.565Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/81/f0/1efe5925fb65ba58628656ae19bea27764f6e6817ecbc756c98746fce8e1/dateparser-1.5.1-py3-none-any.whl", hash = "sha256:1d312d2dbc3cddd61fe96d336af733b54bd01d7beb5657a432c7d1c2a144a5c8", size = 376770, upload-time = "2026-11-17T12:24:44.628Z" },
+]
+
+[[package]]
+name = "dbus-fast"
+version = "5.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/5b/ce64b8788c10a8bd313c8638b28be5dccdd5c2daf14839f23aff37e0b39d/dbus_fast-5.2.0.tar.gz", hash = "sha256:a4a5dddc04b1ade5eb7650d791e2f6fb7c1334595593473914e78a2526ecddda", size = 86442, upload-time = "2026-10-02T13:18:54.585Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b9/b5/c781f46c21fb123e41987d99859bd38351fa1fd0629a670a009b490d17d8/dbus_fast-5.2.0-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ddf103405d0fe9b0c764d3ce8d59e557bed1d68aff7d3b16f6eab94bf6f85d91", size = 884515, upload-time = "2026-10-02T13:40:11.29Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/8c/3c5c5eb0a09d765d016122a0af1bff21b882ab2b870bca03ddcd3d351a9f/dbus_fast-5.2.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4944cb6cf92af103b4127e3935f138a8852b8268444ed8bf7975c507cad45c8a", size = 929821, upload-time = "2026-10-02T13:40:12.951Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/fd/d5b3f4cdf2792d21c3db416817e6e67d57e048103db27aebf4d93e1e191d/dbus_fast-5.2.0-cp311-cp311-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:0858d3f0a9b9fe506e6847c8200e85fda4b62319aa5712e61dfa696f19e0d1f3", size = 926958, upload-time = "2026-10-02T13:40:14.463Z" },
+    { url = "https://files.pythonhosted.org/packages/60/76/778e70c856fe599900fd60ecff1365c65c44cc14bcf7e8e28afaefc4bed8/dbus_fast-5.2.0-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:5c8b4b70b8811e3fe431370f7e9699c01eb097561ddfa367081e5abdcf34a9a8", size = 892146, upload-time = "2026-10-02T13:40:16.106Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/57/447943bdda0982389c5481198fbc42421e11a033ecf6d0c826f6ea7d1c39/dbus_fast-5.2.0-cp311-cp311-musllinux_1_2_riscv64.whl", hash = "sha256:e5b07944dce15b734f6d0e80a54f66909de6fca0671fdf12ed512758721ba4bb", size = 924596, upload-time = "2026-10-02T13:40:17.556Z" },
+    { url = "https://files.pythonhosted.org/packages/14/1b/c996514180fa9053e202d5945c99fbd70d492f4b13520957bd4c68e9e467/dbus_fast-5.2.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:ba81e8455b9b893dc6ce31535049b938835beea8c20e85e181fc23e46f0bed12", size = 937884, upload-time = "2026-10-02T13:40:19.254Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/81/3c3ab1c728e2493e6c01c2e652ed42a60821cc190c4a596d2405d3374812/dbus_fast-5.2.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:e5a0742c9c2bdae7599d1fff06a609cc7cf19d4a84bf7e6e2cea1d086d1ecc0b", size = 847456, upload-time = "2026-10-02T13:40:22.511Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/d8/528ce993791bc06fb5bc8b8abef87f49240945302e858a1d6894073e7c54/dbus_fast-5.2.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:236327794a5957238e83c363809903b6a47d1f4fecd64831a29fd09458d90f0e", size = 902179, upload-time = "2026-10-02T13:40:24.283Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/74/5b05962c37965d790433b29e1aa4b0c1e6e21eea546cda8ee9bc4410ea5a/dbus_fast-5.2.0-cp312-cp312-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:5bde3e9bae0af4bdc27afa9b4550e15ed55c32907b45620d35b36bd0f1ba28b4", size = 880104, upload-time = "2026-10-02T13:40:26.052Z" },
+    { url = "https://files.pythonhosted.org/packages/28/9d/c1f15f5d59ac55bb39a01e41e429f2436f2f005aac414b17ef2183b56e6a/dbus_fast-5.2.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:ec7e32787f43ddd637da4b46576e288deb0148c19253ac5a3cf5a69e8dacbe08", size = 856934, upload-time = "2026-10-02T13:40:27.657Z" },
+    { url = "https://files.pythonhosted.org/packages/de/83/3dfc69e0b35b8ea0db5834a4d3b57222a1986dc9d710485483d6de8c8e6a/dbus_fast-5.2.0-cp312-cp312-musllinux_1_2_riscv64.whl", hash = "sha256:255b79663e44708479a9b15f4a05be633186e6169e9ee4037001b036f2fda989", size = 879743, upload-time = "2026-10-02T13:40:29.216Z" },
+    { url = "https://files.pythonhosted.org/packages/46/fc/80e83874d305e6afc48fd6908022d34ff35d9e5eed6b7a3e93a50855d79c/dbus_fast-5.2.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:9945f15b3cff4857a82498ee933f5c56aa949afe3bcbdf62e4c7c670e7ac7ec3", size = 909808, upload-time = "2026-10-02T13:40:30.851Z" },
 ]
 
 [[package]]
@@ -1149,6 +1208,26 @@ wheels = [
 [package.optional-dependencies]
 http = [
     { name = "aiohttp" },
+]
+
+[[package]]
+name = "fugashi"
+version = "1.5.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/ec/b2e5aeba9438551ee4ae5275e95da506a279f53432e618daa1d4bd14c7d5/fugashi-1.5.2.tar.gz", hash = "sha256:a7959eab95bb37a6a934fc2314d3ff888664d11b88d0e1c596260a5785d5880e", size = 339768, upload-time = "2025-10-24T07:24:27.581Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5a/22/bb911d65dd2144af0ec37f972e59026d3034b44774f135f856dc9777bf41/fugashi-1.5.2-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:072f0ba00ea38705ff43916c8438ce9560bf7ae5e67d415b80f4996f0b82b04e", size = 514016, upload-time = "2025-10-24T07:27:04.795Z" },
+    { url = "https://files.pythonhosted.org/packages/44/30/2bca56c92422949dc9029d41e0824b9cf5a58768e41aca664f119d7e791d/fugashi-1.5.2-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:e16ada7b953bf5a18fc9c81b2537c58f1c9929b993c6629bf972f96762b221a2", size = 457496, upload-time = "2025-10-24T07:27:05.906Z" },
+    { url = "https://files.pythonhosted.org/packages/62/32/f16d5e5a3d1f81c73bb2d28c67afa7a21ac50d6e297f11d23112859348af/fugashi-1.5.2-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:f855953ac6c98cf239d407d341e3298a54119c8de88217037f012096e41ebe7b", size = 454607, upload-time = "2025-10-24T07:27:06.91Z" },
+    { url = "https://files.pythonhosted.org/packages/53/a6/2ed278096a907a2bf7b569492c8f43ede4002a70448d1f98bf94a329498b/fugashi-1.5.2-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:516d61660c7b2262047e531b0a99275ce63fd2256f30282fc5066160435478a6", size = 682106, upload-time = "2025-10-24T07:48:52.794Z" },
+    { url = "https://files.pythonhosted.org/packages/36/e3/9e2ff9da54441692e3275c358751fc0894a449aa0b71eaea6a11734848ec/fugashi-1.5.2-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ff899e1767024ba8bc53d8a2cf90bca19a6a54b14ddf05a75d04169f7acb262c", size = 695295, upload-time = "2025-10-24T07:25:37.688Z" },
+    { url = "https://files.pythonhosted.org/packages/09/e4/67eeb715b602e7024e8291554cb60bae2f3d87e9987db1f8a1b4c0a0e567/fugashi-1.5.2-cp311-cp311-win_amd64.whl", hash = "sha256:5c5e04cb808f5cd46fc682469702f1e34f6199a264514e5c21b1e17ea4f8313f", size = 508985, upload-time = "2025-10-24T07:24:03.042Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/83/8674714722862cf7cbdc351ecacf0e0714daa1ae3afc48755d1349f92632/fugashi-1.5.2-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:4ed199a931c1d9f7d55c606d90a06323d1a60164ec222ea70af74c0c9d236faa", size = 513185, upload-time = "2025-10-24T07:27:08.134Z" },
+    { url = "https://files.pythonhosted.org/packages/65/e2/d8fbb71b3e04fe8e99bd7b2653ac638484d8ab46b22cab6ea64250a020ce/fugashi-1.5.2-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:3d2bb28cc6c6eec1c50729bb2dda44007a45599f0471b14c8fda57b0dde36d50", size = 457118, upload-time = "2025-10-24T07:27:09.185Z" },
+    { url = "https://files.pythonhosted.org/packages/42/63/e5e02d885d3ea3eeba7f3be371164eb35f618155faa473f0950cbba2d276/fugashi-1.5.2-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:8c1f64345a7a13b229fb755b567cbc993adb43b5b617ad4089521e5dd4d27b91", size = 455098, upload-time = "2025-10-24T07:27:10.139Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/5f/549fdaa359e1983927cf1febd8d6b4b31e2312475048a73138b53af8cb6c/fugashi-1.5.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:ffe760c93e21896cc74066bc5e7dbee6e41a26199807c850b486e2e29b8a3131", size = 677940, upload-time = "2025-10-24T07:48:53.995Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/30/436dd468ac8e08940f0414384a5808596c2ed8cbfd721dde09d5b78e8ec5/fugashi-1.5.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:83bc7bf08f81a3c3992bf10b8c681720898a826c6c3dffa80e1296e005f4bfb8", size = 694924, upload-time = "2025-10-24T07:25:39.112Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/ce/b18879c94c6267981a65792045321a1d71b849893b40d7e8356e0b55542c/fugashi-1.5.2-cp312-cp312-win_amd64.whl", hash = "sha256:936d710166c5b05064ec2ce0eb347fff7a0cf102c33989012fad205346943402", size = 508407, upload-time = "2025-10-24T07:24:25.409Z" },
 ]
 
 [[package]]
@@ -1461,6 +1540,22 @@ wheels = [
 ]
 
 [[package]]
+name = "htmldate"
+version = "1.11.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "charset-normalizer" },
+    { name = "dateparser" },
+    { name = "lxml" },
+    { name = "python-dateutil" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/44/4d/3303caa82c75cd81e43d81906fa0f57c02c1e2e92ef9a3709cfe57fa678a/htmldate-1.11.0.tar.gz", hash = "sha256:e099a58143d5ff32471f2aa8770247e12f0f5bdff62f2df74f833277fd0071b6", size = 52776, upload-time = "2026-10-02T14:24:47.381Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/f8/6139fc95b889f44e9a4b373778f10315ade81b395a6298adf3c08415de64/htmldate-1.11.0-py3-none-any.whl", hash = "sha256:2a5a0d80cce38d3f986a64bb9ab64ba03e5953159b38fd78a841492131ead348", size = 33365, upload-time = "2026-10-02T14:24:45.42Z" },
+]
+
+[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -1478,8 +1573,8 @@ name = "httpcore2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket') and extra != 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and extra == 'extra-6-read4u-qwen' or (extra == 'extra-6-read4u-pypi-torch' or extra != 'extra-6-read4u-qwen') and extra == 'extra-6-read4u-rocm'" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket') and extra != 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and extra == 'extra-6-read4u-qwen' or (extra == 'extra-6-read4u-pypi-torch' or extra != 'extra-6-read4u-qwen') and extra == 'extra-6-read4u-rocm'" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/0a/1876043c01e3b70e99f7191e7ee27d7814ce78c53bbd45192fe49b4b1f1d/httpcore2-2.18.1.tar.gz", hash = "sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e", size = 72736, upload-time = "2026-12-07T12:51:55.224Z" }
 wheels = [
@@ -1506,11 +1601,11 @@ name = "httpx2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "httpx2-jsfetch", marker = "python_full_version >= '3.12' and sys_platform == 'emscripten' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "anyio", marker = "sys_platform != 'emscripten'" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
+    { name = "httpx2-jsfetch", marker = "python_full_version >= '3.12' and sys_platform == 'emscripten'" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/07/34/15ac43ec1628a2528169ae86189ebdfa59bf7987e75fe3060a858f3c0902/httpx2-2.18.1.tar.gz", hash = "sha256:f88c9d269efd0b6ee4a8e646a58d2729e91deca8573c99b735de5c9623cb58d6", size = 106142, upload-time = "2026-12-07T12:51:56.39Z" }
@@ -1929,8 +2024,8 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "torch", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
     { name = "transformers", version = "4.57.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "transformers", version = "5.2.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "transformers", version = "5.27.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket') and extra != 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and extra == 'extra-6-read4u-qwen' or (extra == 'extra-6-read4u-pypi-torch' or extra != 'extra-6-read4u-qwen') and extra == 'extra-6-read4u-rocm'" },
@@ -1975,12 +2070,12 @@ name = "librosa"
 version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'emscripten'",
+    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "audioread", marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
@@ -1992,7 +2087,7 @@ dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "pooch", marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "soundfile", marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
@@ -2053,12 +2148,60 @@ name = "loguru"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "win32-setctime", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "win32-setctime", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/ce/b5bb93d4d9fc7a067f69140b3bb3782f6ad6360bc76e99b6e3d386cb1320/loguru-0.8.0.tar.gz", hash = "sha256:fb3e4623288e37700a0577f6e0ce776cc1860b5d95c657d67f07a2476b304867", size = 71232, upload-time = "2026-11-11T18:50:26.248Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c8/00/9ee7c8da7342b1a5524bca9d036f89e7d1d1e5a6345c9623763eeeac941f/loguru-0.8.0-py3-none-any.whl", hash = "sha256:e0fba09d6f76ba2d2f4bd1757122942f5a670c702e988b5efaeab99dacba0069", size = 69409, upload-time = "2026-11-11T18:50:24.148Z" },
+]
+
+[[package]]
+name = "lxml"
+version = "6.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/7c/b6/bf9f4746ced527642368ca56a9afe7f8c640fbf672c0f3d64d90f3d4a11f/lxml-6.2.1.tar.gz", hash = "sha256:6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6", size = 4483231, upload-time = "2026-11-29T18:01:38.145Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/ff/a4c678768d79cbca9b24122b7defe7cbe95c46cf7a2ec09427fd4fe2575d/lxml-6.2.1-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:e4af1c568cd4124cc511724a53d6a8addc584bf2a610c39f85e86521929094e5", size = 8775138, upload-time = "2026-11-29T18:05:32.491Z" },
+    { url = "https://files.pythonhosted.org/packages/af/9c/c9b62ce6cf04ca6934e5011ea5fd450e9fe8baf5e2b5749c580c891db558/lxml-6.2.1-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:2bcc19db834660f2d7c1ecfea5a7d2859526f9dbe8935723b9b9670707fec9ef", size = 4723315, upload-time = "2026-11-29T18:05:35.052Z" },
+    { url = "https://files.pythonhosted.org/packages/35/34/975462c22588dfc2f96e2d70dc65c8efb2b9a4390a8fee79f0f9fb368fbb/lxml-6.2.1-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:25df14fba2cf67c6ad94f28397d95dcebbba2ff9bfef616eac5b297db322901e", size = 4940548, upload-time = "2026-11-29T18:05:37.288Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/84/3ed92ee0556e356b4f9e07bd8c7446d6cccf08ce85e2fa7ab6f7a3c01496/lxml-6.2.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f8d64847129da7c488e481ce969a6e88d426bc4f882f74ca5daf7231ad3a4813", size = 5084431, upload-time = "2026-11-29T18:05:39.119Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/97/4b36ddc15686356497726a817f1113dd525690bc1ad247aaa3abd841936e/lxml-6.2.1-cp311-cp311-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:fd0dd865b5c1614a3944cda0aa250e095c75062c31a7c29b6ddbab010809e63c", size = 5056774, upload-time = "2026-11-29T18:05:41.356Z" },
+    { url = "https://files.pythonhosted.org/packages/94/6b/20d8187a249cbda48d7b63b74496fd7322f004476b03b30874753bad3131/lxml-6.2.1-cp311-cp311-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:e00bf11565ee75e55d552e80bb59b9691bdaa91f7b9bf8d5bec2c41910c286bc", size = 5267787, upload-time = "2026-11-29T18:05:43.27Z" },
+    { url = "https://files.pythonhosted.org/packages/08/40/5f1f0370b18600b298bde719812c130fd9ce0095004200058e4bc65eadf4/lxml-6.2.1-cp311-cp311-manylinux_2_28_i686.whl", hash = "sha256:9654ff84beb310957e06891a3fa1b7797d2f386c2bf9011ba59398184ec85cfb", size = 5351330, upload-time = "2026-11-29T18:05:45.098Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/92/67d7e6345ac802c6308708844a886f5613835494c3abf34a68e117eb0c98/lxml-6.2.1-cp311-cp311-manylinux_2_31_armv7l.whl", hash = "sha256:59ecf20f4becd7b36c5156da5a5b8e003daa47424c2ce20def9e31f829f7a17f", size = 4759185, upload-time = "2026-11-29T18:05:47.229Z" },
+    { url = "https://files.pythonhosted.org/packages/92/16/9363b4b252796cffc32cedacc54af034ab462b0e009a34f59c8f35ac64d0/lxml-6.2.1-cp311-cp311-manylinux_2_38_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:e5256a99604357b98b5dfe1d63241e0027f2644187c8316da9f3179aeb3f69e0", size = 5299809, upload-time = "2026-11-29T18:05:49.438Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/e0/f46b781ce5a0114a087548b56c3fd7054d51b264c4df32791c5f2ac91ebe/lxml-6.2.1-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:50a3083b1dd332b6b51a5cbd387761c2bebcb99636fce793492743b92d3fea6d", size = 5116416, upload-time = "2026-11-29T18:05:51.568Z" },
+    { url = "https://files.pythonhosted.org/packages/83/ae/e6a1db471bc52065559f3f3973c8f8c36eb04507f54057a5e9f7d04091cd/lxml-6.2.1-cp311-cp311-musllinux_1_2_armv7l.whl", hash = "sha256:b0f20faa3aff9baf55189fca1f4f439500daa63f8ac955bbb1e6bf7c5c56944e", size = 4780007, upload-time = "2026-11-29T18:05:53.417Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/be/307c2669431160dd7f312cf344dcc0fe5adfa649e1190c669d4937513a5a/lxml-6.2.1-cp311-cp311-musllinux_1_2_riscv64.whl", hash = "sha256:dc6d816c8f8e68455db564639ed935d3d64e07670f077799678a73dd988d4361", size = 5292298, upload-time = "2026-11-29T18:05:55.285Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/97/ac05988a28d8e4e14a75a62e05004ec123d041edfecf70aad30331fd46b7/lxml-6.2.1-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:4e18c0daa99213edfac9be2275ed6fad4cc47a4da71a4d1dc243b45b0fa1645a", size = 5300070, upload-time = "2026-11-29T18:05:57.182Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/9f/e68040ce60ff0a9be8e4ec390a6641457231d82450e1db8038e16fd03c5f/lxml-6.2.1-cp311-cp311-win32.whl", hash = "sha256:9ae3a14f1afdc901a4aec1ece365be91b19d3694a5f1579193c27180ef966450", size = 3665517, upload-time = "2026-11-29T18:05:59.121Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/49/a6409ce3f24132ead3ce5ef1f6ad16a841204107000941ef8f223f8be1cd/lxml-6.2.1-cp311-cp311-win_amd64.whl", hash = "sha256:6e602ff0a6e619f8e39f9aee9f8b4b8dd88d28e3c650dafe62299f30b69b10f0", size = 4101813, upload-time = "2026-11-29T18:06:00.885Z" },
+    { url = "https://files.pythonhosted.org/packages/31/16/ac933c34ec67f8ad32d8d3b8c0ef4cb0152488c3f7ea24432438789daa4f/lxml-6.2.1-cp311-cp311-win_arm64.whl", hash = "sha256:4379dd6991d449cc5cf12f2e29c935ca087f9b575376cc08433a47d0043f321f", size = 3818248, upload-time = "2026-11-29T18:06:02.664Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/77/72079f7cdbce15378a5a615cb2ea6b9b6e94a6e5ad5ca6a1d9cc74693746/lxml-6.2.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:55b9e8ce2531603df4e7e82b2b9a8a9bbd76280cc690e305833e639e0824d85e", size = 8806413, upload-time = "2026-11-29T18:06:04.925Z" },
+    { url = "https://files.pythonhosted.org/packages/34/4d/f155880f284af773281530ed6081aeaffb3be81eb18dafc9e3e1ffe5a5e8/lxml-6.2.1-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:ef22a4a644eb6beb0aa0922baf36b691aedac9e1ecff33c6af99a7ff8d44674e", size = 4741867, upload-time = "2026-11-29T18:06:08.068Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/6d/9c7718214ea3ff395a4d79f1f8cf6446eb2b7b7ca98e573dc4f12a81142a/lxml-6.2.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1bd7b07157545941773780dbf29556fa6ff6fb09c84fcf3338e3398c6a8c4e50", size = 4947346, upload-time = "2026-11-29T18:06:10.142Z" },
+    { url = "https://files.pythonhosted.org/packages/63/88/924e0dc08694237ebc66e2ac79b20900a9aa86954bf9ee789ead8d24ed7d/lxml-6.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:dbddc40890ba9aa021709f81f74ece3af741cdcc49c2e385822c455695ad37d8", size = 5114015, upload-time = "2026-11-29T18:06:12.227Z" },
+    { url = "https://files.pythonhosted.org/packages/88/da/6ea354cb584939749f11e05eb0a4410ff493dce96733f38a062f63568f1c/lxml-6.2.1-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b9f181f15e04b7e06730c87d437a0b97fbc38d11c46ccf38fdf29af5185bdc7b", size = 5038161, upload-time = "2026-11-29T18:06:14.55Z" },
+    { url = "https://files.pythonhosted.org/packages/60/fd/6436eef4635d0a0a24106c082c5a198267d94d8e4a7f8681e707c131947e/lxml-6.2.1-cp312-cp312-manylinux_2_26_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:79585d8b7818c8ead3575490e5c8017fa460caa110781245ed54efbbff53d077", size = 5667238, upload-time = "2026-11-29T18:06:16.45Z" },
+    { url = "https://files.pythonhosted.org/packages/34/63/2a5d801dd93a07a04e68fa90dd6ea666c4137607600bc2f4cd341f6be1d0/lxml-6.2.1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0871dd64bfd2e230a8ed6d05edcd94add024f8449f973a19dfec53708917ffc8", size = 5274593, upload-time = "2026-11-29T18:06:18.376Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/42/f180bcac526b6a30c55a2fa089a101f2ce19d363e0248efe5cf2f4122874/lxml-6.2.1-cp312-cp312-manylinux_2_28_i686.whl", hash = "sha256:af59c6fb4b5f20f49c3e7ed1093be21effe3eff5e10abb9bcf6e8c58531aaeaa", size = 5367922, upload-time = "2026-11-29T18:06:20.671Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/14/c1716d891d2ff91c68b06423c2314d30b456c046fb6f3777cbb878963dde/lxml-6.2.1-cp312-cp312-manylinux_2_31_armv7l.whl", hash = "sha256:489ba6b8164635518f23759f5b86f680f8c9b98184f0da52ca2d1b43c379a1af", size = 4740854, upload-time = "2026-11-29T18:06:22.842Z" },
+    { url = "https://files.pythonhosted.org/packages/16/55/c2db07bf7a6ea22bcfee413778717757aba64ba3927922a2c37300764605/lxml-6.2.1-cp312-cp312-manylinux_2_38_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:d47aa6982dbcf9a4d80c64ab7425f1541f76e8e758a3d85ea3795d26bafb4ba7", size = 5275075, upload-time = "2026-11-29T18:06:25.07Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/2f/e41840954c0b4bb6225405687806818e2b00a1688fa66a1c7acc044d8fda/lxml-6.2.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:0df3007f0d63a4aa7c410d215e5e28dfa48bd870fa6e5f60aa54203d83baec64", size = 5091333, upload-time = "2026-11-29T18:06:27.301Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/d9/ec8178cba57b1cc0f6c357211f52b279e9fa63b4b9eedb2181977264fdc7/lxml-6.2.1-cp312-cp312-musllinux_1_2_armv7l.whl", hash = "sha256:25e71de389aa79e1a52b989f5fc492b2f0f9d121e37b8ac0ea1e0435c0b50ebe", size = 4817567, upload-time = "2026-11-29T18:06:29.132Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/8c/c4738ef707b5a341dba92fd731f9dcf24246bc046c5526266c8707397de7/lxml-6.2.1-cp312-cp312-musllinux_1_2_ppc64le.whl", hash = "sha256:c925f2b6df68890511166f54b7a22f1b0707bbe711826b9a45b8e67db69920fc", size = 5697437, upload-time = "2026-11-29T18:06:31.723Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/22/7197c91b58c47b6f82fb9fd59f67133cbf5d985cc0c991406540f5fc18e7/lxml-6.2.1-cp312-cp312-musllinux_1_2_riscv64.whl", hash = "sha256:3ece1d9744c2fb1f19576a88cca2023853ceed80830e96f25a1b071c39139daa", size = 5270465, upload-time = "2026-11-29T18:06:33.825Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/22/53d6f2d27a3d5e2057299352251a535b341e50a28123b6e8f873a8df21e5/lxml-6.2.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:d1d84cc7a5a8cf59fb0b5de054802e505ccf7b2d2b4c5a0b218511560fcf42fa", size = 5295711, upload-time = "2026-11-29T18:06:35.688Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/fa/126450ba13ec7b57a5ca29431cec501ecb8dd11b10063f567521df6ca76b/lxml-6.2.1-cp312-cp312-win32.whl", hash = "sha256:25c0e64ceaa68460ce300794b7de8fdec24a3b828b890fb61cbd3c61f76f7379", size = 3668045, upload-time = "2026-11-29T18:06:37.411Z" },
+    { url = "https://files.pythonhosted.org/packages/37/bd/822783f1e397ccb35974250e765e7cb9b727ca0716a35b82c4be47cb9239/lxml-6.2.1-cp312-cp312-win_amd64.whl", hash = "sha256:104de12ae0c6fae326225dd5f4b04e73226378acab0e4656b151515a7ab8fff7", size = 4067467, upload-time = "2026-11-29T18:06:39.236Z" },
+    { url = "https://files.pythonhosted.org/packages/88/81/72176c8ad2f45d529d925ab4ecdcba3d1f373e94671dd35f7f351cdd8d25/lxml-6.2.1-cp312-cp312-win_arm64.whl", hash = "sha256:d9d0e795cd803ee421924d7c5a60ab1d5f66ee3d105ef545935b4385be7e6bdb", size = 3810300, upload-time = "2026-11-29T18:06:40.933Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/ed/d2599677abf0072fa3fe7f0a4d2e7a2c8694a99980572b946798ef37696d/lxml-6.2.1-pp311-pypy311_pp73-macosx_10_15_x86_64.whl", hash = "sha256:fc2ee40c3a3b95f0ab3927759dc6de7b24de722f4383439928c555a70320dbde", size = 3976143, upload-time = "2026-11-29T18:02:29.908Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/6f/6296d5f10e4d88540a33f224b7ac670f3ff8153c66ea8f47c2749492ffa1/lxml-6.2.1-pp311-pypy311_pp73-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:fb0170465d1f04fdf61e3f267598d8e14c73c0cbd3d31250ba146f23c401db63", size = 4220155, upload-time = "2026-11-29T18:02:31.738Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/5b/791f6b61c53acabc0e4afe9c71add1a479b8360923b3aaa4bbbe0f6decbc/lxml-6.2.1-pp311-pypy311_pp73-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:59407b185d9aeb1a92b834504b26c5f7acca2e37024e7b3020db3c5da8271231", size = 4326810, upload-time = "2026-11-29T18:02:33.603Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/f9/441c5c2ba9204395bd2d609f820c241507921624b4b93eca23a435704c23/lxml-6.2.1-pp311-pypy311_pp73-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:594d39acd7c97dbe2b5d77a0aa7f2ce081a94401c2e2d856dca967ce881d4a4c", size = 4304572, upload-time = "2026-11-29T18:02:35.323Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/c8/27bbc275ee2e131e7907a99c997d273d7104f2c932d9639d1ce5c599f51a/lxml-6.2.1-pp311-pypy311_pp73-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:34ba0b0e2e5bbcf0cc8f427eec0c37e6c9d6188cca957d412c13d9559f1e18fe", size = 4448315, upload-time = "2026-11-29T18:02:37.378Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/3d/28b6b199b44f3511f296632fe5f5d3879cd85b988fa9f694b56b88274fb8/lxml-6.2.1-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:f946b44fa8ba45f9c287287e41916c4681d92ce05435782740e853f80f3bc739", size = 3542826, upload-time = "2026-11-29T18:02:39.298Z" },
 ]
 
 [[package]]
@@ -2210,6 +2353,13 @@ en = [
     { name = "spacy" },
     { name = "spacy-curated-transformers" },
 ]
+zh = [
+    { name = "cn2an" },
+    { name = "jieba" },
+    { name = "ordered-set" },
+    { name = "pypinyin" },
+    { name = "pypinyin-dict" },
+]
 
 [[package]]
 name = "ml-dtypes"
@@ -2264,6 +2414,26 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/cd/8a/0fad2aaac24402c65d90642354f12ccd8ac6eda521c8e5c24602e6c75a20/modelscope_hub-0.7.3.tar.gz", hash = "sha256:49d42a6fa9073ebe51f789efa7f0e0d58e55d1ae1f63eb202411de2f9d471078", size = 441389, upload-time = "2026-12-04T03:19:40.694Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f1/c2/588a4368241f1fbcd8ae3fc16f02b8602de22a76ca00953e651ff1250f95/modelscope_hub-0.7.3-py3-none-any.whl", hash = "sha256:00f806768829b6b95062d562d467fca811f6f322c48fac948999e52f6aaf33ea", size = 315366, upload-time = "2026-12-04T03:19:39.379Z" },
+]
+
+[[package]]
+name = "mojimoji"
+version = "0.0.13"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/08/fb/ee22357cd7622fb879fac575feaffc54469ed9a0c1d9073355b1ebc62b7f/mojimoji-0.0.13.tar.gz", hash = "sha256:0e6d2fba22cc8bf132a5bdf3a964296d9287a618d09681a12868f0fd518e4230", size = 5010, upload-time = "2024-01-12T10:38:30.532Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/23/57/53640dc93fc65242f65b9c10e2ae6c991298f3a2ae986be5051b45a3718d/mojimoji-0.0.13-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:c97d7c1861635cd538f44bf70dd27ed24435b0f8fe634ca52c49cb4c4424d6fa", size = 52496, upload-time = "2024-01-12T10:37:51.931Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/11/4699c0279a2b82008967c4a938bb1becd65383e0fe7ac719acec891c8d63/mojimoji-0.0.13-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:2402eaf2a5f963735c44e59559fa00ee8eb8dec46c0e3f29bfdb1ee49d7a75df", size = 48453, upload-time = "2024-01-12T10:37:53.12Z" },
+    { url = "https://files.pythonhosted.org/packages/77/75/ab823cf487ba3f0225da2780975e342f07299d4059ac934a476fe61d4414/mojimoji-0.0.13-cp311-cp311-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:60a7358d7d413d4ea9c92e3b523ab4e701e30cefc505b2f1409761fc9e7ba730", size = 201309, upload-time = "2024-01-12T10:37:54.203Z" },
+    { url = "https://files.pythonhosted.org/packages/78/93/866d76f25eca48a9b68639d0584e547c0f429a7b140daaaf752a2e5faa0d/mojimoji-0.0.13-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:535f278df0a26280e904cd3688ae610414b176cc373431ac31e378305ee96452", size = 205684, upload-time = "2024-01-12T10:37:55.407Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/11/cb88596fb5286f98c93c054d881b817655cc22af52185e2242230738704e/mojimoji-0.0.13-cp311-cp311-win32.whl", hash = "sha256:d27f88051d4fde5b2fdb1a07e3064c950541da6d25e3f1829eedededc015b0c2", size = 39901, upload-time = "2024-01-12T10:37:56.575Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/1b/159b658b1bc9b2e6faf004e086dd81ce758a62cc5e8405065f7e30db0b8a/mojimoji-0.0.13-cp311-cp311-win_amd64.whl", hash = "sha256:ea2f75e93425f0bcfaef68c189845ec9a212d37a4997ffa35353ef7e5c57ca9a", size = 43942, upload-time = "2024-01-12T10:37:57.65Z" },
+    { url = "https://files.pythonhosted.org/packages/55/51/4f8fb6d6d96ef623d5014b8f5b006c697d045d2df5696194811246570ac9/mojimoji-0.0.13-cp312-cp312-macosx_10_9_x86_64.whl", hash = "sha256:9d8f1618fb9b100bba172f2629df20e6db591ce5912996ac630d215627dd7553", size = 49596, upload-time = "2024-01-12T10:37:59.259Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/12/b21c4ecf2fb5d162c0f6fde9dc401cc9a730dab4f85373ca25c350c204e7/mojimoji-0.0.13-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ad4a2e1fb2b643ac3166f30be97a95ad1877e4670c6dc656c4ef580681b84c49", size = 46720, upload-time = "2024-01-12T10:38:00.44Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/85/954d806efbead02c87320b96436d2834d7f2f164de3ef4dd7e5f71f92f71/mojimoji-0.0.13-cp312-cp312-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:d001f2042073b194bad071925b7ee36d9f320b79c93b4463df87267fee986e86", size = 204364, upload-time = "2024-01-12T10:38:02.149Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/bc/f262abd0bec2316cbfe972ba2a79c0d5836f0f536877fa59347a76065f80/mojimoji-0.0.13-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:3c5fd38d1f4079dc54ac79f93b0e5442c660b297a3868308251ffc37beb1216b", size = 211246, upload-time = "2024-01-12T10:38:03.296Z" },
+    { url = "https://files.pythonhosted.org/packages/51/a4/5ec16d4570a4f64d4abf70d21282d4c59e0665fa0badf2793c14263765bc/mojimoji-0.0.13-cp312-cp312-win32.whl", hash = "sha256:c97ee81e4f7083df13b8ef690366e67afd8170c8f7c259161bae6ed12d41fe5b", size = 38641, upload-time = "2024-01-12T10:38:05.306Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/da/aa46aa90ddeab3a00b8c36d5f3d64b630a0a1fa8ad6468f10365ffbb80a2/mojimoji-0.0.13-cp312-cp312-win_amd64.whl", hash = "sha256:6e442d6dcfb2fc1a08eea86da80ebe71ad63fbc4217fa4faede7023c0b51d055", size = 42280, upload-time = "2024-01-12T10:38:07.045Z" },
 ]
 
 [[package]]
@@ -2587,7 +2757,7 @@ name = "nvidia-cublas"
 version = "13.4.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cuda-nvrtc", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d0/a0/5cd9d4b08a8320f7ca150ee0d66c97e98092922e338336cb4b62da7500c3/nvidia_cublas-13.4.1.3-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:4eb1472bf92b741e7cf24da7978dde251b58ddec2092d9f6a04f3623eb4e9a15", size = 513048232, upload-time = "2026-07-16T09:45:07.751Z" },
@@ -2681,7 +2851,7 @@ name = "nvidia-cudnn-cu12"
 version = "9.1.0.70"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "nvidia-cublas-cu12", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/fd/713452cd72343f682b1c7b9321e23829f00b842ceaedcda96e742ea0b0b3/nvidia_cudnn_cu12-9.1.0.70-py3-none-manylinux2014_x86_64.whl", hash = "sha256:165764f44ef8c61fcdfdfdbe769d687e06374059fbb388b6c89ecb0e28793a6f", size = 664752741, upload-time = "2024-04-22T15:24:15.253Z" },
@@ -2693,7 +2863,7 @@ name = "nvidia-cudnn-cu13"
 version = "9.26.0.51"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cublas", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c5/1c/01e1dd3dec6ffe0baaff7e722b8946d867353d05a01301f128f1730fde0b/nvidia_cudnn_cu13-9.26.0.51-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8e5b4f5eccff721416f70ecf4353172fc4d5cdd8ca869fe6f983a4a5b0147b20", size = 595329497, upload-time = "2026-09-10T16:45:39.945Z" },
@@ -2706,7 +2876,7 @@ name = "nvidia-cufft"
 version = "12.2.0.57"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/07/8d/f650e6d527f9d22b5ded906c000eaebb037721c06d4ecd906df62f300979/nvidia_cufft-12.2.0.57-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1ed438568ae1088ba2c25789d10205d4104b8b140b7bd942e39a787947a0fb74", size = 218244742, upload-time = "2026-07-16T09:47:08.76Z" },
@@ -2719,7 +2889,7 @@ name = "nvidia-cufft-cu12"
 version = "11.2.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7a/8a/0e728f749baca3fbeffad762738276e5df60851958be7783af121a7221e7/nvidia_cufft_cu12-11.2.1.3-py3-none-manylinux2014_aarch64.whl", hash = "sha256:5dad8008fc7f92f5ddfa2101430917ce2ffacd86824914c82e28990ad7f00399", size = 211422548, upload-time = "2024-06-18T19:33:39.396Z" },
@@ -2751,9 +2921,9 @@ name = "nvidia-cusolver"
 version = "12.2.0.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-cusparse", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
-    { name = "nvidia-nvjitlink", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cublas", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cusparse", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/df/9e6b603f1d64040ce3e076e9bce1b78e2d588d0aabc9783f351cecd861ab/nvidia_cusolver-12.2.0.11-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8be097fca28de6be0990ab216ee9b804dd51077e1d1d83acf6c9850650bdc64d", size = 250383075, upload-time = "2026-07-16T09:50:16.355Z" },
@@ -2766,9 +2936,9 @@ name = "nvidia-cusolver-cu12"
 version = "11.6.1.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "nvidia-cusparse-cu12", marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "nvidia-nvjitlink-cu12", marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "nvidia-cublas-cu12", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cusparse-cu12", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink-cu12", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/46/6b/a5c33cf16af09166845345275c34ad2190944bcc6026797a39f8e0a282e0/nvidia_cusolver_cu12-11.6.1.9-py3-none-manylinux2014_aarch64.whl", hash = "sha256:d338f155f174f90724bbde3758b7ac375a70ce8e706d70b018dd3375545fc84e", size = 127634111, upload-time = "2024-06-18T19:35:01.793Z" },
@@ -2781,7 +2951,7 @@ name = "nvidia-cusparse"
 version = "12.7.10.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-nvjitlink", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/35/abbd278fb6d039fcfb5175efa10a21007a11878bec59920d84854b47d766/nvidia_cusparse-12.7.10.12-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:597eff2cd83e3ab1d1e3a0dce9c9c879d77cf64ec2659bfdb5af6a5d02e7aaa9", size = 169043093, upload-time = "2026-07-16T09:51:37.058Z" },
@@ -2794,7 +2964,7 @@ name = "nvidia-cusparse-cu12"
 version = "12.3.1.170"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/96/a9/c0d2f83a53d40a4a41be14cea6a0bf9e668ffcf8b004bd65633f433050c0/nvidia_cusparse_cu12-12.3.1.170-py3-none-manylinux2014_aarch64.whl", hash = "sha256:9d32f62896231ebe0480efd8a7f702e143c98cfaa0e8a76df3386c1ba2b54df3", size = 207381987, upload-time = "2024-06-18T19:35:32.989Z" },
@@ -2865,7 +3035,7 @@ name = "nvidia-nvshmem-cu13"
 version = "3.7.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-cccl", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "nvidia-cuda-cccl", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/11/1767ef120299972822a43aceffbc81ac813aad2089d817e36e4e12aa4c9c/nvidia_nvshmem_cu13-3.7.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:0e748308b9e0a8a8d81859353f3e6c98fbe85a85f652a915a2ba60149a0bd124", size = 135174619, upload-time = "2026-07-17T19:24:15.404Z" },
@@ -2966,6 +3136,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ce/34/4c10355ecd42186c1b6585ec1bb8515e7ea2b62aa271664feb60f723e9e1/opentelemetry_api-1.46.2.tar.gz", hash = "sha256:8d740299afccbd592fce4e3b37cb48f5f4719ed1ace5415b6e5db9654725ad16", size = 86882, upload-time = "2026-12-17T10:11:16.518Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl", hash = "sha256:fabde235081afc2c5a5203d5df75e15297720295c423a6258ac729b60d6ac15e", size = 66146, upload-time = "2026-12-17T10:10:55.957Z" },
+]
+
+[[package]]
+name = "ordered-set"
+version = "4.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/ca/bfac8bc689799bcca4157e0e0ced07e70ce125193fc2e166d2e685b7e2fe/ordered-set-4.1.0.tar.gz", hash = "sha256:694a8e44c87657c59292ede72891eb91d34131f6531463aab3009191c77364a8", size = 12826, upload-time = "2022-01-26T14:38:56.6Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/33/55/af02708f230eb77084a299d7b08175cff006dea4f2721074b92cdb0296c0/ordered_set-4.1.0-py3-none-any.whl", hash = "sha256:046e1132c71fcf3330438a539928932caf51ddbc582496833e23de611de14562", size = 7634, upload-time = "2022-01-26T14:38:48.677Z" },
 ]
 
 [[package]]
@@ -3181,8 +3360,8 @@ dependencies = [
     { name = "sentencepiece" },
     { name = "tokenizers", version = "0.22.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "tokenizers", version = "0.23.3", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket') and extra != 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and extra == 'extra-6-read4u-qwen' or (extra == 'extra-6-read4u-pypi-torch' or extra != 'extra-6-read4u-qwen') and extra == 'extra-6-read4u-rocm'" },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
     { name = "typer" },
     { name = "typing-extensions" },
     { name = "uvicorn" },
@@ -3248,6 +3427,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/35/a4/1ff71a8b098013010bbc41464fa5f054fd1241b820a803599358a06b2d06/preshed-3.0.16-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:87dab9fdc91c07796933667d2248593cbde342d80c9e42fa536249f48cb86af2", size = 2010131, upload-time = "2026-12-05T00:27:00.07Z" },
     { url = "https://files.pythonhosted.org/packages/ef/fb/a027390f5a88ed167751d52744e7c0b716f6c35ec3dc6081fc4ca791d29e/preshed-3.0.16-cp312-cp312-win_amd64.whl", hash = "sha256:a01b15eef7e16a2fe9462059d8136911ab099962037552b7e51cd083ea60fc05", size = 142105, upload-time = "2026-12-05T00:27:01.769Z" },
     { url = "https://files.pythonhosted.org/packages/00/71/0df6fd941647fbfa46586716ae84e720f099849676e9c7af04cc5099e2db/preshed-3.0.16-cp312-cp312-win_arm64.whl", hash = "sha256:0c4bcc32308c2eec79bfdfd49dcb31b4f9df352cd17b12c5e495cb71bc48055b", size = 135747, upload-time = "2026-12-05T00:27:02.795Z" },
+]
+
+[[package]]
+name = "proces"
+version = "0.1.7"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/3d/4159b57736ced0fd22553226df20a985ef7655519c80ffcb8a9fb49ebeee/proces-0.1.7.tar.gz", hash = "sha256:70a05d9e973dd685f7a9092c58be695a8181a411d63796c213232fd3fdc43775", size = 31188, upload-time = "2023-09-09T03:27:38.158Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6f/88/06cc0c7d890ed8d7e16ef0e56880dea516a21643fb1f3a69a50f4cc6f716/proces-0.1.7-py3-none-any.whl", hash = "sha256:308325bbc96877263f06e57e5e9c760c4b42cc722887ad60be6b18fc37d68762", size = 137718, upload-time = "2023-09-09T03:27:35.463Z" },
 ]
 
 [[package]]
@@ -3524,8 +3712,8 @@ name = "pymupdf"
 version = "2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
@@ -3580,8 +3768,8 @@ dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "threadpoolctl" },
@@ -3592,40 +3780,28 @@ wheels = [
 ]
 
 [[package]]
-name = "pyobjc-core"
-version = "13.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/36/5f/b14b6b66a38f628af7a0983728f8d7360f17b68075bcd86631872aa7bb71/pyobjc_core-13.1.tar.gz", hash = "sha256:fd73c9020389c325d2045992134a8d89f8f554b46084c8ff36fe05a54bc9996e", size = 1084546, upload-time = "2026-11-24T20:24:42.003Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/a2/2ada3f09266258c3f4becf387bd0dfa36b53977f0d937a99bdb8f3fa8ac8/pyobjc_core-13.1-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:5ac9595e3025dbcd6a048ea8e96719c0aee409afb16be48ac40e15e8fdabb438", size = 760294, upload-time = "2026-11-24T20:13:07.624Z" },
-    { url = "https://files.pythonhosted.org/packages/22/52/f8e991a89c6795045a608dcb04486efb1a0bb5b6ac7440b3d6be9414d746/pyobjc_core-13.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:0882594c79adee620a30dcb9ef370dcc2d40c43d5039aa44432b2d36b5af00ff", size = 770376, upload-time = "2026-11-24T20:13:09.121Z" },
-]
-
-[[package]]
-name = "pyobjc-framework-cocoa"
-version = "13.1"
+name = "pyopenjtalk-plus"
+version = "0.4.1.post11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyobjc-core" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "pydantic" },
+    { name = "sudachidict-core" },
+    { name = "sudachipy" },
+    { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/f9/20f550e334092a7e762fc9a9e8214ea4750b622c08b594c20782910daa31/pyobjc_framework_cocoa-13.1.tar.gz", hash = "sha256:2f373dedbfffc236ed2f6278b45ea5f053940e621a486b2e9f4d23a06b06ba22", size = 3135708, upload-time = "2026-11-24T20:25:04.293Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/78/17557c47e57cb28d923326f6b7437316a634cdff269106b20fab44105731/pyopenjtalk_plus-0.4.1.post11.tar.gz", hash = "sha256:030f774945f967ce8e15a7c014ecfb0d2ed0ed01c74777ae21721a03590dfbf1", size = 25466869, upload-time = "2026-12-17T12:23:09.516Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/03/d54094422a60330384f0baec105736d004d391a493c1ba9bb4e4d9b2c485/pyobjc_framework_cocoa-13.1-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:4af70d588f5b49bec29ee4b5252d14e401289d5d9928821c6fc387a108830f9a", size = 391097, upload-time = "2026-11-24T20:15:11.213Z" },
-    { url = "https://files.pythonhosted.org/packages/4a/87/1d78863d3fbbaba5b3b04dc7316c598c95948eeced8c4acc3bb59e0bd9b0/pyobjc_framework_cocoa-13.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:97c0be3d7142597a7d895fe5e79721e9d2500a472136c017f0cbf27b18d3dda1", size = 391700, upload-time = "2026-11-24T20:15:12.523Z" },
-]
-
-[[package]]
-name = "pyobjc-framework-quartz"
-version = "13.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pyobjc-core" },
-    { name = "pyobjc-framework-cocoa" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/76/07/8593e98a622f08b80b0d7622d1598be25ccdb506fce1bb38f5d46a2e6aec/pyobjc_framework_quartz-13.1.tar.gz", hash = "sha256:08ac31f4193e8f433cadc53d4e3681cc39021c5846de75424a317e51d20885b1", size = 3396157, upload-time = "2026-11-24T20:26:22.141Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/94/88ca46eb76c72ef3a178b6cc8188c64abe7659ad774112a9b7fc8eed0aa4/pyobjc_framework_quartz-13.1-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:48d197fa1ae5c277c0339a922f35155bf64cffe834892dbdecf724e21e613125", size = 211635, upload-time = "2026-11-24T20:21:50.543Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/14/465bf0460f8f82d36d4dffe0abea6de9f95d0e2088fc6a6cc0345bae2336/pyobjc_framework_quartz-13.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:c7806ed9f79778b2668c79ce8dc1bc540bfc1de0f77a143eea289dcc078ffb77", size = 212534, upload-time = "2026-11-24T20:21:51.794Z" },
+    { url = "https://files.pythonhosted.org/packages/63/bc/97c578e593bfceb89c235a60ca3e83d554463a6a83601fa57f93013b5cbf/pyopenjtalk_plus-0.4.1.post11-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:010cb31061353f5a55bc698b4d65f08ba92e0538452d64fbe1d6f8307be2b30f", size = 26330017, upload-time = "2026-12-17T12:21:33.675Z" },
+    { url = "https://files.pythonhosted.org/packages/38/1d/4bc0f9f78771e3dc4b9c3b7526a0344fbc72bf75c0fde80b314316ff01d3/pyopenjtalk_plus-0.4.1.post11-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:486395f1ed0c75b2272db9d00ce938ad445058f3b298843bd009a4640b38ee6c", size = 32440898, upload-time = "2026-12-17T12:21:38.716Z" },
+    { url = "https://files.pythonhosted.org/packages/40/d2/40b2d7b2081ce865a5dca535fbd428d52c0fe8e0d8b0e6990b69ce9b389c/pyopenjtalk_plus-0.4.1.post11-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:180bf2ad315bdd7944a7d94f9a6a1c86c399a74aadadeb0a26d0c59e6d0e76ee", size = 32551384, upload-time = "2026-12-17T12:21:43.937Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/7f/1fa69b03ae537b750974b9c81d3adc8026f89755575dca7f088c1cb2f419/pyopenjtalk_plus-0.4.1.post11-cp311-cp311-win_amd64.whl", hash = "sha256:b93196e9f418f06fbcbd9ea49bff4b7507c4fb2d05b6cf83c6aad72dd2ff4fe5", size = 25573644, upload-time = "2026-12-17T12:21:48.297Z" },
+    { url = "https://files.pythonhosted.org/packages/78/1d/adf509a45177e23fc052685ca88a6f4d9be78b3cbe849c4b1157e1a103d0/pyopenjtalk_plus-0.4.1.post11-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:1aa4e1069c89a69f34e467500a527c87c495ea7feb9a5596f4385e3f28719f17", size = 26325927, upload-time = "2026-12-17T12:21:52.192Z" },
+    { url = "https://files.pythonhosted.org/packages/24/50/a9bfc1431a473c080c67de61289ebd5ba9c8d29295b778899ec8c13d7225/pyopenjtalk_plus-0.4.1.post11-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:5ffd9b3ff8adef2e520b412906669c407d87456b8e19812143e82135ed9db1e0", size = 32409200, upload-time = "2026-12-17T12:21:57.142Z" },
+    { url = "https://files.pythonhosted.org/packages/89/50/d69bdd96400691711294f4f37dbca8a571661e8f769e493865441f38ec99/pyopenjtalk_plus-0.4.1.post11-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b4e651dab5fbf8d1d2086a0cae00c020cc19190127907cc28f04e4687e58073f", size = 32534278, upload-time = "2026-12-17T12:22:02.544Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/d3/ab8af26e2afaf30c96b9cc1454910dcb49c5f077830edf1bbdcaa306dc8f/pyopenjtalk_plus-0.4.1.post11-cp312-cp312-win_amd64.whl", hash = "sha256:5c6f803d4e17311adaabef3a699072a9d38abbcda42656739083376184c5fe8f", size = 25565845, upload-time = "2026-12-17T12:22:07.434Z" },
 ]
 
 [[package]]
@@ -3638,13 +3814,32 @@ wheels = [
 ]
 
 [[package]]
+name = "pypinyin"
+version = "0.56.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/26/85f263a1111ab9adda8ef9fe99f3046e7d4a3f6946d857600d3c02986b06/pypinyin-0.56.0.tar.gz", hash = "sha256:777702eddb51da64b32872c21690df48cbfbdacc1f0bb574881f589628e79a67", size = 859221, upload-time = "2026-12-20T13:36:16.119Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/b3/22faa9366922669d356cb01edf1daae4d7bc8cdbe9738c4e3c8d6eb6bc03/pypinyin-0.56.0-py2.py3-none-any.whl", hash = "sha256:6b7d286e06e362ad8a099112e0b53ab0159fb9e6239940f50b27b2873eba24fa", size = 855311, upload-time = "2026-12-20T13:35:59.069Z" },
+]
+
+[[package]]
+name = "pypinyin-dict"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pypinyin" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/64/7a/f56b7096cde930a65f8d5dc8cb726136d53c23175148f6aa1daa75419126/pypinyin_dict-0.9.0.tar.gz", hash = "sha256:8c491396baa1567311f2ec759cbc154638f3bcefdc711d34e53e373e3a429fa5", size = 9264679, upload-time = "2025-01-12T09:35:15.704Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/41/8f/add772a61256a9ac91d95bf5ec3dffc1de97c8e5da53d40655044b2e1509/pypinyin_dict-0.9.0-py2.py3-none-any.whl", hash = "sha256:10cfbe40af87d704b867533177be8cd72837da9e224755dd275798e88097067a", size = 9506709, upload-time = "2025-01-12T09:35:10.318Z" },
+]
+
+[[package]]
 name = "pystray"
 version = "0.19.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pillow" },
-    { name = "pyobjc-framework-quartz", marker = "sys_platform == 'darwin' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "python-xlib", marker = "sys_platform == 'linux' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "six" },
 ]
 wheels = [
@@ -3656,7 +3851,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -3698,18 +3893,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/fa/17/7e96d50b03f937bdd5702269da3c680d4fcd483f29d7caa6a38696332743/python_multipart-0.0.37.tar.gz", hash = "sha256:fb853e2f2e160cd6139a296c638bb656ab78c5fd37ae07b73e50801b7d936808", size = 57044, upload-time = "2026-12-18T14:58:26.201Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ba/0c/7cac656d268ae5b1c7626759d5481e1235656c6dfd21db32d0c8cdd9f066/python_multipart-0.0.37-py3-none-any.whl", hash = "sha256:d5b93904aa435d764f9fe8136daf870671aeaba51655be8c1112131bfe8369cd", size = 33830, upload-time = "2026-12-18T14:58:25Z" },
-]
-
-[[package]]
-name = "python-xlib"
-version = "0.33"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "six" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/86/f5/8c0653e5bb54e0cbdfe27bf32d41f27bc4e12faa8742778c17f2a71be2c0/python-xlib-0.33.tar.gz", hash = "sha256:55af7906a2c75ce6cb280a584776080602444f75815a7aff4d287bb2d7018b32", size = 269068, upload-time = "2022-12-25T18:53:00.824Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fc/b8/ff33610932e0ee81ae7f1269c890f697d56ff74b9f5b2ee5d9b7fa2c5355/python_xlib-0.33-py2.py3-none-any.whl", hash = "sha256:c3534038d42e0df2f1392a1b30a15a4ff5fdc2b86cfa94f072bf11b10a164398", size = 182185, upload-time = "2022-12-25T18:52:58.662Z" },
 ]
 
 [[package]]
@@ -3761,8 +3944,8 @@ dependencies = [
     { name = "onnxruntime" },
     { name = "soundfile" },
     { name = "sox" },
-    { name = "torchaudio", version = "2.11.0+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or (extra == 'extra-6-read4u-pypi-torch' or extra == 'extra-6-read4u-qwen') and extra == 'extra-6-read4u-rocm'" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-qwen' and extra != 'extra-6-read4u-rocm'" },
+    { name = "torchaudio", version = "2.11.0+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-qwen' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32') and extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-qwen' and extra != 'extra-6-read4u-rocm'" },
     { name = "transformers", version = "4.57.3", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/39/5d/b339c4f34f22ce838d39d1c015bbad103cd4003f6826ac3afaf1553973a0/qwen_tts-0.1.1.tar.gz", hash = "sha256:afba5fa235806a6883f46a389e67540b46f8a55da457216bf1d7342903814780", size = 114131, upload-time = "2026-02-06T04:10:53.454Z" }
@@ -3835,24 +4018,34 @@ name = "read4u"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "dbus-fast", marker = "sys_platform == 'linux'" },
     { name = "kokoro" },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "pillow", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "pillow", marker = "sys_platform == 'win32'" },
     { name = "pymupdf" },
-    { name = "pystray", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "pystray", marker = "sys_platform == 'win32'" },
     { name = "sounddevice" },
+    { name = "soundfile" },
     { name = "tomlkit", version = "0.13.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "tomlkit", version = "0.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm'" },
     { name = "torch", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
+    { name = "trafilatura" },
 ]
 
 [package.optional-dependencies]
 chatterbox = [
     { name = "chatterbox-tts" },
+]
+ja = [
+    { name = "fugashi" },
+    { name = "jaconv" },
+    { name = "mojimoji" },
+    { name = "pyopenjtalk-plus" },
+    { name = "unidic-lite" },
 ]
 pocket = [
     { name = "pocket-tts" },
@@ -3872,6 +4065,9 @@ rocm = [
 voxcpm = [
     { name = "voxcpm" },
 ]
+zh = [
+    { name = "misaki", extra = ["zh"] },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -3881,23 +4077,32 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "chatterbox-tts", marker = "extra == 'chatterbox'", git = "https://github.com/resemble-ai/chatterbox?rev=ab55923c27757c90cfcc407baa57dc25a7d25217" },
+    { name = "dbus-fast", marker = "sys_platform == 'linux'" },
+    { name = "fugashi", marker = "extra == 'ja'" },
+    { name = "jaconv", marker = "extra == 'ja'" },
     { name = "kokoro", specifier = ">=0.9.4" },
+    { name = "misaki", extras = ["zh"], marker = "extra == 'zh'" },
+    { name = "mojimoji", marker = "extra == 'ja'" },
     { name = "numpy" },
     { name = "pillow", marker = "sys_platform == 'win32'" },
     { name = "pocket-tts", marker = "extra == 'pocket'", specifier = ">=4.0.1" },
     { name = "pymupdf" },
+    { name = "pyopenjtalk-plus", marker = "extra == 'ja'" },
     { name = "pystray", marker = "sys_platform == 'win32'" },
     { name = "qwen-tts", marker = "extra == 'qwen'", specifier = ">=0.1.1" },
     { name = "sounddevice" },
+    { name = "soundfile" },
     { name = "tomlkit" },
     { name = "torch", specifier = "<2.16" },
     { name = "torch", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'rocm'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/rocm7.2", conflict = { package = "read4u", extra = "rocm" } },
     { name = "torch", marker = "extra == 'pypi-torch'", specifier = "<2.16" },
     { name = "torchaudio", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'rocm'", specifier = "==2.11.0", index = "https://download.pytorch.org/whl/rocm7.2", conflict = { package = "read4u", extra = "rocm" } },
+    { name = "trafilatura" },
     { name = "triton-rocm", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'rocm'", index = "https://download.pytorch.org/whl/rocm7.2", conflict = { package = "read4u", extra = "rocm" } },
+    { name = "unidic-lite", marker = "extra == 'ja'" },
     { name = "voxcpm", marker = "extra == 'voxcpm'", specifier = ">=2.0.3" },
 ]
-provides-extras = ["pocket", "chatterbox", "voxcpm", "qwen", "pypi-torch", "rocm"]
+provides-extras = ["pocket", "chatterbox", "voxcpm", "qwen", "ja", "zh", "pypi-torch", "rocm"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
@@ -4172,12 +4377,12 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "joblib", marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "narwhals", marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "threadpoolctl", marker = "python_full_version < '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "joblib" },
+    { name = "narwhals" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "threadpoolctl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d2/eb/eaf5e07fcc0da7149b0e084f24e54edd7441b9a89ce7e034032ae97fe3a0/scikit_learn-1.9.1.tar.gz", hash = "sha256:629cada3e33e2b9bf376cdc7614a47a4140b8aedc1d836579e359736fbd82977", size = 7786908, upload-time = "2026-09-10T18:34:04.679Z" }
 wheels = [
@@ -4205,13 +4410,13 @@ resolution-markers = [
     "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "joblib", marker = "python_full_version >= '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "narwhals", marker = "python_full_version >= '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "threadpoolctl", marker = "python_full_version >= '3.12' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "joblib" },
+    { name = "narwhals" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm'" },
+    { name = "threadpoolctl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6a/da/b51443e5b14fa8958d7b48adf27efd7f81b6086a30531ba38b04d03d36ef/scikit_learn-1.10.0.tar.gz", hash = "sha256:e69db5781da26e02a7b626538ca35738036431239ca29b45ce7c37a9bdc2c219", size = 7933939, upload-time = "2026-12-09T17:59:13.168Z" }
 wheels = [
@@ -4228,12 +4433,12 @@ name = "scipy"
 version = "1.17.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'emscripten'",
+    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
@@ -4563,8 +4768,8 @@ dependencies = [
     { name = "curated-tokenizers" },
     { name = "curated-transformers" },
     { name = "torch", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d8/b3/a4fd3cf28008cbe1d95463b5c76a0d9c8da7b9ad4f06289c2be4aae62052/spacy_curated_transformers-0.3.1.tar.gz", hash = "sha256:7e53fccf64260e641b0a3f2b65b6d98381b86cef6eeb21ce279e8db849e8525d", size = 218990, upload-time = "2025-05-28T10:29:32.69Z" }
 wheels = [
@@ -4684,6 +4889,32 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
+]
+
+[[package]]
+name = "sudachidict-core"
+version = "20261015"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "sudachipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/70/04/4e8698fcb26999fc9381911aea95a4c861e219c098476b784f54a0cd5c36/sudachidict_core-20261015.tar.gz", hash = "sha256:32d2bfc1491b82659959d28f79eb7c034d3a57d77f7610c3d2ea834151d15d23", size = 9157, upload-time = "2026-10-15T08:32:33.402Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3d/6a/9dddc36e33ff7f86e394315a77b90d0f41bfd161e011d77a8397662d53e0/sudachidict_core-20261015-py3-none-any.whl", hash = "sha256:6d7774b518e64c88a0578975d569590b3dae3b3c834f166486aa611879ee9d98", size = 76937301, upload-time = "2026-10-15T08:37:35.957Z" },
+]
+
+[[package]]
+name = "sudachipy"
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/1d/b34702f38a8bd34972836538d222209095d5aba7faff79d56bce3fb2640c/sudachipy-0.7.0.tar.gz", hash = "sha256:14a2505e7d086fe9da64c0048d8e2de13cdded3aac4f1e047929cef51dba338c", size = 304664, upload-time = "2026-09-24T01:34:56.238Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/44/aa/47edbec02618803ac8ef8f1561b233760bbd266fb040ba9d4d577a5f1773/sudachipy-0.7.0-cp310-abi3-macosx_10_12_universal2.whl", hash = "sha256:6be34e856c99498e990904f7155e1a102f675cf5edfdaf7a396f26d71ce4b333", size = 3147103, upload-time = "2026-09-24T01:34:43.053Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/b3/2117420a05b2785ce561912baff01dd7872f5bca6b60dce49dc592a9f600/sudachipy-0.7.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:907eadc1db305f9bc6e502a9acf9ff1ac871cd8d4ac3a2e0aaba3ddc60e93b2a", size = 1622350, upload-time = "2026-09-24T01:34:44.636Z" },
+    { url = "https://files.pythonhosted.org/packages/88/11/3b740eea1796d1ce6f7bdaa1f5470685dbcbfcacf751f3aa06d9da72856f/sudachipy-0.7.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:0e60cefd3a7a9680206ae160bf86d266d0d60e434adac2384f8c7a6dfb0f3ba7", size = 1561984, upload-time = "2026-09-24T01:34:45.761Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/12/5455c3e4afea272c1ef0995c489dc9c2a6ead2a6d980822a53ae879a2042/sudachipy-0.7.0-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:68be139f5d7f053eba16fd3f792e4ef0c6bfed81a1b63e68b4544c7159296034", size = 1720464, upload-time = "2026-09-24T01:34:46.92Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/2d/b2c2511b3627032e81ef1626d6bce4506efacc7b698ca0e70cf6b4345e86/sudachipy-0.7.0-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:dfc90631aa2276d2165e1995bc94b56c9f5bc27b875f43fb7d67e4a3b7346d4f", size = 1758941, upload-time = "2026-09-24T01:34:47.986Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/a1/03e40b0eadbdd48ed47aef7aaf27d4703f5cc225750872af1a26de08ec2b/sudachipy-0.7.0-cp310-abi3-win_amd64.whl", hash = "sha256:8d0429db2d02d408daa7dccd062a6d8c2984a07f8e448b49a3ea694377617658", size = 1515929, upload-time = "2026-09-24T01:34:49.307Z" },
 ]
 
 [[package]]
@@ -5004,23 +5235,19 @@ name = "torch"
 version = "2.14.1+rocm7.2"
 source = { registry = "https://download.pytorch.org/whl/rocm7.2" }
 resolution-markers = [
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.12' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "filelock", marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "fsspec", marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "jinja2", marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm')" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm')" },
-    { name = "setuptools", marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "sympy", version = "1.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
+    { name = "filelock", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "fsspec", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "jinja2", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "setuptools", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "sympy", version = "1.14.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "triton-rocm", marker = "(sys_platform == 'linux' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm')" },
-    { name = "typing-extensions", marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
+    { name = "typing-extensions", marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/rocm7.2/torch-2.14.1%2Brocm7.2-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:7c4fbe1c6548c1bbc81c0a36dfb6dc2521538b6e473e391a492e99ac899e2188", upload-time = "2026-09-30T21:40:00Z" },
@@ -5042,19 +5269,19 @@ resolution-markers = [
 dependencies = [
     { name = "cuda-bindings", marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "filelock", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
-    { name = "fsspec", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
-    { name = "jinja2", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "filelock", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
+    { name = "fsspec", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
+    { name = "jinja2", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and ((sys_platform == 'emscripten' and extra == 'extra-6-read4u-rocm') or (sys_platform == 'win32' and extra == 'extra-6-read4u-rocm') or (extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm')) or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and ((sys_platform == 'emscripten' and extra == 'extra-6-read4u-rocm') or (sys_platform == 'win32' and extra == 'extra-6-read4u-rocm') or (extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm')) or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "nvidia-cudnn-cu13", marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "nvidia-cusparselt-cu13", marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "nvidia-nccl-cu13", marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "nvidia-nvshmem-cu13", marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "setuptools", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
-    { name = "sympy", version = "1.14.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "setuptools", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
+    { name = "sympy", version = "1.14.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
     { name = "triton", version = "3.9.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'linux' and extra != 'extra-6-read4u-chatterbox' and extra != 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
-    { name = "typing-extensions", marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "typing-extensions", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2d/a5/fa947e2bbb072933f8c0ad5e02bd11126bcfc2b624fe234ac29a7b63600c/torch-2.15.0-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:e808b63d616a43b326e1a5677d45a2e5babe7a8ce27edb03ddb48e7dd9b6d663", size = 138527954, upload-time = "2026-10-28T15:16:30.29Z" },
@@ -5113,11 +5340,7 @@ name = "torchaudio"
 version = "2.11.0+rocm7.2"
 source = { registry = "https://download.pytorch.org/whl/rocm7.2" }
 resolution-markers = [
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.12' and sys_platform == 'emscripten'",
     "python_full_version >= '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 wheels = [
@@ -5138,7 +5361,7 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/95/2a/c2b0f44906f8a4e8d90facdf68bc76bb14e72a0cbb9cc0457ca1c2fcd101/torchaudio-2.11.1-py3-none-macosx_14_0_arm64.whl", hash = "sha256:917667ab3e357d286b0e2405a33dc538e4344d554b72e1b2b03382a4352ca857", size = 699189, upload-time = "2026-10-28T15:21:42.129Z" },
@@ -5163,11 +5386,28 @@ name = "tqdm"
 version = "4.70.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e", size = 80326, upload-time = "2026-12-15T20:49:39.306Z" },
+]
+
+[[package]]
+name = "trafilatura"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "charset-normalizer" },
+    { name = "courlan" },
+    { name = "htmldate" },
+    { name = "lxml" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a0/64/882e8fc266228bd2290871ea041f80ec41f348bc605dd1c2989f26cc5407/trafilatura-2.4.0.tar.gz", hash = "sha256:79e7e025fd18c14ffe6899549b61516827a53a06e1d82bdac7127202667a5561", size = 435340, upload-time = "2026-11-23T17:52:03.927Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/16/7e6a86c1c05481006591e85248c94285fa0c7665340d824cf503b774cc17/trafilatura-2.4.0-py3-none-any.whl", hash = "sha256:49dec72fb60d8bc0bb393a8b447706b511593fe88cfb1fd10d47e35ea2e2bf77", size = 183984, upload-time = "2026-11-23T17:52:00.82Z" },
 ]
 
 [[package]]
@@ -5322,7 +5562,7 @@ version = "0.29.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "pydantic" },
     { name = "rich" },
     { name = "shellingham" },
@@ -5372,6 +5612,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
+]
+
+[[package]]
+name = "tzlocal"
+version = "5.4.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d8/89/2bd035df331499589fc92e59375c17c6cea6a500453b2c5f6a6ec9572825/tzlocal-5.4.5.tar.gz", hash = "sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f", size = 31483, upload-time = "2026-10-22T09:09:26.38Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7b/c1/9be4e1a8a30db8729a86628073910e56f85aaf8a659e053f376a2e6ea5a8/tzlocal-5.4.5-py3-none-any.whl", hash = "sha256:ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454", size = 18215, upload-time = "2026-10-22T09:09:24.447Z" },
 ]
 
 [[package]]
@@ -5428,6 +5680,12 @@ sdist = { url = "https://files.pythonhosted.org/packages/b6/e8/e8eba153ac4a90bcf
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0b/a2/dcfcf0e4862789aa98f35f9281f6c3365b1ebb4ce82534ee912dbce6d0f4/umap_learn-0.6.1-py3-none-any.whl", hash = "sha256:b17d34992b2183bfc2feab050c624a533482f11859cc0443040cef0b5a319398", size = 197346, upload-time = "2026-12-18T20:07:30.636Z" },
 ]
+
+[[package]]
+name = "unidic-lite"
+version = "1.0.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/2b/8cf7514cb57d028abcef625afa847d60ff1ffbf0049c36b78faa7c35046f/unidic-lite-1.0.8.tar.gz", hash = "sha256:db9d4572d9fdd4d00a97949d4b0741ec480ee05a7e7e2e32f547500dae27b245", size = 47356746, upload-time = "2021-01-25T06:07:54.719Z" }
 
 [[package]]
 name = "uritemplate"
@@ -5505,11 +5763,11 @@ dependencies = [
     { name = "soundfile" },
     { name = "spaces" },
     { name = "torch", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.14.1+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
     { name = "torchaudio", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
-    { name = "torchaudio", version = "2.11.0+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen')" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm' or (extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm'" },
+    { name = "torchaudio", version = "2.11.0+rocm7.2", source = { registry = "https://download.pytorch.org/whl/rocm7.2" }, marker = "sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-6-read4u-rocm' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pypi-torch') and extra == 'extra-6-read4u-rocm' or (extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen') and extra != 'extra-6-read4u-rocm'" },
     { name = "torchcodec" },
     { name = "tqdm" },
     { name = "transformers", version = "4.57.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
@@ -5527,7 +5785,7 @@ name = "wasabi"
 version = "1.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ac/f9/054e6e2f1071e963b5e746b48d1e3727470b2a490834d18ad92364929db3/wasabi-1.1.3.tar.gz", hash = "sha256:4bb3008f003809db0c3e28b4daf20906ea871a2bb43f9914197d540f4f2e0878", size = 30391, upload-time = "2024-05-31T16:56:18.99Z" }
 wheels = [
