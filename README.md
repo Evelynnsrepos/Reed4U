@@ -107,6 +107,7 @@ Mod+Shift+R { spawn "r4u" "sel"; }
 Mod+Alt+R   { spawn "r4u" "clip"; }
 Mod+Shift+T { spawn "r4u" "look"; }
 Mod+Alt+T   { spawn "r4u" "box"; }
+Mod+Alt+G   { spawn "r4u" "watch"; }
 ```
 
 Hover to read also needs Quickshell on niri's own PATH: add `pkgs.quickshell` to your packages.
@@ -211,6 +212,7 @@ r4u setup                      # the Read4U window
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
 | `r4u box` | Draw a box on the screen and hear the text in it; again: close |
+| `r4u watch` | Auto read for games: draw a box, new text in it is read by itself; again: off |
 | `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey |
 | `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
@@ -267,6 +269,15 @@ To choose yourself, **drag** a box around the text, like a screenshot of an area
 It reads the text from a screenshot (`grim` and `tesseract`), so it works in every app, PDFs and images
 included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably: expect
 the dialogue line and some stray scraps.
+
+### Auto read in games
+
+Run `r4u watch` (**Mod+Alt+G**) in the game and draw a box where it shows its text, such as the dialogue. From
+then on every new text in that box is read by itself while you play on: nothing lies over the game, and clicking
+ahead goes straight to the new line. Names and buttons that stay the same are read once. The same key turns it off.
+
+- A tight box works best: it is faster, and patterns next to the text are not mistaken for letters.
+- On niri it rests while another window is in front and ends when the game is closed. Elsewhere, turn it off yourself.
 
 It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is built
 for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and tesseract.

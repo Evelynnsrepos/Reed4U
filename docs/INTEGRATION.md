@@ -38,6 +38,7 @@ An app offers both and remembers the choice:
 | `r4u pronounce [WORD [SPOKEN\|--remove]]` | List, print, set or forget how a word is said. |
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u box` | Draw a box on the screen and hear the text in it (needs the same): run again to close. |
+| `r4u watch` | Auto read for games (needs the same): draw a box, and new text in it is read by itself; run again to turn it off. |
 | `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
 | `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. |
 

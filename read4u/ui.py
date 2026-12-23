@@ -321,8 +321,8 @@ def control(req: dict) -> dict:
 
 
 def screen(req: dict) -> dict:
-    """Hover to read, or draw a box."""
-    if req.get("cmd") not in ("look", "box") or not look.available():
+    """Hover to read, draw a box, or auto read for games."""
+    if req.get("cmd") not in ("look", "box", "watch") or not look.available():
         raise ValueError("Reading from the screen does not work on this desktop.")
     subprocess.Popen([sys.executable, "-m", "read4u.cli", req["cmd"]], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

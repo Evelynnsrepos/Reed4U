@@ -6,6 +6,7 @@ alike. r4u caption: the sentence being read in a strip at the bottom (caption.qm
 import csv
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -170,19 +171,29 @@ def _flat(shot: str, out: str, box: list[int] | None) -> tuple[int, int]:
     return x, y
 
 
-def ocr(shot: str, box: list[int] | None = None) -> list[dict]:
-    """The paragraphs on the screenshot, or in a drawn box: only that part goes to tesseract, which is faster."""
+def _legible(paras: list[dict]) -> int:
+    """How many letters are in words, not in scraps."""
+    return sum(len(w) for p in paras for w in re.findall(r"\w{3,}", p["text"]))
+
+
+def ocr(shot: str, box: list[int] | None = None, both: bool = False) -> list[dict]:
+    """The paragraphs on the screenshot, or in a drawn box: only that part goes to tesseract, which is faster.
+    both: also try the picture as it is and take what reads better. The frame around a game's dialogue can cut
+    into the letters when the picture is flattened."""
     from .documents import ocr_langs
     langs = ocr_langs()
     flat = shot + (".box.png" if box else ".flat.png")
     try:
         dx, dy = _flat(shot, flat, box)
         for psm in ("3", "11"):  # page layout first; a game or video scene has none, so look for loose text there
-            tsv = subprocess.run(["tesseract", flat, "-", "-l", langs, "--psm", psm, "tsv"],
-                                 capture_output=True, text=True, check=True,
-                                 # one thread is as fast, and several at once would slow each other down badly
-                                 env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
-            if found := paragraphs(tsv, box and [box[0] - dx, box[1] - dy, *box[2:]]):
+            tries = []
+            for picture in (shot, flat) if both else (flat,):
+                tsv = subprocess.run(["tesseract", picture, "-", "-l", langs, "--psm", psm, "tsv"],
+                                     capture_output=True, text=True, check=True,
+                                     # one thread is as fast, and several at once would slow each other down badly
+                                     env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
+                tries.append(paragraphs(tsv, box and [box[0] - dx, box[1] - dy, *box[2:]]))
+            if found := max(tries, key=_legible):
                 break
     finally:
         Path(flat).unlink(missing_ok=True)
@@ -275,7 +286,8 @@ def main(args: list[str]):
     try:
         # twice the size: tesseract misses and misreads letters as small as a normal screen's
         subprocess.run(["grim", "-s", str(max(2, scale))] + (["-o", output] if output else []) + [shot], check=True)
-        _show(QML, {**_env(output), "R4U_SHOT": shot, "R4U_BOX": "1" if "--box" in args else ""}, pidfile)
+        _show(QML, {**_env(output), "R4U_SHOT": shot, "R4U_BOX": "1" if {"--box", "--watch"} & {*args} else "",
+                    "R4U_WATCH": "1" if "--watch" in args else ""}, pidfile)
     finally:
         for f in Path(shot).parent.glob(Path(shot).name + "*"):  # also what a reader that was cut off left behind
             f.unlink(missing_ok=True)

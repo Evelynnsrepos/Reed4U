@@ -381,6 +381,27 @@ def test_look_reads_only_the_drawn_box(tmp_path):
     assert look.ocr(shot, [700, 450, 300, 100]) == []
 
 
+def test_watch_reads_what_is_new_in_a_game():
+    from read4u.watch import News
+    news, clock = News(), iter(range(100))
+
+    def look(*texts, times=1):
+        paras = [{"x": 0, "y": 50 * i, "w": 200, "h": 30, "text": t} for i, t in enumerate(texts)]
+        got = [news.look(paras, next(clock)) for _ in range(times)]
+        return [t for texts, _ in got for t in texts], all(wait for texts, wait in got if texts)
+    line = "Oh, how wonderful. This is my dress, exactly as I wanted it."
+    assert look("Prudence", "Oh, how won", times=2)[0] == []  # still being typed
+    assert look("Prudence", line, times=3) == (["Prudence", line], True)
+    assert look("Prudence", line.replace("dress", "dres5"), times=3)[0] == []  # misread
+    second = "Could you make it blue?"
+    assert look("Prudence", second, times=3) == ([second], False)  # clicked ahead: don't finish the old line
+    assert look("Prudence", second + " And with a big bow.", times=3) == (["And with a big bow."], True)
+    assert look("ea", "amas", times=5)[0] == []  # scraps of the picture
+    assert look("Prudence", second, times=3)[0] == [second]  # again after a while; the name was heard
+    assert look("Harold", "No.", times=3)[0] == ["No.", "Harold"]
+    assert look("Prudence", times=3)[0] == ["Prudence"]
+
+
 def test_an_app_can_have_its_own_setup(tmp_path):
     env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state")}
     env.pop("READ4U_APP", None)
