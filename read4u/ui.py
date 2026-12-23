@@ -23,7 +23,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import config, engines, look, orca, parts, themes
+from . import config, engines, look, orca, parts, recordings, themes
 from .textprep import SKIP
 
 PASSAGES = {
@@ -111,7 +111,8 @@ def cloners() -> list[str]:
 def state() -> dict:
     cfg = config.load()
     return {
-        "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref")),
+        "voices": [{"label": k, "engine": v.get("engine"),
+                    "clone": bool(v.get("ref")) or any(isinstance(x, dict) for x in v.values()),
                     "preset": p if (p := config.preset(k, cfg)) != k else ""}
                    for k, v in cfg["voices"].items()],
         "builtin": presets("en"),
@@ -139,14 +140,19 @@ def state() -> dict:
     }
 
 
-def add_voice(req: dict) -> dict:
-    label = re.sub(r"[^a-z0-9]+", "-", str(req["name"]).lower()).strip("-")[:40]
-    engine, lang, text = req["engine"], req["lang"], str(req.get("text", "")).strip()
+def new_label(name) -> str:
+    label = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:40]
     if not label:
         raise ValueError("Give the voice a name with letters or numbers.")
+    return label
+
+
+def add_voice(req: dict) -> dict:
+    label = new_label(req["name"])
+    engine, lang, text = req["engine"], req["lang"], str(req.get("text", "")).strip()
     if engine not in MODULES or lang not in PASSAGES:
         raise ValueError("Unknown engine or language.")
-    if label in config.load()["voices"] or (clips() / f"{label}.wav").exists():
+    if label in config.load()["voices"] or (clips() / f"{label}.wav").exists() or (clips() / label).exists():
         raise ValueError(f"There is already a voice called {label}.")
     if engine == "qwen" and not text:
         raise ValueError("Qwen needs the exact words of the clip.")
@@ -192,6 +198,8 @@ def delete_voice(req: dict) -> dict:
     ref = Path(cfg["voices"][label].get("ref", "")).expanduser()
     if ref.parent == clips():  # only clips this page saved, never the user's own files
         ref.unlink(missing_ok=True)
+    if (folder := clips() / label).parent == clips() and (folder / "originals").is_dir():
+        shutil.rmtree(folder)  # long recordings and what was learned from them
     return {}
 
 
@@ -351,7 +359,8 @@ class Preview:
                 self.key = opts
                 return self.engine
             self.key = None
-            if name != "kokoro" or old.get("engine") != "kokoro":  # Kokoro's voices share one model
+            # Kokoro's voices share one model, and so do VoxCPM2's that weren't trained apart
+            if name not in ("kokoro", "voxcpm") or name != old.get("engine") or old.get("lora") != opts.get("lora"):
                 self.engine = None  # free the old model before loading the next
             kw = dict(opts)
             self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
@@ -409,6 +418,76 @@ class Saver:
         return job
 
 
+class Learner:
+    """Makes a voice from long recordings, see recordings.py. That runs as its own process; this follows it."""
+    def __init__(self, preview: Preview):
+        self.preview, self.job, self.proc = preview, {}, None
+        self._lock = threading.Lock()
+
+    def upload(self, req: dict) -> dict:
+        if req.get("consent") is not True:
+            raise ValueError("Only use recordings of someone who agreed to it.")
+        if self.job.get("running"):
+            raise ValueError("Read4U is still working on the recordings before. Wait until that is done.")
+        label = new_label(req["voice"])
+        folder = clips() / label
+        if not (folder / "originals").is_dir() and (label in config.load()["voices"] or (clips() / f"{label}.wav").exists()):
+            raise ValueError(f"There is already a voice called {label}.")
+        audio = recordings.decode(base64.b64decode(req["data"], validate=True))
+        if len(audio) < 3 * recordings.RATE:
+            raise ValueError("This recording is shorter than 3 seconds.")
+        name = re.sub(r"[^\w-]+", "-", Path(str(req["name"])).stem)[:60] or "recording"
+        (folder / "originals").mkdir(parents=True, exist_ok=True, mode=0o700)
+        folder.chmod(0o700)
+        (folder / "originals" / f"{name}.wav").write_bytes(engines.wav_bytes(audio, recordings.RATE))
+        return {"label": label, "minutes": round(len(audio) / recordings.RATE / 60, 1)}
+
+    def start(self, req: dict) -> dict:
+        from .cli import request
+        with self._lock:
+            if req.get("stop"):
+                if self.job.get("running"):
+                    self.job["stopped"] = True
+                    self.proc.terminate()
+                return self.job
+            if self.job.get("running"):
+                raise ValueError("Read4U is still working on the recordings before.")
+            label = new_label(req["voice"])
+            if not any((clips() / label / "originals").glob("*.wav")):
+                raise ValueError("Choose the recordings first.")
+            with self.preview.lock:  # the graphics card has no room for two of these models
+                self.preview.engine = self.preview.key = None
+                engines.free()
+            request("quit")
+            self.log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
+            self.proc = subprocess.Popen(
+                [sys.executable, "-m", "read4u.recordings", label], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=self.log, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                env={"OMP_NUM_THREADS": str(max(1, (os.cpu_count() or 2) // 2)), **os.environ, "PYTHONIOENCODING": "utf-8"})
+            self.job = {"running": True, "label": label, "stage": "listen", "part": 0}
+        threading.Thread(target=self._follow, daemon=True).start()
+        return self.job
+
+    def _follow(self):
+        from .cli import request
+        for line in self.proc.stdout:
+            try:
+                self.job.update(json.loads(line))
+            except ValueError:  # something a library printed
+                pass
+        if self.proc.wait() and not self.job.get("stopped"):
+            self.log.seek(0)
+            lines = [x.strip() for x in self.log if x.strip()]
+            print(*lines[-40:], sep="\n", file=sys.stderr)
+            self.job["error"] = lines[-1][:300] if lines else "It stopped without a reason."
+        self.log.close()
+        label = self.job["label"]
+        if (self.job.get("error") or self.job.get("stopped")) and label not in config.load()["voices"]:
+            shutil.rmtree(clips() / label, ignore_errors=True)  # no voice came of it, so nobody could delete these later
+        request("quit")  # the daemon may have the voice as it was before
+        self.job["running"] = False
+
+
 def music() -> Path:
     if shutil.which("xdg-user-dir"):
         found = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True).stdout.strip()
@@ -423,7 +502,7 @@ def music() -> Path:
 def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, str]:
     token, preview = token or secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
-    saver = Saver(preview)
+    saver, learner = Saver(preview), Learner(preview)
 
     def restart():  # new packages: main() starts the program again under the same address
         server.restart = True
@@ -439,13 +518,16 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
         def run(req):
             if installer.job.get("running"):
                 raise ValueError("Read4U is adding a new part. Reading works again when that is done.")
+            if learner.job.get("running") and req.get("cmd") not in ("look", "box"):
+                raise ValueError("Read4U is learning a voice. Reading works again when that is done.")
             server.failed = ""
             return fn(req)
         return run
     actions = {"/api/read": fresh(read), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
                "/api/parts": installer.start,
                "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
-               "/api/reading": set_reading, "/api/say": set_saying}
+               "/api/reading": set_reading, "/api/say": set_saying,
+               "/api/recording": learner.upload, "/api/learn": learner.start}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -487,6 +569,10 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
                 self.api(now)
             elif self.path == "/api/parts":
                 self.api(installer.progress)
+            elif self.path == "/api/learn":
+                self.api(lambda: learner.job)
+            elif self.path == "/script":
+                self.reply(200, recordings.page().encode(), "text/html; charset=utf-8")
             elif self.path == "/font" and Path(os.environ.get("READ4U_OPENDYSLEXIC", "")).is_file():
                 self.reply(200, Path(os.environ["READ4U_OPENDYSLEXIC"]).read_bytes(), "font/otf")
             else:
@@ -508,7 +594,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
-    server.busy, server.seen, server.saver = 0, time.monotonic(), saver
+    server.busy, server.seen, server.saver, server.learner = 0, time.monotonic(), saver, learner
     server.installer, server.restart, server.failed = installer, False, ""
     return server, token
 
@@ -532,6 +618,7 @@ def main(files: list[str] = (), view: str = "listen"):
 
     def watch():
         while (server.busy or server.saver.job.get("running") or server.installer.job.get("running")
+               or server.learner.job.get("running")
                or time.monotonic() - server.seen < IDLE):
             time.sleep(5)
         server.shutdown()
