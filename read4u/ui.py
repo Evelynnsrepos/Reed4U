@@ -48,16 +48,21 @@ KOKORO_MORE = {  # Kokoro's voices in the other languages, best first
 # Pocket's own voices: each one speaks every language it has. The two under a non-commercial license are left out
 POCKET = {"en": ["anna", "caro_davy", "eve", "mary", "charles", "george", "marius", "peter_yearsley", "stuart_bell"],
           "de": ["juergen", "anna", "eve", "charles", "michael"]}
-STYLES = ["a calm, warm woman", "a bright, friendly young woman", "a soft, quiet woman, for falling asleep",
-          "a deep, calm man telling a story", "an old, kind man, slow and gentle"]  # VoxCPM2
-SAMPLES = {  # what the voice samples say; after a change, run scripts/make_samples.py again
-    "en": "Hello! This is how I sound when I read to you. I can read a message, a web page, or a whole book.",
-    "de": "Hallo! So klinge ich, wenn ich dir vorlese. Ich kann eine Nachricht, eine Webseite oder ein ganzes Buch lesen.",
-    "es": "¡Hola! Así sueno cuando te leo.", "fr": "Bonjour ! Voici ma voix quand je te fais la lecture.",
-    "it": "Ciao! Ecco come suono quando ti leggo qualcosa.", "pt": "Olá! É assim que eu soo quando leio para você.",
-    "hi": "नमस्ते! जब मैं आपके लिए पढ़ती हूँ, तो मेरी आवाज़ ऐसी है।", "ja": "こんにちは。私の読み上げる声はこんな感じです。",
-    "zh": "你好！我为你朗读的时候，就是这个声音。",
+STYLES = {"a calm, warm woman": "Clara", "a bright, friendly young woman": "Mia", "a soft, quiet woman, for falling asleep": "Luna",
+          "a deep, calm man telling a story": "Arthur", "an old, kind man, slow and gentle": "Walter"}  # VoxCPM2: description -> name
+INTRO = {  # what a voice says about itself; after a change, run scripts/make_samples.py again
+    "en": "Hi, I'm {}. This is how I sound when I read to you.", "de": "Hallo, mein Name ist {}. So klinge ich, wenn ich dir vorlese.",
+    "es": "Hola, me llamo {}. Así sueno cuando te leo.", "fr": "Bonjour, je m'appelle {}. Voici ma voix quand je te fais la lecture.",
+    "it": "Ciao, mi chiamo {}. Ecco come suono quando ti leggo qualcosa.", "pt": "Olá, meu nome é {}. É assim que eu soo quando leio para você.",
+    "hi": "नमस्ते, मेरा नाम {} है। मेरी आवाज़ ऐसी है।", "ja": "こんにちは、{}です。私の読み上げる声はこんな感じです。",
+    "zh": "你好，我叫{}。我为你朗读的时候，就是这个声音。",
 }
+LONGER = {"en": " I can read a message, a web page, or a whole book.",  # VoxCPM2 clones the voice from its sample, and 5 seconds are not enough
+          "de": " Ich kann eine Nachricht, eine Webseite oder ein ganzes Buch lesen."}
+SPOKEN = {"hf_alpha": "अल्फ़ा", "hf_beta": "बीटा", "hm_omega": "ओमेगा", "hm_psi": "साई",  # names in the script of their language
+          "jf_alpha": "アルファ", "jf_gongitsune": "ごんぎつね", "jf_nezumi": "ねずみ", "jf_tebukuro": "てぶくろ", "jm_kumo": "くも",
+          "zf_xiaobei": "晓北", "zf_xiaoni": "晓妮", "zf_xiaoxiao": "晓晓", "zf_xiaoyi": "晓伊",
+          "zm_yunjian": "云健", "zm_yunxi": "云希", "zm_yunxia": "云夏", "zm_yunyang": "云扬"}
 EXTRA = {"ja": "pyopenjtalk", "zh": "pypinyin"}  # languages that need an extra, and a module it brings
 LANGS = [*PASSAGES, *KOKORO_MORE]
 MODULES = {"voxcpm": "voxcpm", "pocket": "pocket_tts", "chatterbox": "chatterbox", "qwen": "qwen_tts"}  # the engines that clone
@@ -75,6 +80,14 @@ def presets(lang: str) -> list[str]:
 def sample(label: str, lang: str) -> Path:
     """The recording of a preset that comes with Read4U, so that it plays at once (scripts/make_samples.py)."""
     return Path(__file__).with_name("samples") / lang / (re.sub(r"[^a-z0-9]+", "-", label.lower()) + ".mp3")
+
+
+def intro(label: str, lang: str) -> str:
+    """What this voice says when you try it: its own name first."""
+    engine, _, voice = label.rpartition(":")
+    name = {"kokoro": voice[3:], "pocket": "Jürgen" if voice == "juergen" else voice}.get(engine, voice).replace("_", " ")
+    name = SPOKEN.get(voice) or STYLES.get(voice) or (name.title() if engine else name)
+    return INTRO[lang].format(name) + (LONGER.get(lang, "") if engine == "voxcpm" else "")
 
 
 def clips() -> Path:
@@ -117,7 +130,7 @@ def state() -> dict:
                    for k, v in cfg["voices"].items()],
         "builtin": presets("en"),
         "presets": {lang: presets(lang) for lang in LANGS},
-        "samples": SAMPLES,
+        "styles": STYLES,
         "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in LANGS},
         "more": {lang: {"voices": [f"kokoro:{v}" for v in names], "extra": "" if lang not in EXTRA or find_spec(EXTRA[lang]) else lang}
                  for lang, names in KOKORO_MORE.items()},
@@ -369,8 +382,9 @@ class Preview:
     def wav(self, label: str, lang: str, text: str) -> bytes:
         import numpy as np
         from .textprep import sentences
-        if text == SAMPLES.get(lang) and label in presets(lang) and sample(label, lang).exists():
+        if not text.strip() and label in presets(lang) and sample(label, lang).exists():
             return sample(label, lang).read_bytes()
+        text = text if text.strip() else intro(label, lang)
         with self.lock:
             self.load(label, lang)
             parts = [engines.speak(self.engine, s)[0] for s in sentences(text[:1000], lang)]

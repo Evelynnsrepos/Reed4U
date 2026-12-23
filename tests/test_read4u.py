@@ -1189,15 +1189,20 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
     (tmp_path / "en-bf_emma.mp3").write_bytes(b"recorded")
     play = lambda label, lang, text: call("/api/preview", {"label": label, "lang": lang, "text": text})[1]
-    assert play("kokoro:bf_emma", "en", ui.SAMPLES["en"]) == b"recorded"
+    assert play("kokoro:bf_emma", "en", "") == b"recorded"
     assert play("kokoro:bf_emma", "en", "Other words.")[:4] == b"RIFF"
-    assert play("kokoro:af_kore", "en", ui.SAMPLES["en"])[:4] == b"RIFF"  # not recorded yet
+    assert play("kokoro:af_kore", "en", "")[:4] == b"RIFF"  # not recorded yet
+    assert ui.intro("kokoro:bf_emma", "en").startswith("Hi, I'm Emma.")
+    assert ui.intro("pocket:juergen", "de").startswith("Hallo, mein Name ist Jürgen.")
+    assert ui.intro("Oma Inge", "de").startswith("Hallo, mein Name ist Oma Inge.")  # your own voice
+    assert {ui.STYLES[s] in ui.intro(f"voxcpm:{s}", "en") for s in ui.STYLES} == {True}
+    style = next(iter(ui.STYLES))
 
-    assert call("/api/profiles", {"profiles": {"de": {"live": "pocket:anna"}, "en": {"live": f"voxcpm:{ui.STYLES[0]}"}}})[0] == 200
+    assert call("/api/profiles", {"profiles": {"de": {"live": "pocket:anna"}, "en": {"live": f"voxcpm:{style}"}}})[0] == 200
     assert config.voice("live", lang="de") == {"engine": "pocket", "voice": "anna", "lang": "de", "quality": "balanced"}
-    assert config.voice("live")["style"] == ui.STYLES[0]  # as long as there is no recording of it
-    (tmp_path / f"en-{ui.STYLES[0]}.mp3").write_bytes(b"recorded")
-    steady = {"engine": "voxcpm", "ref": str(tmp_path / f"en-{ui.STYLES[0]}.mp3"), "ref_text": ui.SAMPLES["en"], "quality": "balanced"}
+    assert config.voice("live")["style"] == style  # as long as there is no recording of it
+    (tmp_path / f"en-{style}.mp3").write_bytes(b"recorded")
+    steady = {"engine": "voxcpm", "ref": str(tmp_path / f"en-{style}.mp3"), "ref_text": ui.intro(f"voxcpm:{style}", "en"), "quality": "balanced"}
     assert config.voice("live") == steady
     call("/api/profiles", {"profiles": {"en": {"live": "voxcpm"}}})  # the plain engine would change its voice with every sentence
     assert config.voice("live") == steady
