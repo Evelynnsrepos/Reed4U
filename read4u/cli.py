@@ -31,6 +31,8 @@ USAGE = """usage:
                         (shift+click: from there on), dragging draws a box to read, Esc closes.
                         Needs grim, tesseract and quickshell
   r4u box               draw a box on the screen, like a screenshot of an area, and hear the text in it
+  r4u watch             auto read for games: draw a box where the text appears, and every new text in it is read
+                        while you play on; again: off
   r4u caption [on|off]  a strip with the sentence being read: show it now, or always (or never) with the hotkey
   r4u follow            what is being read, as a line of JSON each time it changes, until it ends
   r4u tray [--autostart | --no-autostart]   Windows: tray icon and hotkeys (Win+Shift+R selection,
@@ -43,6 +45,7 @@ USAGE = """usage:
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
   r4u setup [FILE]      the Read4U window: listen, clone your voice, settings; FILE is read right away
+  r4u voices            the same window, open where you hear every voice and choose the one that reads to you
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
@@ -80,10 +83,13 @@ def _start_daemon():
                      stdout=subprocess.DEVNULL, **flags)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
 
 
-def toggle(text_fn) -> dict:
+def toggle(text_fn, show=lambda text: None) -> dict:
+    """show: called with the text before the voice (and perhaps the daemon) has to start, which takes a while."""
     if request("status").get("speaking"):
         return request("stop")
-    return request("say", text=text_fn())
+    text = text_fn()
+    show(text)
+    return request("say", text=text)
 
 
 def _opt(args: list[str], flag: str, default=None):
@@ -164,23 +170,29 @@ def sleep(value: str | None):
         raise SystemExit("r4u: nothing is being read")
 
 
-def follow():
-    """The daemon's status each time it changes, until it has been quiet for a second."""
-    last, quiet = None, 0
-    while quiet < 20:
+def follow(wait=False):
+    """The daemon's status each time it changes, until it has been quiet for a second.
+    wait: the reading was only just asked for, so give it 10 seconds to begin (the daemon may have to start)."""
+    last, quiet, limit = None, 0, 200 if wait else 20
+    while quiet < limit:
         st = request("status")
         quiet = 0 if st.get("speaking") else quiet + 1
+        if st.get("speaking") or st["current"]:  # it began, or failed: then `current` is the error
+            limit = 20
         if st != last:
             yield st
             last = st
         time.sleep(.05)
 
 
-def caption():
-    """After a hotkey read: show the strip with the current sentence, if it is on and can run here."""
+def caption(text: str, nothing: str):
+    """A hotkey was pressed: show at once that Read4U is getting ready, or that there is nothing to read. Then the
+    strip shows the current sentence, if that is on."""
     from . import config, look
-    if config.load()["caption"] and look.available():
-        subprocess.Popen([sys.executable, "-m", "read4u.cli", "caption"], stdin=subprocess.DEVNULL,
+    from .textprep import sentences
+    if look.available():
+        note = [] if sentences(text, skip=config.skip()) else [nothing]
+        subprocess.Popen([sys.executable, "-m", "read4u.cli", "caption", "--wait", *note], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
@@ -400,6 +412,9 @@ def main(argv=None):
     if cmd == "setup":
         from . import ui
         return ui.main(args[1:])
+    if cmd == "voices" and len(args) == 1:
+        from . import ui
+        return ui.main(view="voices")
     if cmd == "bench":
         return bench(args[1:])
     if cmd == "tray":
@@ -408,15 +423,18 @@ def main(argv=None):
     if cmd in ("look", "box"):
         from . import look
         return look.main(["--box"] if cmd == "box" else args[1:])
+    if cmd == "watch":
+        from . import watch
+        return watch.main(args[1:])
     if cmd == "caption":
         from . import look, ui
         if args[1:] in (["on"], ["off"]):
             ui.set_reading({"caption": args[1] == "on"})
         else:
-            look.caption()
+            look.caption(args[1:])
         return
     if cmd == "follow":
-        for st in follow():
+        for st in follow("--wait" in args):
             print(json.dumps(st, ensure_ascii=False), flush=True)
         return
     if cmd == "extract":
@@ -451,9 +469,9 @@ def main(argv=None):
         reply = request("status")
         print(("speaking: " if reply.get("speaking") else "") + reply["current"] or "idle")  # not speaking: "error: ..." or empty
     elif cmd == "sel":
-        reply = toggle(lambda: sources.selection(primary=True))
+        reply = toggle(lambda: sources.selection(primary=True), lambda text: caption(text, "No text is marked"))
     elif cmd == "clip":
-        reply = toggle(lambda: sources.selection(primary=False))
+        reply = toggle(lambda: sources.selection(primary=False), lambda text: caption(text, "No text is copied"))
     elif cmd is None:
         reply = request("say", text=sys.stdin.read())
     elif cmd == "add" and len(args) > 1:
@@ -464,8 +482,6 @@ def main(argv=None):
         reply = request("say", **source(cmd if len(args) == 1 else " ".join(args), pages), start_over=start_over)
         if reply.get("from"):
             print(f"Going on at sentence {reply['from'] + 1} of {reply['sentences']} (--start reads from the beginning)")
-    if cmd in ("sel", "clip") and reply.get("sentences"):
-        caption()
     if not reply.get("ok"):
         raise SystemExit("r4u: " + reply.get("error", "failed"))
 

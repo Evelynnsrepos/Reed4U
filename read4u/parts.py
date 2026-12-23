@@ -1,16 +1,18 @@
 """Parts that are too big to come with Read4U (voice cloning, Japanese, Chinese), added by a button in the window.
 
 The Nix wrapper (it sets READ4U_RUN to itself) installs what READ4U_EXTRA and the file `extras` name. Elsewhere uv
-adds the packages to this Python environment."""
+adds the packages to this Python environment, and in the Flatpak pip puts them next to its settings (see the manifest)."""
 import os
 import shutil
 import subprocess
 import sys
 import threading
+import tomllib
 from importlib import metadata
 from pathlib import Path
 
 GB = 1 << 30
+FLATPAK = Path("/.flatpak-info").exists()
 
 
 def chosen() -> Path:
@@ -29,15 +31,18 @@ def _amd() -> bool:
     return False
 
 
-def _uv() -> str | None:  # programs started from a menu may not have ~/.local/bin on PATH
-    return shutil.which("uv", path=os.pathsep.join([os.environ.get("PATH", ""), str(Path.home() / ".local" / "bin")]))
+def _uv() -> str | None:
+    """Next to our environment (the Windows installer), or anywhere; menus may not have ~/.local/bin on PATH."""
+    places = [str(Path(sys.prefix).parent), os.environ.get("PATH", ""), str(Path.home() / ".local" / "bin")]
+    return shutil.which("uv", path=os.pathsep.join(places))
 
 
 def available() -> dict:
-    """{part: (extras, GB)} that can be added here; empty in the Flatpak, which can't change itself."""
-    if Path("/.flatpak-info").exists() or not (os.environ.get("READ4U_RUN") or _uv()):
+    """{part: (extras, GB)} that can be added here."""
+    if not (FLATPAK or os.environ.get("READ4U_RUN") or _uv()):
         return {}
-    # shortcut: only the Nix package can switch to AMD's torch; elsewhere cloning runs on the processor of an AMD PC
+    # shortcut: only the Nix package can switch to AMD's torch. Elsewhere cloning uses the torch that is there: the
+    # processor in the Flatpak and on Windows. Add torch's CUDA index for them when someone needs it.
     clone = (["voxcpm", "rocm"], 17) if os.environ.get("READ4U_RUN") and _amd() else (["voxcpm"], 5)
     return {"clone": clone, "ja": (["ja"], 1), "zh": (["zh"], 1)}
 
@@ -45,6 +50,11 @@ def available() -> dict:
 def _command(extras: list[str]) -> list[str]:
     if os.environ.get("READ4U_RUN"):
         return [os.environ["READ4U_RUN"], "info"]  # any command installs what is missing first
+    if FLATPAK:  # the package has no metadata there, so its pyproject.toml comes along
+        known = tomllib.loads(Path(__file__).with_name("pyproject.toml").read_text())["project"]["optional-dependencies"]
+        # the same index as the Flatpak's own torch, or torchaudio would come for CUDA
+        return [sys.executable, "-m", "pip", "install", "--user", "--extra-index-url", "https://download.pytorch.org/whl/cpu",
+                *(r for e in extras for r in known[e])]
     wanted = [r.split(";")[0].strip() for r in metadata.requires("read4u") or []
               if any(f"extra == '{e}'" in r.replace('"', "'") for e in extras)]
     return [_uv(), "pip", "install", "--python", sys.executable, *wanted]
@@ -85,7 +95,9 @@ class Installer:
             if os.environ.get("READ4U_RUN"):
                 before = file.read_text().split() if file.exists() else []
                 self._keep(file, list(dict.fromkeys(before + extras)))  # first, so a hotkey pressed meanwhile agrees
-            r = subprocess.run(_command(extras), stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+            r = subprocess.run(_command(extras), stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                               env={**os.environ, **({"TMPDIR": os.environ["XDG_CACHE_HOME"]} if FLATPAK else {})},  # its /tmp is memory
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if r.returncode:
                 print(r.stderr, file=sys.stderr)
                 raise RuntimeError((r.stderr.strip().splitlines() or ["unknown reason"])[-1][:300])

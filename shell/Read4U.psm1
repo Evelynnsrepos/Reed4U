@@ -5,7 +5,7 @@
 $Read4UCommands = [ordered]@{
     sel = 'Read highlighted text (again: stop)'; clip = 'Read the clipboard (again: stop)'
     stop = 'Stop reading'; pause = 'Pause'; resume = 'Resume'; status = 'What is being read'
-    quit = 'Stop the background daemon'; setup = 'Clone your voice, choose voices'
+    quit = 'Stop the background daemon'; setup = 'Open the Read4U window'; voices = 'Hear every voice and choose one'
     next = 'Skip to the next sentence'; back = 'Hear the last sentence again'; speed = 'Reading speed: 0.5 to 4, + or -'
     add = 'Read this next'; queue = 'What is waiting to be read'; save = 'Save a file, link or text as audio'
     sleep = 'Sleep timer: minutes, end (of the chapter), off'; pronounce = 'Say a word your way'

@@ -85,6 +85,11 @@ has tried it on a real Windows PC yet.
 | [Windows](#windows) | uv | All, untested |
 | [Any other Linux](#any-other-linux) | uv | All |
 
+**Without a terminal:** the workflow [Installers](.github/workflows/installers.yml) builds a Windows installer
+(`Read4U-Setup.exe`) and a Linux app (`Read4U.flatpak`, for software stores like GNOME Software and KDE Discover). Open
+the file with a double click and follow the window. They are not published as a release yet. The Windows installer isn't
+signed, so Windows warns once: choose **More info**, then **Run anyway**.
+
 ### NixOS
 
 ```nix
@@ -102,6 +107,7 @@ Mod+Shift+R { spawn "r4u" "sel"; }
 Mod+Alt+R   { spawn "r4u" "clip"; }
 Mod+Shift+T { spawn "r4u" "look"; }
 Mod+Alt+T   { spawn "r4u" "box"; }
+Mod+Alt+G   { spawn "r4u" "watch"; }
 ```
 
 Hover to read also needs Quickshell on niri's own PATH: add `pkgs.quickshell` to your packages.
@@ -118,8 +124,8 @@ flatpak-builder --user --install --force-clean build-dir flatpak/io.github.evely
 flatpak run io.github.evelynnsrepos.Read4U sel
 ```
 
-The Flatpak has the two fast voices (Kokoro for English, Pocket TTS for German) and runs on the CPU; the studio
-voices need a native install. It works on Wayland, not X11. It is not on Flathub yet.
+The Flatpak has the two fast voices (Kokoro for English, Pocket TTS for German) and runs on the CPU. The window can
+add voice cloning. It works on Wayland, not X11. It is not on Flathub yet.
 
 <details>
 <summary>Building on NixOS, the AMD build, and where settings live</summary>
@@ -176,7 +182,7 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 - **Settings:** speed, text size, letters for dyslexia, colors and more.
 
 Every part has a **Read this to me** button. You can also right-click a PDF, EPUB or Word file and open it with
-Read4U, or right-click the Read4U icon to read marked text. Installing Read4U still takes a few commands, see above.
+Read4U, or right-click the Read4U icon to read marked text.
 
 For the terminal:
 
@@ -206,7 +212,8 @@ r4u setup                      # the Read4U window
 | `r4u clip` | The same for the clipboard |
 | `r4u look` | Hover to read; again: close |
 | `r4u box` | Draw a box on the screen and hear the text in it; again: close |
-| `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey |
+| `r4u watch` | Auto read for games: draw a box, new text in it is read by itself; again: off |
+| `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey. "Getting ready…" shows either way until the voice starts |
 | `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
 | `r4u next`, `r4u back` | Skip a sentence, or hear the last one again |
@@ -221,6 +228,7 @@ r4u setup                      # the Read4U window
 | `r4u threads [N]` | Processor threads for the voices (0: automatic) |
 | `r4u theme [NAME]` | List the themes, or switch the look |
 | `r4u setup [FILE]` | The Read4U window: listen, clone a voice, settings. A file is read right away |
+| `r4u voices` | The same window, open where you hear every voice and choose one |
 | `r4u bench chapter.pdf [--quality best,fast]` | Every voice reads the same passage, timed; WAVs in `./read4u-bench` |
 | `r4u info` | What is set up, as JSON |
 | `r4u --app NAME ...` | Any command, with that app's own settings and voices |
@@ -251,7 +259,7 @@ and a sentence number for that, in `~/.local/state/read4u/places.json`.
 
 ## Hover to read
 
-Run `r4u look`, or press its key, and a glass bubble appears. Point at any text and it flows around that
+Run `r4u look`, or press its key, and a glass bubble appears on every monitor. Point at any text and it flows around that
 paragraph. **Click** reads it, **Shift+click** reads everything from there on, and the sentence and word being
 read are marked. **Space** pauses, the **arrow keys** skip, **Esc** stops and closes, and a right click closes the
 glass but lets it read on.
@@ -263,8 +271,17 @@ It reads the text from a screenshot (`grim` and `tesseract`), so it works in eve
 included. A screen full of text takes a few seconds to recognise. Games and videos work less reliably: expect
 the dialogue line and some stray scraps.
 
+### Auto read in games
+
+Run `r4u watch` (**Mod+Alt+G**) in the game and draw a box where it shows its text, such as the dialogue. From
+then on every new text in that box is read by itself while you play on: nothing lies over the game, and clicking
+ahead goes straight to the new line. Names and buttons that stay the same are read once. The same key turns it off.
+
+- A tight box works best: it is faster, and patterns next to the text are not mistaken for letters.
+- On niri it rests while another window is in front on the same monitor, and ends when the game is closed. Elsewhere, turn it off yourself.
+
 It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is built
-for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and tesseract.
+for niri. The NixOS flake brings grim and tesseract.
 
 ### Following along
 
@@ -289,7 +306,7 @@ a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists mo
 ## Voices and cloning
 
 Open **Read4U** and go to **Voices**. Name a voice, read a short text aloud or choose a clip, save, listen.
-Under **Voice samples** you can play every preset voice with one click and press **Use** on the one you like.
+Under **Choose your voice** you can play every preset voice with one click and press **Use this voice** on the one you like.
 There you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
 language.
 
@@ -297,7 +314,7 @@ language.
 > Only clone a voice with the speaker's consent.
 
 Cloning needs a studio engine: press **Get voice cloning** there (about 5 GB, or 17 GB for an AMD graphics card on
-NixOS), or start with `READ4U_EXTRA=voxcpm`. The Flatpak can't add it. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
+NixOS), or start with `READ4U_EXTRA=voxcpm`. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
 127.0.0.1 only. It opens as its own window with Chromium, Chrome, Brave, Vivaldi or Edge, otherwise as a
 browser tab.
 

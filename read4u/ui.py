@@ -111,7 +111,8 @@ def cloners() -> list[str]:
 def state() -> dict:
     cfg = config.load()
     return {
-        "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref"))}
+        "voices": [{"label": k, "engine": v.get("engine"), "clone": bool(v.get("ref")),
+                    "preset": p if (p := config.preset(k, cfg)) != k else ""}
                    for k, v in cfg["voices"].items()],
         "builtin": presets("en"),
         "presets": {lang: presets(lang) for lang in LANGS},
@@ -321,8 +322,8 @@ def control(req: dict) -> dict:
 
 
 def screen(req: dict) -> dict:
-    """Hover to read, or draw a box."""
-    if req.get("cmd") not in ("look", "box") or not look.available():
+    """Hover to read, draw a box, or auto read for games."""
+    if req.get("cmd") not in ("look", "box", "watch") or not look.available():
         raise ValueError("Reading from the screen does not work on this desktop.")
     subprocess.Popen([sys.executable, "-m", "read4u.cli", req["cmd"]], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -413,7 +414,10 @@ def music() -> Path:
         found = subprocess.run(["xdg-user-dir", "MUSIC"], capture_output=True, text=True).stdout.strip()
         if found and Path(found) != Path.home():  # that is its answer when none is set
             return Path(found)
-    return Path.home() / "Music"
+    folder = Path.home() / "Music"
+    if parts.FLATPAK and not os.access(folder, os.W_OK):  # it may only write to a music folder the desktop has set
+        return Path(os.environ["XDG_DATA_HOME"])
+    return folder
 
 
 def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, str]:
@@ -521,8 +525,8 @@ def window(url: str):
     webbrowser.open(url)
 
 
-def main(files: list[str] = ()):
-    """The window; `files` (from "Open with" in a file manager) are read right away."""
+def main(files: list[str] = (), view: str = "listen"):
+    """The window, open at `view`; `files` (from "Open with" in a file manager) are read right away."""
     port, _, token = os.environ.pop("READ4U_PAGE", "0:").partition(":")
     server, token = make_server(int(port), token)
 
@@ -541,7 +545,7 @@ def main(files: list[str] = ()):
     if files:
         threading.Thread(target=open_file, daemon=True).start()
     # after "#", so the token never reaches a server log or a referrer
-    url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
+    url = f"http://127.0.0.1:{server.server_address[1]}/#{token}/{view}"
     print(f"Read4U: {url}\nIt closes by itself a few minutes after you close the page (or press Ctrl+C).", flush=True)
     if port == "0":  # else the page is open already
         window(url)
@@ -553,4 +557,7 @@ def main(files: list[str] = ()):
     if server.restart:
         run = [os.environ["READ4U_RUN"]] if os.environ.get("READ4U_RUN") else [sys.executable, "-m", "read4u.cli"]
         env = {**os.environ, "READ4U_PAGE": f"{server.server_address[1]}:{token}"}
-        os.execve(run[0], [*run, "setup"], env)
+        if sys.platform == "win32":  # exec is a new process there too, but breaks paths with spaces and hides errors
+            subprocess.Popen([*run, "setup"], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            os.execve(run[0], [*run, "setup"], env)

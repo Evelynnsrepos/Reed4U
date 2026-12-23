@@ -114,6 +114,17 @@ def autostart(on: bool):
                 pass
 
 
+def picture():
+    """The icon: three sound bars."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (64, 64))
+    d = ImageDraw.Draw(img)
+    d.ellipse((4, 4, 60, 60), fill=(167, 243, 201, 255))
+    for i, h in enumerate((14, 30, 22)):
+        d.rounded_rectangle((18 + i * 11, 32 - h // 2, 25 + i * 11, 32 + h // 2), 3, fill=(21, 19, 27, 255))
+    return img
+
+
 def tray(args: list[str]):
     """Tray icon + hotkeys: what the niri binds and the Noctalia/MRTHN-SHL button do on Linux."""
     if sys.platform != "win32":
@@ -124,7 +135,6 @@ def tray(args: list[str]):
         return
     import subprocess
     import pystray
-    from PIL import Image, ImageDraw
     from . import cli, config, ui
 
     def act(cmd, **kw):
@@ -138,10 +148,10 @@ def tray(args: list[str]):
         except Exception as e:  # a hotkey must never kill the tray
             icon.notify(str(e), "Read4U")
 
-    def setup():
-        subprocess.Popen([sys.executable, "-m", "read4u.cli", "setup"], creationflags=0x08000000)  # no console
+    def window(cmd):
+        subprocess.Popen([sys.executable, "-m", "read4u.cli", cmd], creationflags=0x08000000)  # no console
 
-    def pick(req):  # quick switch, same as `r4u use` / `r4u device`
+    def pick(req):  # quick switch, same as `r4u device`
         def go():
             try:
                 ui.set_profiles(req)
@@ -150,17 +160,9 @@ def tray(args: list[str]):
             icon.update_menu()
         return go
 
-    def now(key):
-        cfg = config.load()
-        return cfg.get("device", "auto") if key == "device" else config.label("live", cfg, "en")
-
-    def voices():
-        return [item(v, pick({"profiles": {"en": {"live": v}}}), checked=lambda _, v=v: now("voice") == v, radio=True)
-                for v in config.load()["voices"]]
-
     def devices():
         names = {"auto": "Automatic", "gpu": "Graphics card", "cpu": "Processor (keeps the graphics card free)"}
-        return [item(names[d], pick({"device": d}), checked=lambda _, d=d: now("device") == d, radio=True)
+        return [item(names[d], pick({"device": d}), checked=lambda _, d=d: config.load().get("device", "auto") == d, radio=True)
                 for d in config.DEVICES]
 
     def quit_(icon_):
@@ -170,13 +172,8 @@ def tray(args: list[str]):
             pass
         icon_.stop()
 
-    img = Image.new("RGBA", (64, 64))
-    d = ImageDraw.Draw(img)
-    d.ellipse((4, 4, 60, 60), fill=(167, 243, 201, 255))
-    for i, h in enumerate((14, 30, 22)):  # three sound bars
-        d.rounded_rectangle((18 + i * 11, 32 - h // 2, 25 + i * 11, 32 + h // 2), 3, fill=(21, 19, 27, 255))
     item = pystray.MenuItem
-    icon = pystray.Icon("read4u", img, "Read4U  (Win+Shift+R: read selection)", pystray.Menu(
+    icon = pystray.Icon("read4u", picture(), "Read4U  (Win+Shift+R: read selection)", pystray.Menu(
         # no "Read selection" here: clicking the tray takes the focus, so there is nothing to copy
         item("Read clipboard", lambda: act("clip"), default=True),
         item("Pause", lambda: act("pause")),
@@ -189,9 +186,9 @@ def tray(args: list[str]):
             item("In an hour", lambda: act("sleep", after=60)), item("At the end of the chapter", lambda: act("sleep", after="end")),
             item("Off", lambda: act("sleep", after="off")))),
         pystray.Menu.SEPARATOR,
-        item("Hotkey voice", pystray.Menu(voices)),
+        item("Choose a voice…", lambda: window("voices")),
         item("Voices run on", pystray.Menu(devices)),
-        item("Open Read4U…", setup),
+        item("Open Read4U…", lambda: window("setup")),
         item("Quit", quit_)))
     threading.Thread(target=run_hotkeys, args=(act,), daemon=True).start()
     icon.run()

@@ -6,6 +6,7 @@ alike. r4u caption: the sentence being read in a strip at the bottom (caption.qm
 import csv
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -138,7 +139,7 @@ def read(paras: list[dict]):
     for st in follow():
         if st.get("speaking") and st["n"] != reply["sentences"]:
             return  # something else is being read now
-        print(json.dumps({k: st.get(k) for k in ("speaking", "paused", "i", "word")}), flush=True)
+        print(json.dumps({k: st.get(k) for k in ("speaking", "loading", "paused", "i", "word")}), flush=True)
         if not st.get("speaking"):
             return
 
@@ -170,19 +171,29 @@ def _flat(shot: str, out: str, box: list[int] | None) -> tuple[int, int]:
     return x, y
 
 
-def ocr(shot: str, box: list[int] | None = None) -> list[dict]:
-    """The paragraphs on the screenshot, or in a drawn box: only that part goes to tesseract, which is faster."""
+def _legible(paras: list[dict]) -> int:
+    """How many letters are in words, not in scraps."""
+    return sum(len(w) for p in paras for w in re.findall(r"\w{3,}", p["text"]))
+
+
+def ocr(shot: str, box: list[int] | None = None, both: bool = False) -> list[dict]:
+    """The paragraphs on the screenshot, or in a drawn box: only that part goes to tesseract, which is faster.
+    both: also try the picture as it is and take what reads better. The frame around a game's dialogue can cut
+    into the letters when the picture is flattened."""
     from .documents import ocr_langs
     langs = ocr_langs()
     flat = shot + (".box.png" if box else ".flat.png")
     try:
         dx, dy = _flat(shot, flat, box)
         for psm in ("3", "11"):  # page layout first; a game or video scene has none, so look for loose text there
-            tsv = subprocess.run(["tesseract", flat, "-", "-l", langs, "--psm", psm, "tsv"],
-                                 capture_output=True, text=True, check=True,
-                                 # one thread is as fast, and several at once would slow each other down badly
-                                 env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
-            if found := paragraphs(tsv, box and [box[0] - dx, box[1] - dy, *box[2:]]):
+            tries = []
+            for picture in (shot, flat) if both else (flat,):
+                tsv = subprocess.run(["tesseract", picture, "-", "-l", langs, "--psm", psm, "tsv"],
+                                     capture_output=True, text=True, check=True,
+                                     # one thread is as fast, and several at once would slow each other down badly
+                                     env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
+                tries.append(paragraphs(tsv, box and [box[0] - dx, box[1] - dy, *box[2:]]))
+            if found := max(tries, key=_legible):
                 break
     finally:
         Path(flat).unlink(missing_ok=True)
@@ -190,16 +201,6 @@ def ocr(shot: str, box: list[int] | None = None) -> list[dict]:
         p["x"], p["y"] = p["x"] + dx, p["y"] + dy
         p["words"] = [[w[0] + dx, w[1] + dy, *w[2:]] for w in p["words"]]
     return found
-
-
-def _focused_output() -> tuple[str | None, float]:
-    """The monitor in use and its scale."""
-    try:
-        out = subprocess.run(["niri", "msg", "-j", "focused-output"], capture_output=True, text=True, timeout=3)
-        found = json.loads(out.stdout)
-        return found["name"], found["logical"]["scale"]
-    except Exception:  # shortcut: other compositors capture the whole layout; right on one monitor, add hyprctl/swaymsg if asked
-        return None, 1
 
 
 def _quickshell() -> str | None:
@@ -210,15 +211,15 @@ def available() -> bool:
     return bool(os.environ.get("WAYLAND_DISPLAY") and _quickshell())
 
 
-def _env(output: str | None) -> dict:
-    """What the QML needs to know: the monitor, the theme and the reading settings."""
+def _env() -> dict:
+    """What the QML needs to know: the theme and the reading settings."""
     from . import config, themes
     t, cfg = themes.resolve(), config.load()
     family = lambda f: f.split(",")[0].strip(" '\"")  # QML takes one family
     # marks on the text use the light theme's accent: a mid tone that shows on white pages and dark ones
     look = {**t["dark"], "mark": t["light"]["accent"], "radius": t["radius"], "font": family(t["font"]), "focus": cfg["focus"] is True,
             "size": cfg["text_size"] if type(cfg["text_size"]) is int else 26, "captionFont": family(str(cfg["font"]))}
-    return dict(os.environ, R4U_OUTPUT=output or "", R4U_THEME=json.dumps(look))
+    return dict(os.environ, R4U_THEME=json.dumps(look))
 
 
 def _running(pidfile: Path) -> int | None:
@@ -240,12 +241,15 @@ def _show(qml: Path, env: dict, pidfile: Path):
         pidfile.unlink(missing_ok=True)
 
 
-def caption():
+def caption(args: list[str]):
+    """--wait [NOTE]: a hotkey was just pressed, so show that until the voice starts (or the note, for a moment)."""
+    from . import config
     if not available():
         raise SystemExit("r4u caption: needs quickshell and a Wayland session")
     pidfile = state_file().with_name("caption.pid")
     if not _running(pidfile):
-        _show(QML.with_name("caption.qml"), _env(_focused_output()[0]), pidfile)
+        wait = {"R4U_WAIT": "1", "R4U_NOTE": "".join(args[1:2]), "R4U_BRIEF": "" if config.load()["caption"] else "1"}
+        _show(QML.with_name("caption.qml"), {**_env(), **(wait if args[:1] == ["--wait"] else {})}, pidfile)
 
 
 def main(args: list[str]):
@@ -269,13 +273,7 @@ def main(args: list[str]):
     if pid := _running(pidfile):  # the hotkey again closes it
         os.kill(pid, signal.SIGTERM)
         return
-    output, scale = _focused_output()
-    fd, shot = tempfile.mkstemp(prefix="r4u-look-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR"))
-    os.close(fd)
-    try:
-        # twice the size: tesseract misses and misreads letters as small as a normal screen's
-        subprocess.run(["grim", "-s", str(max(2, scale))] + (["-o", output] if output else []) + [shot], check=True)
-        _show(QML, {**_env(output), "R4U_SHOT": shot, "R4U_BOX": "1" if "--box" in args else ""}, pidfile)
-    finally:
-        for f in Path(shot).parent.glob(Path(shot).name + "*"):  # also what a reader that was cut off left behind
-            f.unlink(missing_ok=True)
+    # a folder only this user can open; it takes along what a reader that was cut off left behind
+    with tempfile.TemporaryDirectory(prefix="r4u-look-", dir=os.environ.get("XDG_RUNTIME_DIR"), ignore_cleanup_errors=True) as shots:
+        _show(QML, {**_env(), "R4U_SHOT": shots, "R4U_BOX": "1" if {"--box", "--watch"} & {*args} else "",
+                    "R4U_WATCH": "1" if "--watch" in args else ""}, pidfile)
