@@ -9,7 +9,6 @@ import Quickshell.Wayland
 // that, not the sentences. R4U_NOTE: only this message, for a moment.
 ShellRoot {
     id: root
-    readonly property string output: Quickshell.env("R4U_OUTPUT") || ""
     readonly property var t: {
         try { return JSON.parse(Quickshell.env("R4U_THEME") || "{}"); } catch (e) { return {}; }
     }
@@ -44,11 +43,7 @@ ShellRoot {
 
     PanelWindow {
         id: win
-        screen: {
-            const all = Quickshell.screens;
-            for (let i = 0; i < all.length; i++) if (all[i].name === root.output) return all[i];
-            return all[0];
-        }
+        // no `screen`: the compositor puts it on the monitor in use
         visible: !!root.note || root.waiting || root.st.speaking === true
         anchors.bottom: true
         margins.bottom: 48

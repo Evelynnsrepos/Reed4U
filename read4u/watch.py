@@ -82,12 +82,15 @@ class News:
         return [text for text, _ in out], wait
 
 
-def _windows() -> dict[int, bool] | None:
-    """niri's windows and whether each has the focus.
+def _windows() -> tuple[int | None, dict[int, bool]] | None:
+    """niri's focused window, and all windows and whether each is in front on its monitor: a game goes on being read
+    while something on another monitor is used.
     shortcut: other compositors read on whatever is in front, and until it is turned off; add hyprctl/swaymsg if asked"""
     try:
-        out = subprocess.run(["niri", "msg", "-j", "windows"], capture_output=True, text=True, timeout=3)
-        return {w["id"]: w["is_focused"] for w in json.loads(out.stdout)}
+        windows, spaces = (json.loads(subprocess.run(["niri", "msg", "-j", what], capture_output=True, text=True, timeout=3).stdout)
+                           for what in ("windows", "workspaces"))
+        front = {s["active_window_id"] for s in spaces if s["is_active"]}
+        return next((w["id"] for w in windows if w["is_focused"]), None), {w["id"]: w["id"] in front for w in windows}
     except Exception:
         return None
 
@@ -108,9 +111,9 @@ def run(box: list[int]):
         news, game, last, paras, failed = News(), None, b"", [], 0
         while failed < 20:
             began = time.monotonic()
-            windows = _windows()
+            focused, windows = _windows() or (None, None)
             if windows is not None:
-                game = game or next((w for w, focused in windows.items() if focused), None)
+                game = game or focused
                 if game and game not in windows:
                     return  # the game was closed
             if windows is None or windows.get(game):
