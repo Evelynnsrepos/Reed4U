@@ -123,13 +123,13 @@ def test_german_text_routes_to_german_voice(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setitem(config.DEFAULT, "quality", "best")
     monkeypatch.setitem(config.DEFAULT["lang"], "de", {"live": "voxcpm", "studio": "voxcpm"})
-    assert config.voice("live", lang="de") == {"engine": "voxcpm"}
+    assert config.voice("live", lang="de")["engine"] == "voxcpm"
     assert config.voice("live", lang="en") == {"engine": "kokoro"}
     (tmp_path / "read4u").mkdir()
     (tmp_path / "read4u" / "config.toml").write_text(
         '[voices.me-de]\nengine = "qwen"\nlang = "German"\n[lang.de]\nstudio = "me-de"\n')
     assert config.voice("studio", lang="de") == {"engine": "qwen", "lang": "German"}
-    assert config.voice("live", lang="de") == {"engine": "voxcpm"}  # only studio was overridden
+    assert config.voice("live", lang="de")["engine"] == "voxcpm"  # only studio was overridden
 
 
 def test_german_falls_back_when_its_engine_is_missing(tmp_path, monkeypatch):
@@ -1168,6 +1168,7 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     from read4u import config, ui
     call, _ = setup_page
     monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
+    monkeypatch.setattr(ui, "cloners", lambda: [])
     monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
     (tmp_path / "en-bf_emma.mp3").write_bytes(b"recorded")
     play = lambda label, lang, text: call("/api/preview", {"label": label, "lang": lang, "text": text})[1]
@@ -1177,7 +1178,13 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
 
     assert call("/api/profiles", {"profiles": {"de": {"live": "pocket:anna"}, "en": {"live": f"voxcpm:{ui.STYLES[0]}"}}})[0] == 200
     assert config.voice("live", lang="de") == {"engine": "pocket", "voice": "anna", "lang": "de", "quality": "balanced"}
-    assert config.voice("live")["style"] == ui.STYLES[0]
+    assert config.voice("live")["style"] == ui.STYLES[0]  # as long as there is no recording of it
+    (tmp_path / f"en-{ui.STYLES[0]}.mp3").write_bytes(b"recorded")
+    steady = {"engine": "voxcpm", "ref": str(tmp_path / f"en-{ui.STYLES[0]}.mp3"), "ref_text": ui.SAMPLES["en"], "quality": "balanced"}
+    assert config.voice("live") == steady
+    call("/api/profiles", {"profiles": {"en": {"live": "voxcpm"}}})  # the plain engine would change its voice with every sentence
+    assert config.voice("live") == steady
+    assert {v["label"]: v["preset"] for v in json.loads(call("/api/state")[1])["voices"]} == config.STANDARD
     assert call("/api/profiles", {"profiles": {"en": {"live": "voxcpm:something else"}}})[0] == 400
 
 

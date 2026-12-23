@@ -66,6 +66,7 @@
           # "Open with" in a file manager. No text/html, or a system without a default browser may pick Read4U for links
           mimeType = [ "application/pdf" "application/epub+zip" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ];
           actions = {
+            voices = { name = "Choose your voice"; exec = "r4u voices"; };
             sel = { name = "Read the marked text, or stop"; exec = "r4u sel"; };
             clip = { name = "Read the copied text, or stop"; exec = "r4u clip"; };
           };

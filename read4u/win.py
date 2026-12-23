@@ -148,10 +148,10 @@ def tray(args: list[str]):
         except Exception as e:  # a hotkey must never kill the tray
             icon.notify(str(e), "Read4U")
 
-    def setup():
-        subprocess.Popen([sys.executable, "-m", "read4u.cli", "setup"], creationflags=0x08000000)  # no console
+    def window(cmd):
+        subprocess.Popen([sys.executable, "-m", "read4u.cli", cmd], creationflags=0x08000000)  # no console
 
-    def pick(req):  # quick switch, same as `r4u use` / `r4u device`
+    def pick(req):  # quick switch, same as `r4u device`
         def go():
             try:
                 ui.set_profiles(req)
@@ -160,17 +160,9 @@ def tray(args: list[str]):
             icon.update_menu()
         return go
 
-    def now(key):
-        cfg = config.load()
-        return cfg.get("device", "auto") if key == "device" else config.label("live", cfg, "en")
-
-    def voices():
-        return [item(v, pick({"profiles": {"en": {"live": v}}}), checked=lambda _, v=v: now("voice") == v, radio=True)
-                for v in config.load()["voices"]]
-
     def devices():
         names = {"auto": "Automatic", "gpu": "Graphics card", "cpu": "Processor (keeps the graphics card free)"}
-        return [item(names[d], pick({"device": d}), checked=lambda _, d=d: now("device") == d, radio=True)
+        return [item(names[d], pick({"device": d}), checked=lambda _, d=d: config.load().get("device", "auto") == d, radio=True)
                 for d in config.DEVICES]
 
     def quit_(icon_):
@@ -194,9 +186,9 @@ def tray(args: list[str]):
             item("In an hour", lambda: act("sleep", after=60)), item("At the end of the chapter", lambda: act("sleep", after="end")),
             item("Off", lambda: act("sleep", after="off")))),
         pystray.Menu.SEPARATOR,
-        item("Hotkey voice", pystray.Menu(voices)),
+        item("Choose a voice…", lambda: window("voices")),
         item("Voices run on", pystray.Menu(devices)),
-        item("Open Read4U…", setup),
+        item("Open Read4U…", lambda: window("setup")),
         item("Quit", quit_)))
     threading.Thread(target=run_hotkeys, args=(act,), daemon=True).start()
     icon.run()

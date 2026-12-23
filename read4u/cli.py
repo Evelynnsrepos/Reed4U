@@ -45,6 +45,7 @@ USAGE = """usage:
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
   r4u setup [FILE]      the Read4U window: listen, clone your voice, settings; FILE is read right away
+  r4u voices            the same window, open where you hear every voice and choose the one that reads to you
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
@@ -402,6 +403,9 @@ def main(argv=None):
     if cmd == "setup":
         from . import ui
         return ui.main(args[1:])
+    if cmd == "voices" and len(args) == 1:
+        from . import ui
+        return ui.main(view="voices")
     if cmd == "bench":
         return bench(args[1:])
     if cmd == "tray":
