@@ -1199,3 +1199,26 @@ def test_another_preset_keeps_the_model(tmp_path, monkeypatch):
     preview.load("pocket:anna", "en")
     preview.load("pocket:anna", "de")  # another language is another model
     assert len(loaded) == 3
+
+
+def test_a_hotkey_shows_at_once_that_it_works(tmp_path, monkeypatch):
+    from read4u import cli, look
+    done = []
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(look, "available", lambda: True)
+    monkeypatch.setattr(cli, "request", lambda cmd, **kw: done.append(cmd) or {"ok": True, "speaking": False})
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda cmd, **kw: done.append(cmd[3:]))
+    for marked, note in (("Some words.", []), ("", ["No text is marked"])):
+        monkeypatch.setattr(cli.sources, "selection", lambda primary: marked)
+        cli.main(["sel"])
+        assert done == ["status", ["caption", "--wait", *note], "say"]  # before the voice has to start
+        done.clear()
+
+
+def test_follow_waits_for_a_reading_that_was_just_asked_for(monkeypatch):
+    from read4u import cli
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    quiet, on = {"speaking": False, "current": ""}, {"speaking": True, "current": "Hi."}
+    looks = iter([quiet] * 100 + [on] + [quiet] * 20)
+    monkeypatch.setattr(cli, "request", lambda cmd: next(looks))
+    assert list(cli.follow(wait=True)) == [quiet, on, quiet]

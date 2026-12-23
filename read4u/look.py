@@ -139,7 +139,7 @@ def read(paras: list[dict]):
     for st in follow():
         if st.get("speaking") and st["n"] != reply["sentences"]:
             return  # something else is being read now
-        print(json.dumps({k: st.get(k) for k in ("speaking", "paused", "i", "word")}), flush=True)
+        print(json.dumps({k: st.get(k) for k in ("speaking", "loading", "paused", "i", "word")}), flush=True)
         if not st.get("speaking"):
             return
 
@@ -251,12 +251,15 @@ def _show(qml: Path, env: dict, pidfile: Path):
         pidfile.unlink(missing_ok=True)
 
 
-def caption():
+def caption(args: list[str]):
+    """--wait [NOTE]: a hotkey was just pressed, so show that until the voice starts (or the note, for a moment)."""
+    from . import config
     if not available():
         raise SystemExit("r4u caption: needs quickshell and a Wayland session")
     pidfile = state_file().with_name("caption.pid")
     if not _running(pidfile):
-        _show(QML.with_name("caption.qml"), _env(_focused_output()[0]), pidfile)
+        wait = {"R4U_WAIT": "1", "R4U_NOTE": "".join(args[1:2]), "R4U_BRIEF": "" if config.load()["caption"] else "1"}
+        _show(QML.with_name("caption.qml"), {**_env(_focused_output()[0]), **(wait if args[:1] == ["--wait"] else {})}, pidfile)
 
 
 def main(args: list[str]):

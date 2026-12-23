@@ -39,7 +39,7 @@ ShellRoot {
 
     function start(shown, args) {
         reader.running = false;
-        root.chosen = [shown]; root.places = []; root.missed = false; root.st = { speaking: true, i: 0 };
+        root.chosen = [shown]; root.places = []; root.missed = false; root.st = { speaking: true, loading: true, i: 0 };
         reader.command = ["r4u", "look"].concat(args);
         reader.running = true;
     }
@@ -272,7 +272,8 @@ ShellRoot {
                     anchors.centerIn: parent
                     color: root.c("text", "white")
                     font.family: root.t.font || "sans-serif"
-                    text: root.reading ? (root.st.paused ? "Paused · space goes on" : "Space pauses · ← → skip · Esc stops · right click closes")
+                    text: root.reading && root.st.loading ? "Getting ready… · Esc stops"
+                        : root.reading ? (root.st.paused ? "Paused · space goes on" : "Space pauses · ← → skip · Esc stops · right click closes")
                         : root.missed ? "No text in there · draw another box · Esc"
                         : root.watch ? "Draw a box where the game shows its text · Esc"
                         : root.box ? "Draw a box around the text · Esc"
