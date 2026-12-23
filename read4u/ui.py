@@ -455,6 +455,7 @@ class Learner:
                 raise ValueError("Choose the recordings first.")
             with self.preview.lock:  # the graphics card has no room for two of these models
                 self.preview.engine = self.preview.key = None
+                engines.free()
             request("quit")
             self.log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
             self.proc = subprocess.Popen(

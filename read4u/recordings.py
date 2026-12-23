@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .engines import wav_bytes
+from .engines import free, wav_bytes
 
 LANGS = ("de", "en")
 LISTENER = "openai/whisper-large-v3-turbo"  # writes down what is said, to find the lines of the script
@@ -349,10 +349,7 @@ def main(label: str):
     found = {lang: sum(c["lang"] == lang for c in clips) for lang in LANGS}
     trained = False
     if len(clips) >= ENOUGH and can_train():
-        import gc
-        import torch
-        gc.collect()
-        torch.cuda.empty_cache()
+        free()
         tell("train", 0, found=found)
         trained = train(folder, clips, tell)
         if trained:

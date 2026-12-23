@@ -936,6 +936,7 @@ def test_pocket_picks_its_model_and_leaves_the_other_voices_their_threads(monkey
 
 def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
     import types
+    import weakref
     import torch
     from read4u import engines
     encoded, steps, caches = [], [], []
@@ -971,6 +972,10 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
         engine.synth("One."), engine.synth("Two.")
     assert len(encoded) == 1 and caches == [2048] * 2  # one model for all of them
     assert steps == [10, 10, 5, 5, 12, 12]
+    old = weakref.ref(engine.model.tts_model)
+    engine = None
+    engines.load("voxcpm", model="another")
+    assert old() is None  # two don't fit on most graphics cards
 
 
 @pytest.mark.parametrize("hip", ["7.2", None])

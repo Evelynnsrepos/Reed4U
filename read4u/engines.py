@@ -3,10 +3,12 @@
 Heavy libraries are imported inside each engine, so only the engines you use need installing
 (`uv sync --extra pocket`, `--extra chatterbox`, `--extra voxcpm`, `--extra qwen`; add `--extra rocm` for an
 AMD GPU). `quality` is best, balanced or fast; engines with nothing to trade ignore it."""
+import gc
 import io
 import json
 import os
 import re
+import sys
 import wave
 from contextlib import nullcontext
 from functools import lru_cache
@@ -218,6 +220,7 @@ class VoxCPMEngine:
     def _load(cls, name: str, device: str, lora: str | None):
         import torch
         from voxcpm import VoxCPM
+        free()  # the one before, which its cached methods still hold on to
         rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
         # torch.compile gains nothing on ROCm and adds two minutes to loading
         trained = {}
@@ -296,6 +299,13 @@ class SilentEngine:
 
 ENGINES = {"kokoro": KokoroEngine, "pocket": PocketEngine, "chatterbox": ChatterboxEngine, "voxcpm": VoxCPMEngine,
            "qwen": QwenEngine, "silent": SilentEngine}
+
+
+def free():
+    """Give back the memory of engines that nobody uses any more. torch keeps it for itself otherwise."""
+    gc.collect()
+    if "torch" in sys.modules:
+        sys.modules["torch"].cuda.empty_cache()
 
 
 def load(name: str | None = None, **opts):
