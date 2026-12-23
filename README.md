@@ -213,7 +213,7 @@ r4u setup                      # the Read4U window
 | `r4u look` | Hover to read; again: close |
 | `r4u box` | Draw a box on the screen and hear the text in it; again: close |
 | `r4u watch` | Auto read for games: draw a box, new text in it is read by itself; again: off |
-| `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey |
+| `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey. "Getting ready…" shows either way until the voice starts |
 | `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
 | `r4u next`, `r4u back` | Skip a sentence, or hear the last one again |
