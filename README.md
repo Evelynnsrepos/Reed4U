@@ -259,7 +259,7 @@ and a sentence number for that, in `~/.local/state/read4u/places.json`.
 
 ## Hover to read
 
-Run `r4u look`, or press its key, and a glass bubble appears. Point at any text and it flows around that
+Run `r4u look`, or press its key, and a glass bubble appears on every monitor. Point at any text and it flows around that
 paragraph. **Click** reads it, **Shift+click** reads everything from there on, and the sentence and word being
 read are marked. **Space** pauses, the **arrow keys** skip, **Esc** stops and closes, and a right click closes the
 glass but lets it read on.
@@ -278,10 +278,10 @@ then on every new text in that box is read by itself while you play on: nothing 
 ahead goes straight to the new line. Names and buttons that stay the same are read once. The same key turns it off.
 
 - A tight box works best: it is faster, and patterns next to the text are not mistaken for letters.
-- On niri it rests while another window is in front and ends when the game is closed. Elsewhere, turn it off yourself.
+- On niri it rests while another window is in front on the same monitor, and ends when the game is closed. Elsewhere, turn it off yourself.
 
 It needs Quickshell (`qs`) and a Wayland compositor with layer-shell (niri, Hyprland, Sway, KDE). It is built
-for niri, the only one where it knows which monitor you're on. The NixOS flake brings grim and tesseract.
+for niri. The NixOS flake brings grim and tesseract.
 
 ### Following along
 

@@ -540,6 +540,18 @@ print("fine")
     assert r.stdout.endswith("fine\n"), r.stdout + r.stderr
 
 
+def test_watch_goes_on_while_another_monitor_is_used(tmp_path, monkeypatch):
+    from read4u.watch import _windows
+    windows = [{"id": 1, "is_focused": False}, {"id": 2, "is_focused": True}, {"id": 3, "is_focused": False}]
+    spaces = [{"is_active": True, "active_window_id": 1}, {"is_active": True, "active_window_id": 2},
+              {"is_active": False, "active_window_id": 3}]
+    niri = tmp_path / "niri"
+    niri.write_text(f"#!/bin/sh\n[ $3 = windows ] && echo '{json.dumps(windows)}' || echo '{json.dumps(spaces)}'\n")
+    niri.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    assert _windows() == (2, {1: True, 2: True, 3: False})
+
+
 def test_look_finds_spoken_words_on_the_screen():
     from read4u import look
     para = lambda n, *words: {"words": [[10 * i, 20 * line, 8, 12, w, line] for i, (w, line) in enumerate(words)]}

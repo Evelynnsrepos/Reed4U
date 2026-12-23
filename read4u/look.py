@@ -203,16 +203,6 @@ def ocr(shot: str, box: list[int] | None = None, both: bool = False) -> list[dic
     return found
 
 
-def _focused_output() -> tuple[str | None, float]:
-    """The monitor in use and its scale."""
-    try:
-        out = subprocess.run(["niri", "msg", "-j", "focused-output"], capture_output=True, text=True, timeout=3)
-        found = json.loads(out.stdout)
-        return found["name"], found["logical"]["scale"]
-    except Exception:  # shortcut: other compositors capture the whole layout; right on one monitor, add hyprctl/swaymsg if asked
-        return None, 1
-
-
 def _quickshell() -> str | None:
     return shutil.which("qs") or shutil.which("quickshell")
 
@@ -221,15 +211,15 @@ def available() -> bool:
     return bool(os.environ.get("WAYLAND_DISPLAY") and _quickshell())
 
 
-def _env(output: str | None) -> dict:
-    """What the QML needs to know: the monitor, the theme and the reading settings."""
+def _env() -> dict:
+    """What the QML needs to know: the theme and the reading settings."""
     from . import config, themes
     t, cfg = themes.resolve(), config.load()
     family = lambda f: f.split(",")[0].strip(" '\"")  # QML takes one family
     # marks on the text use the light theme's accent: a mid tone that shows on white pages and dark ones
     look = {**t["dark"], "mark": t["light"]["accent"], "radius": t["radius"], "font": family(t["font"]), "focus": cfg["focus"] is True,
             "size": cfg["text_size"] if type(cfg["text_size"]) is int else 26, "captionFont": family(str(cfg["font"]))}
-    return dict(os.environ, R4U_OUTPUT=output or "", R4U_THEME=json.dumps(look))
+    return dict(os.environ, R4U_THEME=json.dumps(look))
 
 
 def _running(pidfile: Path) -> int | None:
@@ -259,7 +249,7 @@ def caption(args: list[str]):
     pidfile = state_file().with_name("caption.pid")
     if not _running(pidfile):
         wait = {"R4U_WAIT": "1", "R4U_NOTE": "".join(args[1:2]), "R4U_BRIEF": "" if config.load()["caption"] else "1"}
-        _show(QML.with_name("caption.qml"), {**_env(_focused_output()[0]), **(wait if args[:1] == ["--wait"] else {})}, pidfile)
+        _show(QML.with_name("caption.qml"), {**_env(), **(wait if args[:1] == ["--wait"] else {})}, pidfile)
 
 
 def main(args: list[str]):
@@ -283,14 +273,7 @@ def main(args: list[str]):
     if pid := _running(pidfile):  # the hotkey again closes it
         os.kill(pid, signal.SIGTERM)
         return
-    output, scale = _focused_output()
-    fd, shot = tempfile.mkstemp(prefix="r4u-look-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR"))
-    os.close(fd)
-    try:
-        # twice the size: tesseract misses and misreads letters as small as a normal screen's
-        subprocess.run(["grim", "-s", str(max(2, scale))] + (["-o", output] if output else []) + [shot], check=True)
-        _show(QML, {**_env(output), "R4U_SHOT": shot, "R4U_BOX": "1" if {"--box", "--watch"} & {*args} else "",
+    # a folder only this user can open; it takes along what a reader that was cut off left behind
+    with tempfile.TemporaryDirectory(prefix="r4u-look-", dir=os.environ.get("XDG_RUNTIME_DIR"), ignore_cleanup_errors=True) as shots:
+        _show(QML, {**_env(), "R4U_SHOT": shots, "R4U_BOX": "1" if {"--box", "--watch"} & {*args} else "",
                     "R4U_WATCH": "1" if "--watch" in args else ""}, pidfile)
-    finally:
-        for f in Path(shot).parent.glob(Path(shot).name + "*"):  # also what a reader that was cut off left behind
-            f.unlink(missing_ok=True)
