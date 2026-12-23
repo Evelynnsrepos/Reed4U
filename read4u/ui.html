@@ -30,6 +30,7 @@
   button.main { background: var(--accent); border-color: var(--accent); color: var(--on); }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pick { display: flex; gap: .6rem; align-items: end; } .pick button { margin-bottom: .4rem; } .pick label { flex: 1; min-width: 0; }
   .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .grid { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
   blockquote { margin: .5rem 0 1rem; padding: .75rem 1rem; font-size: 1.15rem; background: var(--bg); border-radius: var(--control); }
   meter { width: 100%; height: 1rem; } audio { width: 100%; margin-top: .75rem; }
@@ -96,7 +97,7 @@
 
   <section aria-labelledby="h-voices" data-view="voices">
     <h2 id="h-voices">Choose your voice</h2>
-    <p>Press Play to hear a voice. Press “Use this voice” when you like it.</p>
+    <p>Press Play and the voice says its name. Press “Use this voice” when you like it.</p>
     <label>Language <select id="sample-lang"></select></label>
     <div class="now">
       <p id="chosen"></p>
@@ -106,7 +107,7 @@
     <div id="voices" class="presets"></div>
     <details><summary>Hear them say something else</summary>
       <label>Your text <input type="text" id="sample" maxlength="1000"></label>
-      <p class="dim">Your own text has to be spoken first, so it takes longer.</p>
+      <p class="dim">Then Play says your text. It has to be spoken first, so it takes longer.</p>
     </details>
   </section>
 
@@ -220,7 +221,7 @@
     <form id="saving">
       <label>Text <textarea id="save-text" rows="3"></textarea></label>
       <label>Or a file (PDF, EPUB, Word, HTML, text) <input type="file" id="save-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md"></label>
-      <label>Voice <select id="save-voice"></select></label>
+      <div class="pick" id="save-pick"><label>Voice <select id="save-voice"></select></label></div>
       <button class="main" id="save-go">Save as MP3</button>
       <progress id="save-bar" hidden aria-label="How far it is"></progress>
       <p class="msg" id="save-msg" role="status"></p>
@@ -284,7 +285,7 @@ function describe(label) {  // a preset's label -> [name, what it is like]; [lab
   const name = s => s.split("_").map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
   if (engine === "kokoro") return [name(id.slice(3)), ({ a: "American ", b: "British " }[id[0]] ?? "") + (id[1] === "f" ? "woman" : "man")];
   if (engine === "pocket") return [id === "juergen" ? "Jürgen" : name(id), MEN.includes(id) ? "man" : "woman"];
-  if (engine === "voxcpm") return [id[0].toUpperCase() + id.slice(1), ""];
+  if (engine === "voxcpm") return S.styles[id] ? [S.styles[id], id] : [id[0].toUpperCase() + id.slice(1), ""];
   return [label, ""];
 }
 function nice(label) { const [name, like] = describe(label); return label === "live" ? "your reading voice" : name + (like && ` (${like})`); }
@@ -330,7 +331,8 @@ async function refresh() {
     const labels = [...ownVoices(lang), ...builtin(lang)];
     if (!labels.includes(now)) labels.unshift(now);
     s.append(...labels.map(v => option(v, nice(v)))); s.value = now;
-    return l;
+    const row = document.createElement("div"); row.className = "pick"; row.append(l, hear(s, lang, "profiles-msg"));
+    return row;
   });
   const missing = Object.keys(S.more).filter(lang => S.more[lang].extra && S.parts[lang]).map(lang => {
     const b = document.createElement("button"); b.type = "button"; b.textContent = `Get ${LANG[lang]} (about ${S.parts[lang]} GB)`; b.onclick = () => addPart(lang);
@@ -357,7 +359,6 @@ const current = (lang, profile) => S.voices.find(v => v.label === S.profiles[lan
 const slow = label => (S.voices.find(v => v.label === label)?.engine ?? label.split(":")[0]) === "voxcpm";  // too slow to read along on most computers
 function voices() {
   const lang = $("sample-lang").value, all = builtin(lang), live = current(lang, "live"), studio = current(lang, "studio");
-  if (!$("sample").value || Object.values(S.samples).includes($("sample").value)) $("sample").value = S.samples[lang];
   $("chosen").replaceChildren(...[`${nice(live)} reads ${LANG[lang]} to you.` + (slow(live) && all.some(v => !slow(v)) ? " This voice is slow. The voices for everything start right away." : ""), studio === live ? "" : ` ${nice(studio)} reads the books you save as audio.`].map((t, i) => {
     const e = document.createElement(i ? "span" : "b"); e.textContent = t; return e;
   }));
@@ -399,6 +400,13 @@ function row(label, lang) {
   return li;
 }
 
+function hear(select, lang, msg) {  // Play next to a list of voices
+  const b = document.createElement("button"); b.type = "button"; b.className = "try"; b.textContent = "▶ Play"; b.disabled = busy;
+  b.setAttribute("aria-label", "Play the voice chosen here"); b.onclick = () => preview(select.value || current(lang, "studio"), lang, "", msg);
+  return b;
+}
+$("save-pick").append(hear($("save-voice"), "en", "save-msg"));
+
 async function preview(label, lang, text, msg) {
   if (busy) return;
   busy = true; document.querySelectorAll(".try").forEach(b => b.disabled = true);
@@ -408,7 +416,7 @@ async function preview(label, lang, text, msg) {
     const p = $("player"); URL.revokeObjectURL(p.src);
     p.src = URL.createObjectURL(await api("preview", { label, lang, text })); p.hidden = false;
     clearInterval(timer); say(msg, `This is ${nice(label)}.`);
-    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play below, under “Choose your voice”.`));
+    p.play().catch(() => say(msg, "Press Play once more."));
   } catch (e) { say(msg, e.message, true); }
   finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
 }
@@ -488,7 +496,7 @@ $("clone").onsubmit = async ev => {
     wav = null; $("to-save").disabled = true; $("clone").reset(); $("take").hidden = true; $("text-row").hidden = true; $("lang").onchange(); say("take-msg", "");
     step(1); say("clone-msg", ""); $("cloned").hidden = false; Object.assign($("cloned").dataset, { label, lang });
     await refresh(); $("cloned").querySelector("button").focus();
-    await preview(label, lang, S.samples[lang], "parts-msg");
+    await preview(label, lang, "", "parts-msg");
   } catch (e) { say("clone-msg", e.message, true); $("save").disabled = !wav; }
 };
 $("profiles").onsubmit = async ev => {
@@ -634,7 +642,7 @@ function words(root) {
   return out.join("\n\n");
 }
 document.querySelectorAll("section h2").forEach(h => {
-  if (h.id === "h-now") return;
+  if (["h-now", "h-voices", "h-who"].includes(h.id)) return;  // among the voices, it would sound like a sample of one
   const head = document.createElement("div"), b = document.createElement("button");
   head.className = "head"; b.type = "button"; b.className = "hear"; b.textContent = "🔊 Read this to me";
   b.setAttribute("aria-label", "Read this part to me: " + h.textContent);

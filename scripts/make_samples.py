@@ -16,9 +16,9 @@ for label, lang in sorted(todo, key=lambda x: (x[0].split(":")[0], x[1])):  # on
     try:
         if label.startswith("voxcpm:"):  # in one go, so that one speaker says it all: this clip is what the voice is cloned from
             engine = preview.load(label, lang)
-            audio, rate = engines.speak(engine, ui.SAMPLES[lang])[0], engine.rate
+            audio, rate = engines.speak(engine, ui.intro(label, lang))[0], engine.rate
         else:
-            audio, rate = soundfile.read(io.BytesIO(preview.wav(label, lang, ui.SAMPLES[lang])))
+            audio, rate = soundfile.read(io.BytesIO(preview.wav(label, lang, "")))
     except (Exception, SystemExit) as e:
         print(f"{label} ({lang}): {e}", file=sys.stderr)
         continue

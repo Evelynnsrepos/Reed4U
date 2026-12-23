@@ -127,7 +127,7 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         if engine == "voxcpm":
             from . import ui
             if (clip := ui.sample(name, lang)).exists():  # a description alone gives each sentence a slightly different speaker
-                v = {"engine": engine, "ref": str(clip), "ref_text": ui.SAMPLES[lang]}
+                v = {"engine": engine, "ref": str(clip), "ref_text": ui.intro(name, lang)}
     elif name in cfg["voices"]:
         v = dict(cfg["voices"][name])
     else:
