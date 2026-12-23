@@ -7,7 +7,11 @@ Icon=io.github.evelynnsrepos.Read4U
 Terminal=false
 Categories=Utility;Accessibility;
 MimeType=application/pdf;application/epub+zip;application/vnd.openxmlformats-officedocument.wordprocessingml.document;
-Actions=sel;clip;
+Actions=voices;sel;clip;
+
+[Desktop Action voices]
+Name=Choose your voice
+Exec=r4u voices
 
 [Desktop Action sel]
 Name=Read the marked text, or stop

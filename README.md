@@ -228,6 +228,7 @@ r4u setup                      # the Read4U window
 | `r4u threads [N]` | Processor threads for the voices (0: automatic) |
 | `r4u theme [NAME]` | List the themes, or switch the look |
 | `r4u setup [FILE]` | The Read4U window: listen, clone a voice, settings. A file is read right away |
+| `r4u voices` | The same window, open where you hear every voice and choose one |
 | `r4u bench chapter.pdf [--quality best,fast]` | Every voice reads the same passage, timed; WAVs in `./read4u-bench` |
 | `r4u info` | What is set up, as JSON |
 | `r4u --app NAME ...` | Any command, with that app's own settings and voices |
@@ -305,7 +306,7 @@ a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists mo
 ## Voices and cloning
 
 Open **Read4U** and go to **Voices**. Name a voice, read a short text aloud or choose a clip, save, listen.
-Under **Voice samples** you can play every preset voice with one click and press **Use** on the one you like.
+Under **Choose your voice** you can play every preset voice with one click and press **Use this voice** on the one you like.
 There you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
 language.
 

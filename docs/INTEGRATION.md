@@ -21,13 +21,14 @@ An app offers both and remembers the choice:
 
 | Command | What it does |
 | --- | --- |
-| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `voices` (`[{label, engine, clone}]`), `builtin` (more voice labels), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
+| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `voices` (`[{label, engine, clone, preset}]`; `preset` names the preset that a standard voice is), `builtin` (more voice labels), `presets` (the same per language: `{en: [...], de: [...]}`), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
 | `r4u use` | Lists the hotkey voices, `* ` before the current one. |
 | `r4u use LABEL [--studio] [--lang de]` | Sets the hotkey (or, with `--studio`, audiobook) voice. Exit code 1 + message on stderr for an unknown voice. |
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
 | `r4u quality [auto\|best\|balanced\|fast]` | Lists or sets how much time voices may take. |
 | `r4u threads [N]` | Prints or sets how many processor threads voices may use, 0 to 256 (0 = automatic). |
 | `r4u setup [FILE]` | Opens the Read4U window: listening, cloning, voices, settings. A file is read right away. |
+| `r4u voices` | The same window, open where a person hears every voice and chooses one. Offer it as a button in your settings. Only when `r4u info` has `presets` and its voices have `preset`: older versions read the word "voices" aloud. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle`, `speaking: …` or, when the last reading failed, `error: …`. |
 | `r4u next` / `back` / `speed [N\|+\|-]` | Skip a sentence, go back one, print or set the reading speed (0.5 to 4). |
 | `r4u follow` | One line of JSON per change until the reading ends: `{speaking, paused, current, i, n, word, speed, title, sleep, queue}`. `i` of `n` is the sentence, `word` the number of the word in `current` split at spaces (null when the voice has no word timing), `sleep` the minutes left, `end` or null, `queue` the titles waiting. |
