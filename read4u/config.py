@@ -56,6 +56,10 @@ DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0,
                     "ja": {"live": "kokoro:jf_alpha"}, "zh": {"live": "kokoro:zf_xiaobei"}}}
 
 
+# what the voices in DEFAULT are called among the presets
+STANDARD = {"kokoro": "kokoro:af_heart", "pocket-de": "pocket:juergen", "voxcpm": "voxcpm:a calm, warm woman"}
+
+
 def app() -> str:
     """READ4U_APP=tympanicz (or `r4u --app tympanicz`): that app's own settings, voices and daemon,
     apart from yours. Empty: the shared Read4U setup."""
@@ -88,6 +92,11 @@ def label(name: str, cfg: dict, lang: str = "en") -> str:
     return per_lang.get(name) or per_lang.get("live") or cfg.get(name) or cfg["live"]  # no studio voice yet: the live one
 
 
+def preset(name: str, cfg: dict) -> str:
+    """The preset behind a standard voice, unless the config file changed that voice. Other names pass through."""
+    return STANDARD[name] if name in STANDARD and cfg["voices"][name] == DEFAULT["voices"][name] else name
+
+
 def speed(cfg: dict | None = None) -> float:
     try:
         return min(max(float((cfg or load()).get("speed", 1)), .5), 4.0)
@@ -113,12 +122,18 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         quality = "balanced" if name == "live" else "best"
     threads = cfg.get("threads", 0)
     name = label(name, cfg, lang)
+    if name == "voxcpm":  # with neither a clip nor a description, it makes up a new speaker for every sentence
+        name = preset(name, cfg)
     engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
     device = DEVICES.get(str(cfg.get("device", "auto")), "auto")
     if value:
         v = {"engine": engine, {"kokoro": "voice", "voxcpm": "style", "chatterbox": "variant"}.get(engine, "voice"): value}
         if engine == "pocket":
             v["lang"] = lang  # one model per language
+        if engine == "voxcpm":
+            from . import ui
+            if (clip := ui.sample(name, lang)).exists():  # a description alone gives each sentence a slightly different speaker
+                v = {"engine": engine, "ref": str(clip), "ref_text": ui.SAMPLES[lang]}
     elif name in cfg["voices"]:
         v = dict(cfg["voices"][name])
         own = {k: v.pop(k) for k in list(v) if isinstance(v[k], dict)}  # a clip per language

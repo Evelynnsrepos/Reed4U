@@ -45,7 +45,7 @@
   .steps { display: flex; gap: .5rem; list-style: none; margin: .5rem 0 1rem; padding: 0; } .steps li { flex: 1; border: 0; border-top: .4rem solid var(--line); padding: .3rem 0; font-weight: 600; display: block; }
   .steps li.on { border-color: var(--accent); }
   .now { position: sticky; top: 0; background: var(--card); padding: .5rem 0; z-index: 1; }  /* stays in sight down the list */
-  .presets b { display: block; }
+  .presets b { display: block; } .presets .on { box-shadow: inset .4rem 0 var(--accent); padding-left: 1rem; } .presets .on button:disabled { opacity: 1; color: var(--accent); }
   [hidden], .away { display: none !important; }
 </style>
 </head>
@@ -82,6 +82,8 @@
       <button type="button" data-what="clip">Read the copied text</button>
       <button type="button" data-screen="look" hidden>Point at text on the screen</button>
       <button type="button" data-screen="box" hidden>Draw a box around text</button>
+      <button type="button" data-screen="watch" hidden>Auto read in a game: on or off</button>
+      <button type="button" data-show="voices" id="my-voice">Change the voice</button>
       <input type="file" id="open-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md" hidden>
     </div>
     <form id="type">
@@ -91,6 +93,22 @@
     <p class="msg" id="listen-msg" role="status"></p>
     <button type="button" id="over" hidden>Read it from the start</button>
     <button type="button" id="use-cpu" hidden>Try without the graphics card</button>
+  </section>
+
+  <section aria-labelledby="h-voices" data-view="voices">
+    <h2 id="h-voices">Choose your voice</h2>
+    <p>Press Play to hear a voice. Press “Use this voice” when you like it.</p>
+    <label>Language <select id="sample-lang"></select></label>
+    <div class="now">
+      <p id="chosen"></p>
+      <audio id="player" controls hidden aria-label="Voice sample"></audio>
+      <p class="msg" id="voices-msg" role="status"></p>
+    </div>
+    <div id="voices" class="presets"></div>
+    <details><summary>Hear them say something else</summary>
+      <label>Your text <input type="text" id="sample" maxlength="1000"></label>
+      <p class="dim">Your own text has to be spoken first, so it takes longer.</p>
+    </details>
   </section>
 
   <section aria-labelledby="h-clone" data-view="voices">
@@ -165,7 +183,7 @@
 
   <section aria-labelledby="h-who" data-view="voices">
     <h2 id="h-who">Who reads what</h2>
-    <p class="dim">Pick a fast voice for reading now. A slow one is fine for saving books as audio.</p>
+    <p class="dim">For more languages, and a voice of its own for saved books. Pick a fast voice for reading now.</p>
     <form id="profiles">
       <div class="grid" id="selects"></div>
       <details><summary>More languages</summary>
@@ -249,20 +267,6 @@
       <option value="custom">My own (theme.toml next to the settings file)</option></select></label>
   </section>
 
-  <section aria-labelledby="h-voices" data-view="voices">
-    <h2 id="h-voices">Voice samples</h2>
-    <p>Press Play to hear a voice. Press Use when you like it.</p>
-    <label>Language <select id="sample-lang"></select></label>
-    <div class="now">
-      <audio id="player" controls hidden aria-label="Voice sample"></audio>
-      <p class="msg" id="voices-msg" role="status"></p>
-    </div>
-    <div id="voices" class="presets"></div>
-    <details><summary>Hear them say something else</summary>
-      <label>Your text <input type="text" id="sample" maxlength="1000"></label>
-      <p class="dim">Your own text has to be spoken first, so it takes longer.</p>
-    </details>
-  </section>
   <section aria-labelledby="h-keys" data-view="settings">
     <h2 id="h-keys">Keys and other apps</h2>
     <p id="keys"></p>
@@ -273,7 +277,7 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const token = location.hash.slice(1);
+const [token, view] = location.hash.slice(1).split("/");
 const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const LANG = { en: "English", de: "German", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", hi: "Hindi", ja: "Japanese", zh: "Chinese" };
 const READING = ["speed", "caption", "text_size", "font", "focus"];
@@ -323,7 +327,7 @@ async function refresh() {
   $("orca-row").hidden = S.orca === null; $("orca").checked = S.orca === true;
   document.querySelectorAll("[data-skip]").forEach(b => b.checked = S.skip.includes(b.dataset.skip));
   const chosen = $("save-voice").value;
-  $("save-voice").replaceChildren(option("", "The voice for saved books"), ...[...S.voices.map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
+  $("save-voice").replaceChildren(option("", "The voice for saved books"), ...[...S.voices.filter(v => !v.preset).map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
   $("save-voice").value = chosen;
   look(S.theme); fit();
   const cloning = S.clone.length > 0;
@@ -339,7 +343,7 @@ async function refresh() {
     const l = document.createElement("label"), s = document.createElement("select");
     l.append(LANG[lang] + (profile === "live" ? ", reading now" : ", saved as audio"), s);
     s.dataset.lang = lang; s.dataset.profile = profile;
-    const now = S.profiles[lang][profile];
+    const now = current(lang, profile);
     const labels = [...ownVoices(lang), ...builtin(lang)];
     if (!labels.includes(now)) labels.unshift(now);
     s.append(...labels.map(v => option(v, nice(v)))); s.value = now;
@@ -363,14 +367,20 @@ async function refresh() {
   }));
   voices();
 }
-// Kokoro's plain voices speak English only, the ones of another language just that one
-function ownVoices(lang) { return S.voices.filter(v => v.label === "pocket-de" ? lang === "de" : lang === "en" || v.engine !== "kokoro").map(v => v.label); }
+// without the standard ones, which are among the presets; Kokoro's speak one language only
+function ownVoices(lang) { return S.voices.filter(v => !v.preset && (lang === "en" || v.engine !== "kokoro")).map(v => v.label); }
 function builtin(lang) { return S.presets[lang]; }
+const current = (lang, profile) => S.voices.find(v => v.label === S.profiles[lang][profile])?.preset || S.profiles[lang][profile];
+const slow = label => (S.voices.find(v => v.label === label)?.engine ?? label.split(":")[0]) === "voxcpm";  // too slow to read along on most computers
 function voices() {
-  const lang = $("sample-lang").value, all = builtin(lang), slow = all.filter(v => v.startsWith("voxcpm:"));
+  const lang = $("sample-lang").value, all = builtin(lang), live = current(lang, "live"), studio = current(lang, "studio");
   if (!$("sample").value || Object.values(S.samples).includes($("sample").value)) $("sample").value = S.samples[lang];
-  const groups = [["Fast voices", "They start right away.", all.filter(v => !slow.includes(v))],
-    ["Most natural voices", "They need a while to start.", slow], ["Your voices and the standard ones", "", ownVoices(lang)]];
+  $("chosen").replaceChildren(...[`${nice(live)} reads ${LANG[lang]} to you.` + (slow(live) && all.some(v => !slow(v)) ? " This voice is slow. The voices for everything start right away." : ""), studio === live ? "" : ` ${nice(studio)} reads the books you save as audio.`].map((t, i) => {
+    const e = document.createElement(i ? "span" : "b"); e.textContent = t; return e;
+  }));
+  $("my-voice").textContent = `Change the voice (now ${describe(current("en", "live"))[0]})`;
+  const groups = [["Your voices", "", ownVoices(lang)], ["Voices for everything", "They start right away.", all.filter(v => !slow(v))],
+    ["Voices for saved books", "They sound the most natural, but they are too slow to read to you live.", all.filter(slow)]];
   $("voices").replaceChildren(...groups.filter(g => g[2].length).flatMap(([title, hint, labels]) => {
     const h = document.createElement("h3"), p = document.createElement("p"), ul = document.createElement("ul");
     h.textContent = title; p.textContent = hint; p.className = "dim"; p.hidden = !hint;
@@ -380,22 +390,24 @@ function voices() {
 }
 function row(label, lang) {
   const li = document.createElement("li"), text = document.createElement("span"), name = document.createElement("b");
-  const v = S.voices.find(x => x.label === label), like = v?.clone ? "cloned" : describe(label)[1], used = S.profiles[lang].live === label;
+  const v = S.voices.find(x => x.label === label), like = v?.clone ? "cloned" : describe(label)[1];
+  const profile = slow(label) ? "studio" : "live", used = current(lang, profile) === label;
   name.textContent = describe(label)[0]; text.append(name, like && like[0].toUpperCase() + like.slice(1));
   const button = (caption, act) => {
     const b = document.createElement("button"); b.type = "button"; b.textContent = caption; b.onclick = act;
-    b.setAttribute("aria-label", `${caption} ${nice(label)}`); return b;
+    b.setAttribute("aria-label", `${caption}: ${nice(label)}`); return b;
   };
   const play = button("▶ Play", () => preview(label, lang, $("sample").value, "voices-msg"));
   play.className = "try"; play.disabled = busy; play.setAttribute("aria-label", "Play " + nice(label));
-  const use = button(used ? "✓ In use" : "Use", async () => {
+  const use = button(used ? "✓ Your voice" : "Use this voice", async () => {
     try {
-      await api("profiles", { profiles: { [lang]: { live: label } } }); await refresh();
-      say("voices-msg", `${nice(label)} now reads ${LANG[lang]} to you.` + (label.startsWith("voxcpm:") ? " It needs a few minutes to start the first time." : ""));
+      await api("profiles", { profiles: { [lang]: { [profile]: label } } }); await refresh();
+      say("voices-msg", "Saved. The next thing you read uses it.");
       $("voices").querySelector(`[aria-label="Play ${nice(label)}"]`)?.focus();  // the list is new, so the old button is gone
     } catch (e) { say("voices-msg", e.message, true); }
   });
-  use.disabled = used; if (!used) use.className = "main";
+  if (profile === "studio") { use.textContent = used ? "✓ Your book voice" : "Use for books"; use.setAttribute("aria-label", `${use.textContent}: ${nice(label)}`); }
+  use.disabled = used; if (used) li.className = "on"; else use.className = "main";
   li.append(text, play, use);
   if (v?.clone) li.append(button("Delete", async () => {
     if (!confirm(`Delete the voice “${label}”? If you recorded it here, the recording is deleted too. This can't be undone.`)) return;
@@ -413,7 +425,7 @@ async function preview(label, lang, text, msg) {
     const p = $("player"); URL.revokeObjectURL(p.src);
     p.src = URL.createObjectURL(await api("preview", { label, lang, text })); p.hidden = false;
     clearInterval(timer); say(msg, `This is ${nice(label)}.`);
-    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play below, under “Voice samples”.`));
+    p.play().catch(() => say(msg, `${nice(label)} is ready. Press play below, under “Choose your voice”.`));
   } catch (e) { say(msg, e.message, true); }
   finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
 }
@@ -506,7 +518,7 @@ $("profiles").onsubmit = async ev => {
   ev.preventDefault();
   const profiles = {};
   // only what changed, so untouched defaults stay out of the settings file
-  document.querySelectorAll("#profiles select[data-lang]").forEach(s => { if (s.value !== S.profiles[s.dataset.lang][s.dataset.profile]) (profiles[s.dataset.lang] ??= {})[s.dataset.profile] = s.value; });
+  document.querySelectorAll("#profiles select[data-lang]").forEach(s => { if (s.value !== current(s.dataset.lang, s.dataset.profile)) (profiles[s.dataset.lang] ??= {})[s.dataset.profile] = s.value; });
   const device = $("device").value !== S.device ? $("device").value : undefined;
   try { await api("profiles", { profiles, device }); await refresh(); say("profiles-msg", "Saved. The next thing you read uses it."); }
   catch (e) { say("profiles-msg", e.message, true); }
@@ -568,7 +580,7 @@ function show(view) {
   scrollTo(0, 0);
 }
 document.querySelectorAll("[data-show]").forEach(b => b.onclick = () => show(b.dataset.show));
-show("listen");
+show(view ?? "listen");
 
 let last = null, now = {}, tick = 0;
 async function listen(req, msg = "listen-msg") {
@@ -591,8 +603,10 @@ $("type").onsubmit = ev => { ev.preventDefault(); if ($("type-text").value.trim(
 document.querySelectorAll("[data-what]").forEach(b => b.onclick = () => listen({ what: b.dataset.what }));
 $("over").onclick = () => listen({ ...last, start_over: true });
 document.querySelectorAll("[data-screen]").forEach(b => b.onclick = () => {
-  say("listen-msg", "Now bring the text to the front. It starts in 4 seconds. Press Esc to leave it.");
-  setTimeout(() => api("screen", { cmd: b.dataset.screen }).then(() => say("listen-msg", "")).catch(e => say("listen-msg", e.message, true)), 4000);
+  say("listen-msg", b.dataset.screen === "watch"
+    ? "Now go to your game. In 4 seconds, draw a box where its text appears. Then just play: new text is read by itself. Press this button again to turn it off."
+    : "Now bring the text to the front. It starts in 4 seconds. Press Esc to leave it.");
+  setTimeout(() => api("screen", { cmd: b.dataset.screen }).then(() => b.dataset.screen === "watch" || say("listen-msg", "")).catch(e => say("listen-msg", e.message, true)), 4000);
 });
 $("use-cpu").onclick = async () => {
   try { await api("profiles", { device: "cpu" }); await refresh(); if (last) await listen(last); else say("listen-msg", "Changed. Try it again now."); }

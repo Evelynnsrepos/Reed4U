@@ -123,13 +123,13 @@ def test_german_text_routes_to_german_voice(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setitem(config.DEFAULT, "quality", "best")
     monkeypatch.setitem(config.DEFAULT["lang"], "de", {"live": "voxcpm", "studio": "voxcpm"})
-    assert config.voice("live", lang="de") == {"engine": "voxcpm"}
+    assert config.voice("live", lang="de")["engine"] == "voxcpm"
     assert config.voice("live", lang="en") == {"engine": "kokoro"}
     (tmp_path / "read4u").mkdir()
     (tmp_path / "read4u" / "config.toml").write_text(
         '[voices.me-de]\nengine = "qwen"\nlang = "German"\n[lang.de]\nstudio = "me-de"\n')
     assert config.voice("studio", lang="de") == {"engine": "qwen", "lang": "German"}
-    assert config.voice("live", lang="de") == {"engine": "voxcpm"}  # only studio was overridden
+    assert config.voice("live", lang="de")["engine"] == "voxcpm"  # only studio was overridden
 
 
 def test_german_falls_back_when_its_engine_is_missing(tmp_path, monkeypatch):
@@ -381,6 +381,27 @@ def test_look_reads_only_the_drawn_box(tmp_path):
     assert look.ocr(shot, [700, 450, 300, 100]) == []
 
 
+def test_watch_reads_what_is_new_in_a_game():
+    from read4u.watch import News
+    news, clock = News(), iter(range(100))
+
+    def look(*texts, times=1):
+        paras = [{"x": 0, "y": 50 * i, "w": 200, "h": 30, "text": t} for i, t in enumerate(texts)]
+        got = [news.look(paras, next(clock)) for _ in range(times)]
+        return [t for texts, _ in got for t in texts], all(wait for texts, wait in got if texts)
+    line = "Oh, how wonderful. This is my dress, exactly as I wanted it."
+    assert look("Prudence", "Oh, how won", times=2)[0] == []  # still being typed
+    assert look("Prudence", line, times=3) == (["Prudence", line], True)
+    assert look("Prudence", line.replace("dress", "dres5"), times=3)[0] == []  # misread
+    second = "Could you make it blue?"
+    assert look("Prudence", second, times=3) == ([second], False)  # clicked ahead: don't finish the old line
+    assert look("Prudence", second + " And with a big bow.", times=3) == (["And with a big bow."], True)
+    assert look("ea", "amas", times=5)[0] == []  # scraps of the picture
+    assert look("Prudence", second, times=3)[0] == [second]  # again after a while; the name was heard
+    assert look("Harold", "No.", times=3)[0] == ["No.", "Harold"]
+    assert look("Prudence", times=3)[0] == ["Prudence"]
+
+
 def test_an_app_can_have_its_own_setup(tmp_path):
     env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state")}
     env.pop("READ4U_APP", None)
@@ -517,6 +538,18 @@ print("fine")
            "READ4U_ENGINE": "silent", "READ4U_NO_AUDIO": "1"}
     r = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=30)
     assert r.stdout.endswith("fine\n"), r.stdout + r.stderr
+
+
+def test_watch_goes_on_while_another_monitor_is_used(tmp_path, monkeypatch):
+    from read4u.watch import _windows
+    windows = [{"id": 1, "is_focused": False}, {"id": 2, "is_focused": True}, {"id": 3, "is_focused": False}]
+    spaces = [{"is_active": True, "active_window_id": 1}, {"is_active": True, "active_window_id": 2},
+              {"is_active": False, "active_window_id": 3}]
+    niri = tmp_path / "niri"
+    niri.write_text(f"#!/bin/sh\n[ $3 = windows ] && echo '{json.dumps(windows)}' || echo '{json.dumps(spaces)}'\n")
+    niri.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    assert _windows() == (2, {1: True, 2: True, 3: False})
 
 
 def test_look_finds_spoken_words_on_the_screen():
@@ -1152,6 +1185,7 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     from read4u import config, ui
     call, _ = setup_page
     monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
+    monkeypatch.setattr(ui, "cloners", lambda: [])
     monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
     (tmp_path / "en-bf_emma.mp3").write_bytes(b"recorded")
     play = lambda label, lang, text: call("/api/preview", {"label": label, "lang": lang, "text": text})[1]
@@ -1161,7 +1195,13 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
 
     assert call("/api/profiles", {"profiles": {"de": {"live": "pocket:anna"}, "en": {"live": f"voxcpm:{ui.STYLES[0]}"}}})[0] == 200
     assert config.voice("live", lang="de") == {"engine": "pocket", "voice": "anna", "lang": "de", "quality": "balanced"}
-    assert config.voice("live")["style"] == ui.STYLES[0]
+    assert config.voice("live")["style"] == ui.STYLES[0]  # as long as there is no recording of it
+    (tmp_path / f"en-{ui.STYLES[0]}.mp3").write_bytes(b"recorded")
+    steady = {"engine": "voxcpm", "ref": str(tmp_path / f"en-{ui.STYLES[0]}.mp3"), "ref_text": ui.SAMPLES["en"], "quality": "balanced"}
+    assert config.voice("live") == steady
+    call("/api/profiles", {"profiles": {"en": {"live": "voxcpm"}}})  # the plain engine would change its voice with every sentence
+    assert config.voice("live") == steady
+    assert {v["label"]: v["preset"] for v in json.loads(call("/api/state")[1])["voices"]} == config.STANDARD
     assert call("/api/profiles", {"profiles": {"en": {"live": "voxcpm:something else"}}})[0] == 400
 
 
@@ -1254,3 +1294,26 @@ def test_recordings_that_failed_are_not_kept(setup_page, monkeypatch):
     assert call("/api/read", {"text": "Hello."})[0] == 400  # not at the same time
     _wait(lambda _: json.loads(call("/api/learn")[1])["running"] is False, 60)
     assert json.loads(call("/api/learn")[1])["error"] and not (home / "voices" / "sam").exists()
+
+
+def test_a_hotkey_shows_at_once_that_it_works(tmp_path, monkeypatch):
+    from read4u import cli, look
+    done = []
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(look, "available", lambda: True)
+    monkeypatch.setattr(cli, "request", lambda cmd, **kw: done.append(cmd) or {"ok": True, "speaking": False})
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda cmd, **kw: done.append(cmd[3:]))
+    for marked, note in (("Some words.", []), ("", ["No text is marked"])):
+        monkeypatch.setattr(cli.sources, "selection", lambda primary: marked)
+        cli.main(["sel"])
+        assert done == ["status", ["caption", "--wait", *note], "say"]  # before the voice has to start
+        done.clear()
+
+
+def test_follow_waits_for_a_reading_that_was_just_asked_for(monkeypatch):
+    from read4u import cli
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    quiet, on = {"speaking": False, "current": ""}, {"speaking": True, "current": "Hi."}
+    looks = iter([quiet] * 100 + [on] + [quiet] * 20)
+    monkeypatch.setattr(cli, "request", lambda cmd: next(looks))
+    assert list(cli.follow(wait=True)) == [quiet, on, quiet]
