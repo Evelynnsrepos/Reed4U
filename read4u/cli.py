@@ -52,7 +52,8 @@ USAGE = """usage:
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given
-  r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers
+  r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers;
+                        --cover adds a PDF's author and cover
   r4u bench FILE|TEXT [--voices a,b] [--quality best,fast] [--out DIR]
                         voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
                         (use ; between voices when a description contains commas)
@@ -335,7 +336,12 @@ def extract(args: list[str]):
     title, chapters = sources.book(path)
     chapters = [{**c, "title": c["title"] or title} for c in chapters]
     lang = _opt(args, "--lang") or language(" ".join(c["text"][:2000] for c in chapters[:5]))
-    json.dump({"title": title, "lang": lang,
+    more = {}
+    if "--cover" in args and path.lower().endswith(".pdf"):
+        import base64
+        author, cover = sources.pdf_cover(path)
+        more = {"author": author, "cover": base64.b64encode(cover).decode()}
+    json.dump({"title": title, "lang": lang, **more,
                "chapters": [{"title": c["title"], "sentences": _with_paragraphs(c["text"], lang, config.skip())} for c in chapters]},
               sys.stdout, ensure_ascii=False)
 

@@ -259,6 +259,24 @@ def test_extract_pdf_chapters_from_outline(tmp_path):
     assert "running head" not in out and book["lang"] == "en"
 
 
+def test_extract_pdf_cover(tmp_path):
+    import base64
+    import pymupdf
+    pdf = tmp_path / "book.pdf"
+    _make_pdf(pdf, ["Just text. " * 8, "More text."])
+    def extract(*args):
+        return json.loads(subprocess.run([sys.executable, "-m", "read4u.cli", "extract", str(pdf), *args],
+                                         capture_output=True, text=True, check=True).stdout)
+    assert "cover" not in extract() and extract("--cover")["cover"] == ""  # a page of text is no cover
+    with pymupdf.open(pdf) as doc:
+        page = doc.new_page(0)
+        page.draw_rect(page.rect, fill=(0.2, 0.1, 0.4))
+        doc.set_metadata({"author": " E. Hale "})
+        doc.saveIncr()
+    book = extract("--cover")
+    assert book["author"] == "E. Hale" and base64.b64decode(book["cover"]).startswith(b"\xff\xd8")
+
+
 def test_synth_wav_header(tmp_path):
     import io
     import wave
