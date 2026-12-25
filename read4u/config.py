@@ -22,6 +22,12 @@
     ref = "~/.config/read4u/me.wav"
     ref_text = "What I say in me.wav, word for word."
 
+    [voices.sam]             # one voice with a clip per language (the window makes these from long recordings)
+    engine = "voxcpm"
+    lora = "~/.config/read4u/voices/sam/trained"   # what VoxCPM2 learned from all of them
+    de = { ref = "~/de.wav", ref_text = "Was ich sage." }
+    en = { ref = "~/en.wav", ref_text = "What I say." }
+
     [say]                    # how to say a word: small letters fit any case; `r4u pronounce` edits this
     niri = "neary"
 
@@ -127,9 +133,11 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         if engine == "voxcpm":
             from . import ui
             if (clip := ui.sample(name, lang)).exists():  # a description alone gives each sentence a slightly different speaker
-                v = {"engine": engine, "ref": str(clip), "ref_text": ui.SAMPLES[lang]}
+                v = {"engine": engine, "ref": str(clip), "ref_text": ui.intro(name, lang)}
     elif name in cfg["voices"]:
         v = dict(cfg["voices"][name])
+        own = {k: v.pop(k) for k in list(v) if isinstance(v[k], dict)}  # a clip per language
+        v |= own.get(lang) or next(iter(own.values()), {})
     else:
         raise SystemExit(f"r4u: no voice {name!r} in {path()}")
     # only what differs from the engines' defaults; a voice may pin its own values
