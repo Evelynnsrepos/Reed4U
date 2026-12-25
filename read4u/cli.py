@@ -80,6 +80,8 @@ def _start_daemon():
     state_file().unlink(missing_ok=True)  # a stale file from a crashed daemon
     flags = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}
     subprocess.Popen([sys.executable, "-m", "read4u.daemon"], stdin=subprocess.DEVNULL,
+                     # a terminal shows the daemon's messages; an app's pipe closes with this command, and writing to it fails
+                     stderr=None if sys.stderr and sys.stderr.isatty() else subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, **flags)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
 
 
