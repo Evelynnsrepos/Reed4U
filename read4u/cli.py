@@ -52,7 +52,8 @@ USAGE = """usage:
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given
-  r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers
+  r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers;
+                        --cover adds a PDF's author and cover
   r4u bench FILE|TEXT [--voices a,b] [--quality best,fast] [--out DIR]
                         voices: labels from config.toml, or "kokoro:bf_emma", "voxcpm:a calm narrator"
                         (use ; between voices when a description contains commas)
@@ -80,6 +81,8 @@ def _start_daemon():
     state_file().unlink(missing_ok=True)  # a stale file from a crashed daemon
     flags = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}
     subprocess.Popen([sys.executable, "-m", "read4u.daemon"], stdin=subprocess.DEVNULL,
+                     # a terminal shows the daemon's messages; an app's pipe closes with this command, and writing to it fails
+                     stderr=None if sys.stderr and sys.stderr.isatty() else subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, **flags)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
 
 
@@ -333,7 +336,12 @@ def extract(args: list[str]):
     title, chapters = sources.book(path)
     chapters = [{**c, "title": c["title"] or title} for c in chapters]
     lang = _opt(args, "--lang") or language(" ".join(c["text"][:2000] for c in chapters[:5]))
-    json.dump({"title": title, "lang": lang,
+    more = {}
+    if "--cover" in args and path.lower().endswith(".pdf"):
+        import base64
+        author, cover = sources.pdf_cover(path)
+        more = {"author": author, "cover": base64.b64encode(cover).decode()}
+    json.dump({"title": title, "lang": lang, **more,
                "chapters": [{"title": c["title"], "sentences": _with_paragraphs(c["text"], lang, config.skip())} for c in chapters]},
               sys.stdout, ensure_ascii=False)
 

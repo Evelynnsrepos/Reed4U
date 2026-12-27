@@ -10,3 +10,6 @@ if sys.stdout is None:
     sys.stdout = open(os.environ.get("READ4U_LOG", os.devnull), "a", buffering=1, encoding="utf-8")
 if sys.stderr is None:
     sys.stderr = open(os.environ.get("READ4U_LOG", os.devnull), "a", buffering=1, encoding="utf-8")
+
+# AMD's ROCm keeps a processor core busy for as long as a voice is loaded, unless its profiler hook is off
+os.environ.setdefault("HSA_TOOLS_DISABLE_REGISTER", "1")

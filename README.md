@@ -313,6 +313,11 @@ language.
 > [!IMPORTANT]
 > Only clone a voice with the speaker's consent.
 
+**The closest match** comes from long recordings: open the script there, let someone read it (up to an hour, German and
+English, a phone will do), and choose the files. Read4U finds each line in them and clones from the clearest ones. With a
+graphics card of 10 GB or more it also trains VoxCPM2 on all of them, which takes a while. The result is one voice for
+both languages. Everything about it stays in `~/.config/read4u/voices/NAME` and goes when you delete the voice.
+
 Cloning needs a studio engine: press **Get voice cloning** there (about 5 GB, or 17 GB for an AMD graphics card on
 NixOS), or start with `READ4U_EXTRA=voxcpm`. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
 127.0.0.1 only. It opens as its own window with Chromium, Chrome, Brave, Vivaldi or Edge, otherwise as a
@@ -441,7 +446,7 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
   when `--lang` is missing.
 - `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
   rate differs between voices.
-- `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. Chapters come
+- `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. `--cover` adds a PDF's author and cover. Chapters come
   from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
   entries mark paragraph ends.
 
