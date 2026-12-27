@@ -41,7 +41,7 @@ USAGE = """usage:
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
   r4u quality [auto|best|balanced|fast]     how much time voices may take; auto: hotkey balanced, audiobooks best
   r4u threads [N]       processor threads for the voices; 0: automatic
-  r4u theme [material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
+  r4u theme [system|material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
   r4u setup [FILE]      the Read4U window: listen, clone your voice, settings; FILE is read right away
@@ -114,7 +114,7 @@ def use(args: list[str]):
         from . import themes
         key = args[0]
         choices = {"device": config.DEVICES, "theme": themes.NAMES, "quality": config.QUALITIES}[key]
-        now = cfg.get(key, "material" if key == "theme" else "auto")
+        now = cfg.get(key, "system" if key == "theme" else "auto")
         if not rest:
             print("\n".join(("* " if d == now else "  ") + d for d in choices))
             return

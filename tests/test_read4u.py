@@ -460,13 +460,50 @@ def test_themes_resolve_safely(tmp_path, monkeypatch):
                    "@define-color card_bg_color @window_bg_color;\n@define-color window_fg_color #F2F2EE;\n")
     t = themes.resolve("follow-mrthn")
     assert (t["dark"]["bg"], t["dark"]["accent"], t["dark"]["text"]) == ("#070A0E", "#2078DF", "#F2F2EE")
-    assert t["dark"]["card"] == themes.THEMES["marathon"]["dark"]["card"]  # a reference, not a color: skipped
+    assert t["dark"]["card"] == "#070A0E"  # another name instead of a color
     (tmp_path / "read4u").mkdir()
     (tmp_path / "read4u" / "theme.toml").write_text(
         'radius = 6\nfont = "Inter"\n[dark]\naccent = "#FF8800"\nbg = "red; } body { x"\n')
     t = themes.resolve("custom")
     assert t["dark"]["accent"] == "#FF8800" and t["dark"]["bg"] == themes.THEMES["material"]["dark"]["bg"]
     assert t["radius"] == 6 and t["font"] == "Inter" and t["light"] == t["dark"]
+
+
+def test_theme_follows_the_desktop(tmp_path, monkeypatch):
+    from read4u import themes
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "niri")
+    monkeypatch.delenv("QT_QPA_PLATFORMTHEME", raising=False)
+    monkeypatch.setattr(themes.sys, "platform", "linux")
+    settings = {}
+    monkeypatch.setattr(themes, "_setting", lambda key: settings.get(key, ""))
+    assert themes.resolve()["name"] == "system"  # the default
+    assert themes.resolve("system")["light"] == themes.THEMES["material"]["light"]  # nothing to follow
+    settings.update({"gtk-theme": "Adwaita", "accent-color": "green"})
+    t = themes.resolve("system")
+    assert t["dark"]["accent"] == t["light"]["accent"] == "#3A944A" and t["light"]["bg"] == "#FAFAFB"
+
+    def write(name, text):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    scheme = "[Colors:Window]\nBackgroundNormal=239,240,241\nForegroundNormal=35,38,41\n[Colors:Selection]\nBackgroundNormal=61,174,233\n[Colors:Header][Inactive]\nBackgroundNormal=1,2,3\n"
+    write("kdeglobals", scheme)
+    write("qt6ct/qt6ct.conf", f"[Appearance]\ncustom_palette=true\ncolor_scheme_path={tmp_path}/my.conf\n")
+    write("my.conf", "[ColorScheme]\n#a comment\nactive_colors=" + ", ".join(["#ff112233"] * 12 + ["#ffaabbcc"] * 2) + "\n")
+    # two shells left their colors: the one imported last wins, as in GTK
+    write("shell/new.css", "/* @define-color accent_bg_color #111111; */ @define-color accent_bg_color #7FD400;\n"
+          "@define-color window_bg_color #050507;\n@define-color card_bg_color @window_bg_color;\n:root { --window-fg-color: #F2F2EE; }")
+    write("gtk-4.0/old.css", "@define-color accent_bg_color #ed98c2;\n@define-color window_bg_color #29141e;")
+    write("gtk-4.0/gtk.css", f'@import url("old.css");\n@import url("file://{tmp_path}/shell/new.css");\n@import "gtk.css";')
+    t = themes.resolve("system")
+    assert t["light"] == t["dark"] and set(t["dark"]) == set(themes.KEYS) and all(themes.HEX.fullmatch(c) for c in t["dark"].values())
+    assert [t["dark"][k] for k in ("bg", "card", "text", "accent", "on")] == ["#050507", "#050507", "#F2F2EE", "#7FD400", "#000000"]
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    assert [themes.resolve("system")["dark"][k] for k in ("bg", "text", "accent")] == ["#EFF0F1", "#232629", "#3DAEE9"]
+    monkeypatch.setenv("QT_QPA_PLATFORMTHEME", "qt6ct")
+    assert [themes.resolve("system")["dark"][k] for k in ("bg", "accent")] == ["#112233", "#aabbcc"]
+    monkeypatch.setattr(themes.sys, "platform", "win32")
+    assert themes.resolve("system")["light"] == themes.THEMES["material"]["light"]  # light or dark with Windows
 
 
 def test_stretch_changes_the_tempo_not_the_pitch():

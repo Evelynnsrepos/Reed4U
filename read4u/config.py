@@ -10,7 +10,7 @@
     skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
     quality = "auto"         # auto (hotkey balanced, audiobooks best), best, balanced or fast; `r4u quality fast`
     threads = 0              # processor threads for the voices; 0: as many as the voice wants
-    theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
+    theme = "system"         # or material, marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
     [voices.kokoro]
