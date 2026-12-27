@@ -47,7 +47,7 @@
   .steps li.on { border-color: var(--accent); }
   .now { position: sticky; top: 0; background: var(--card); padding: .5rem 0; z-index: 1; }  /* stays in sight down the list */
   .presets b { display: block; } .presets .on { box-shadow: inset .4rem 0 var(--accent); padding-left: 1rem; } .presets .on button:disabled { opacity: 1; color: var(--accent); }
-  .tune { flex: 1 1 100%; } .tune .grid { margin-bottom: .5rem; }
+  .tune { flex: 1 1 100%; } .tune .grid { margin-bottom: .5rem; } .tune small { display: block; font-weight: 400; }
   [hidden], .away { display: none !important; }
 </style>
 </head>
@@ -424,37 +424,66 @@ function row(label, lang) {
   return li;
 }
 
-// what can be changed about every voice: name, lowest, highest, step, normal, how to show it
+const percent = v => Math.round(v * 100) + "%", plain = v => String(v), signed = v => v > 0 ? "+" + v : String(v);
+// what can be changed about a voice, in this order: title, step, how to show it, an explanation. The server knows what each voice has
 const TUNE = {
-  speed: ["Speed", .5, 2, .05, 1, v => Math.round(v * 100) + "%"],
-  pitch: ["Pitch", -6, 6, .5, 0, v => v ? `${Math.abs(v)} ${v < 0 ? "deeper" : "higher"}` : "normal"],
-  pause: ["Pauses between sentences", 0, 3, .1, 1, v => Math.round(v * 100) + "%"],
-  volume: ["Volume", .3, 3, .1, 1, v => Math.round(v * 100) + "%"],
+  speed: ["Speed", .05, percent], pitch: ["Pitch", .5, v => v ? `${Math.abs(v)} ${v < 0 ? "deeper" : "higher"}` : "normal"],
+  pause: ["Pauses between sentences", .1, percent], volume: ["Volume", .1, percent],
+  temp: ["Liveliness", .05, plain, "Higher is livelier. It also makes a whispery voice fuller."],
+  mix_with: ["Mix with another voice", 0, plain, "Against whispering, mix in a clear voice."], mix: ["How much of the other voice", .05, percent],
+  bass: ["Bass", 1, signed], treble: ["Treble", 1, signed, "Lower takes away hiss and breath."],
+  exaggeration: ["Emotion", .05, plain], temperature: ["Liveliness", .05, plain, "Higher is livelier, but less steady."],
+  cfg: ["Closeness to the voice", .1, plain, "Higher follows the voice and the text more strictly."],
+  cfg_weight: ["Closeness to the text", .05, plain, "Lower speaks slower and calmer."],
+  steps: ["Work per sound", 1, v => v || "automatic", "More sounds cleaner and takes longer."],
+  seed: ["Take", 1, plain, "Another number says it a little differently."],
+  eos_threshold: ["When a sentence ends", .5, plain, "Higher waits longer. Try it when words are cut off."],
+  noise_clamp: ["Limit on surprises", .5, v => v || "off", "Lower is steadier. 0 is off."],
+  top_p: ["Choice of sounds (top p)", .05, plain], top_k: ["Choice of sounds (top k)", 1, plain], min_p: ["Rarest sounds left out (min p)", .01, plain],
+  repetition_penalty: ["Against repeating", .05, plain],
 };
-function tuner(label, lang) {  // the sliders under a voice; each one saves itself
-  const box = document.createElement("div"), grid = document.createElement("div"), row = document.createElement("div"), msg = document.createElement("p"), sliders = {};
-  box.className = "tune"; grid.className = "grid"; row.className = "row"; msg.className = "msg"; msg.setAttribute("role", "status");
+const SIMPLE = ["speed", "pitch", "pause", "volume", "temp", "mix_with", "mix"];
+function tuner(label, lang) {  // the settings under a voice; each one saves itself
+  const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+  const box = make("div", { className: "tune" }), grid = make("div", { className: "grid" }), row = make("div", { className: "row" });
+  const msg = make("p", { className: "msg" }), inputs = {}, limits = S.settings[label];
+  msg.setAttribute("role", "status");
   let saved = Promise.resolve();
   const note = (text, bad) => { msg.textContent = text; msg.classList.toggle("bad", !!bad); };
   const save = () => saved = saved.then(async () => {  // one after the other, so the last one wins
-    const tune = Object.fromEntries(Object.entries(sliders).map(([k, s]) => [k, +s.value]));
+    const tune = Object.fromEntries(Object.entries(inputs).map(([k, s]) => [k, k === "mix_with" ? s.value : +s.value]));
     try { await api("tune", { label, tune }); S.tune[label] = tune; note("Saved. Press Play to hear it."); return true; }
     catch (e) { note(e.message, true); return false; }
   });
-  for (const [k, [title, min, max, step, normal, show]] of Object.entries(TUNE)) {
-    const l = document.createElement("label"), s = document.createElement("input"), out = document.createElement("output");
-    Object.assign(s, { type: "range", min, max, step }); s.value = S.tune[label]?.[k] ?? normal;
-    s.oninput = () => { out.textContent = show(+s.value); s.setAttribute("aria-valuetext", out.textContent); };
-    s.onchange = save; s.setAttribute("aria-label", title);
-    sliders[k] = s; s.oninput(); l.append(title + ": ", out, s); grid.append(l);
+  for (const k of Object.keys(TUNE).filter(k => k in limits)) {
+    const [title, step, show, hint] = TUNE[k], [min, max, normal] = limits[k], l = make("label"), out = make("output"), now = S.tune[label]?.[k] ?? normal;
+    const s = k === "mix_with" ? make("select") : make("input", { type: "range", min, max, step });
+    if (k === "mix_with") {
+      s.append(option("", "No other voice"), ...builtin(lang).filter(v => v.startsWith("kokoro:") && v !== label).map(v => option(v.slice(7), nice(v))));
+      if (now && ![...s.options].some(o => o.value === now)) s.append(option(now));
+      s.oninput = () => {};
+      s.onchange = () => { if (s.value && !+inputs.mix.value) { inputs.mix.value = .5; inputs.mix.oninput(); } save(); };
+    } else {
+      s.oninput = () => { out.textContent = show(+s.value); s.setAttribute("aria-valuetext", out.textContent); };
+      s.onchange = save;
+    }
+    s.value = now; s.setAttribute("aria-label", title); inputs[k] = s; s.oninput();
+    l.append(k === "mix_with" ? title : title + ": ", out, s);
+    if (hint) l.append(make("small", { className: "dim", textContent: hint }));
+    l.dataset.key = k; grid.append(l);
   }
-  const play = document.createElement("button"), reset = document.createElement("button");
-  play.type = reset.type = "button"; play.className = "try main"; play.textContent = "▶ Play"; play.disabled = busy;
+  const mode = make("button", { type: "button" });
+  const show = () => {
+    mode.textContent = S.advanced ? "Simple: show less" : "Advanced: show everything";
+    grid.querySelectorAll("label").forEach(l => l.hidden = !S.advanced && !SIMPLE.includes(l.dataset.key));
+  };
+  mode.onclick = async () => { S.advanced = !S.advanced; show(); try { await api("reading", { advanced: S.advanced }); } catch (e) { note(e.message, true); } };
+  const play = make("button", { type: "button", className: "try main", textContent: "▶ Play", disabled: busy });
   play.setAttribute("aria-label", `Play ${nice(label)} with these settings`);
   play.onclick = async () => { if (await saved !== false) preview(label, lang, $("sample").value, "voices-msg"); };
-  reset.textContent = "Back to normal";
-  reset.onclick = () => { for (const [k, s] of Object.entries(sliders)) { s.value = TUNE[k][4]; s.oninput(); } save(); };
-  row.append(play, reset); box.append(grid, row, msg);
+  const reset = make("button", { type: "button", textContent: "Back to normal" });
+  reset.onclick = () => { for (const [k, s] of Object.entries(inputs)) { s.value = limits[k][2]; s.oninput(); } save(); };
+  show(); row.append(play, reset, mode); box.append(grid, row, msg);
   return box;
 }
 
