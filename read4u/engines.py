@@ -17,7 +17,7 @@ from weakref import WeakValueDictionary
 
 import numpy as np
 
-from . import config
+from . import config, english
 from .textprep import came_from, respell
 
 
@@ -133,6 +133,27 @@ class Engine:
         return {k: self.tune[k] for k in names if k in self.tune}
 
 
+def join(said: list[tuple[str, np.ndarray]], rate: int) -> np.ndarray:
+    """One sentence from pieces spoken apart: equally loud, without the silence each one starts and ends with."""
+    if len(said) < 2:
+        return said[0][1] if said else np.zeros(0, np.float32)
+    out, loud = [], None
+    for i, (text, x) in enumerate(said):
+        heard = np.flatnonzero(np.abs(x) > .03 * np.abs(x).max(initial=0))
+        if not len(heard):
+            continue
+        edge = int(.03 * rate)  # soft consonants
+        first, last = max(0, heard[0] - edge), heard[-1] + edge
+        level = np.sqrt(np.mean(x[first:last] ** 2))
+        loud = loud or level
+        x = x * np.clip(loud / level, .5, 2)
+        x = x[first if out else 0:last if i < len(said) - 1 else None]
+        out.append(x)
+        if i < len(said) - 1:
+            out.append(np.zeros(int((.05 if text[-1].isalnum() else .18) * rate), x.dtype))
+    return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
+
+
 class KokoroEngine(Engine):
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
@@ -194,23 +215,53 @@ class PocketEngine(Engine):
         # the 24-layer models sound better and take longer; English has only an older one
         big = quality == "best" and language in self.LANGS.values() and language != "english"
         self.model = TTSModel.load_model(language=language + "_24l" if big else language, quantize=quality == "fast")
+        self.german, self.quality = language == "german", quality
+        self.normal = {}
+        self.english = None  # the English model, loaded with the first English phrase in a German text
         self.pick(Path(_path(ref)) if ref else voice or get_default_voice_for_language(language))
         self.rate = self.model.sample_rate
-        self.temp, self.eos = self.model.temp, self.model.eos_threshold  # a language may have its own
 
     def pick(self, voice: str | Path):
+        self.speaker, self.english_voice = voice, None
         self.voice = self.model.get_state_for_audio_prompt(voice)
+
+    def _english(self) -> bool:
+        """Can this speaker talk English? Loads what it takes."""
+        if self.english is not False and self.english_voice is None:
+            try:
+                if self.english is None:
+                    from pocket_tts import TTSModel
+                    self.english = TTSModel.load_model(language="english", quantize=self.quality == "fast")
+                self.english_voice = self.english.get_state_for_audio_prompt(self.speaker)
+            except Exception as e:  # never downloaded and now offline, say: a German accent beats silence
+                print(f"read4u: no English for this voice ({e})", file=sys.stderr)
+                self.english = False
+        return bool(self.english)
+
+    def _say(self, model, voice, text: str) -> np.ndarray:
+        if model not in self.normal:  # a language may have its own
+            self.normal[model] = model.temp, model.eos_threshold
+        temp, eos = self.normal[model]
+        model.temp = self.tune.get("temp", temp)
+        model.sampler_decode_steps = int(self.tune.get("steps", 1))
+        model.eos_threshold = self.tune.get("eos_threshold", eos)
+        model.noise_clamp = self.tune.get("noise_clamp")
+        return _mono(model.generate_audio(voice, text))
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch
         n = torch.get_num_threads()
-        self.model.temp = self.tune.get("temp", self.temp)
-        self.model.sampler_decode_steps = int(self.tune.get("steps", 1))
-        self.model.eos_threshold = self.tune.get("eos_threshold", self.eos)
-        self.model.noise_clamp = self.tune.get("noise_clamp")
         torch.set_num_threads(1)  # it runs two threads of its own; more per thread only slows it down
         try:
-            return _mono(self.model.generate_audio(self.voice, sentence))
+            if not self.german:
+                return self._say(self.model, self.voice, sentence)
+            said = []
+            for text, is_english in english.pieces(sentence):
+                if is_english and self._english():
+                    said.append((text, self._say(self.english, self.english_voice, text)))
+                else:
+                    said.append((text, self._say(self.model, self.voice, english.respell(text))))
+            return join(said, self.rate)
         finally:
             torch.set_num_threads(n)
 

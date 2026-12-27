@@ -344,6 +344,8 @@ run `r4u bench chapter.pdf`.
 
 German text is read by the `[lang.de]` voices, because Kokoro has no German voice: Pocket TTS on the
 hotkey and VoxCPM2 for audiobooks by default. On the hotkey, the English voice steps in if neither is installed.
+English inside German ("Das Meeting war nice, let's go") stays with the same speaker. If one English word still sounds
+German, add it under **Say it right**. The first whole English phrase takes a moment, because Pocket TTS loads its English.
 
 **Other languages** are noticed by themselves and read by a Kokoro voice of that language: Spanish, French, Italian,
 Portuguese (Brazil) and Hindi work right away. Japanese and Chinese need an extra, with a button there too. Pick other voices under **More languages** in `r4u setup`, or with

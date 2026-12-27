@@ -1483,3 +1483,73 @@ def test_follow_waits_for_a_reading_that_was_just_asked_for(monkeypatch):
     looks = iter([quiet] * 100 + [on] + [quiet] * 20)
     monkeypatch.setattr(cli, "request", lambda cmd: next(looks))
     assert list(cli.follow(wait=True)) == [quiet, on, quiet]
+
+
+def test_short_german_messages_are_german():
+    from read4u.textprep import language
+    for text in ("Was machst du in Berlin?", "Kannst du mal checken, was in dem File steht", "Hast du das Meeting gecancelt?",
+                 "Ich bin so excited, it is going to be great, das wird the best day of my life"):
+        assert language(text) == "de", text
+    for text in ("He was in Paris.", "It was found in the garden", "The die is cast. To die is to be free.",
+                 "The German words der and die are articles, and it is not easy to use them as you are used to in English."):
+        assert language(text) == "en", text
+
+
+def test_english_inside_german():
+    from read4u.english import pieces, respell
+    assert respell("Voll nice, der Vibe! Teamgeist, Niceland.") == "Voll neiß, der weib! Teamgeist, Niceland."
+    assert respell("gedownloadet, geshared, sharen, updaten, die Games") == "gedaunlohdet, geschehrt, schehren, apdehten, die gehms"
+    assert respell("Homer trinkt Saft aus dem Lift, Tim isst Filet und backt.") == "Homer trinkt Saft aus dem Lift, Tim isst Filet und backt."
+    ordinary = ("Der Mann hat das Kind gern in der Hand, also war es am Ende still. Die Rate, das Date, der Tag, die Liste und "
+                "das Bad sind gut. Wir lieben Leben, Reise und Wind.")
+    assert pieces(ordinary) == [(ordinary, False)] and respell(ordinary.replace("Date", "")) == ordinary.replace("Date", "")
+    assert pieces("Um ehrlich zu sein, let's just do it, was soll schon passieren?") == [
+        ("Um ehrlich zu sein,", False), ("let's just do it,", True), ("was soll schon passieren?", False)]
+    assert pieces("Ich find the last of us richtig gut.") == [
+        ("Ich find", False), ("the last of us", True), ("richtig gut.", False)]
+    assert pieces("But the quarterly numbers look terrible.") == [("But the quarterly numbers look terrible.", True)]
+    assert pieces("Kaffee to go") == [("Kaffee", False), ("to go", True)]
+    assert pieces("Das ist ein nice Feature im Team.") == [("Das ist ein nice Feature im Team.", False)]
+
+
+def test_pocket_says_english_phrases_with_the_same_speaker(monkeypatch):
+    import types
+    import torch
+    from read4u import engines
+    said, offline = [], []
+
+    class Model:
+        temp, eos_threshold, sample_rate = .3, -4.0, 24000
+
+        def __init__(self, language):
+            self.language = language
+
+        @classmethod
+        def load_model(cls, language, quantize):
+            if offline and language == "english":
+                raise OSError("offline")
+            return cls(language)
+
+        def get_state_for_audio_prompt(self, voice):
+            return voice
+
+        def generate_audio(self, voice, text):
+            said.append((self.language, voice, text))
+            quiet, loud = torch.zeros(12000), torch.ones(24000) * (.1 if self.language == "english" else .2)
+            return torch.cat([quiet, loud, quiet])
+    monkeypatch.setitem(sys.modules, "pocket_tts", types.SimpleNamespace(TTSModel=Model))
+    monkeypatch.setitem(sys.modules, "pocket_tts.default_parameters",
+                        types.SimpleNamespace(get_default_voice_for_language=lambda lang: "default-" + lang))
+    engine = engines.load("pocket", voice="juergen", lang="de", quality="balanced")
+    audio = engine.synth("Echt nice, by the way.")
+    assert said == [("german", "juergen", "Echt neiß,"), ("english", "juergen", "by the way.")]
+    assert 3 * 24000 < len(audio) < 3.4 * 24000  # half a second at both ends, a short breath in the middle
+    assert abs(audio[24000] - audio[-24000]) < .01  # equally loud
+    said.clear()
+    engine.pick("anna")
+    engine.synth("By the way.")
+    assert said == [("english", "anna", "By the way.")]
+    offline.append(1)
+    said.clear()
+    engines.load("pocket", voice="juergen", lang="de", quality="balanced").synth("Echt nice, by the way.")
+    assert [(lang, voice) for lang, voice, _ in said] == [("german", "juergen")] * 2
