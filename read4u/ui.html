@@ -47,6 +47,7 @@
   .steps li.on { border-color: var(--accent); }
   .now { position: sticky; top: 0; background: var(--card); padding: .5rem 0; z-index: 1; }  /* stays in sight down the list */
   .presets b { display: block; } .presets .on { box-shadow: inset .4rem 0 var(--accent); padding-left: 1rem; } .presets .on button:disabled { opacity: 1; color: var(--accent); }
+  .tune { flex: 1 1 100%; } .tune .grid { margin-bottom: .5rem; }
   [hidden], .away { display: none !important; }
 </style>
 </head>
@@ -409,12 +410,52 @@ function row(label, lang) {
   });
   if (profile === "studio") { use.textContent = used ? "✓ Your book voice" : "Use for books"; use.setAttribute("aria-label", `${use.textContent}: ${nice(label)}`); }
   use.disabled = used; if (used) li.className = "on"; else use.className = "main";
-  li.append(text, play, use);
+  const adjust = button("Adjust", () => {
+    const open = li.querySelector(".tune");
+    if (open) open.remove(); else li.append(tuner(label, lang));
+    adjust.setAttribute("aria-expanded", !open);
+  });
+  adjust.setAttribute("aria-expanded", "false");
+  li.append(text, play, use, adjust);
   if (v?.clone) li.append(button("Delete", async () => {
     if (!confirm(`Delete the voice “${label}”? If you recorded it here, the recording is deleted too. This can't be undone.`)) return;
     try { await api("delete", { label }); await refresh(); say("voices-msg", `Deleted ${label}.`); } catch (e) { say("voices-msg", e.message, true); }
   }));
   return li;
+}
+
+// what can be changed about every voice: name, lowest, highest, step, normal, how to show it
+const TUNE = {
+  speed: ["Speed", .5, 2, .05, 1, v => Math.round(v * 100) + "%"],
+  pitch: ["Pitch", -6, 6, .5, 0, v => v ? `${Math.abs(v)} ${v < 0 ? "deeper" : "higher"}` : "normal"],
+  pause: ["Pauses between sentences", 0, 3, .1, 1, v => Math.round(v * 100) + "%"],
+  volume: ["Volume", .3, 3, .1, 1, v => Math.round(v * 100) + "%"],
+};
+function tuner(label, lang) {  // the sliders under a voice; each one saves itself
+  const box = document.createElement("div"), grid = document.createElement("div"), row = document.createElement("div"), msg = document.createElement("p"), sliders = {};
+  box.className = "tune"; grid.className = "grid"; row.className = "row"; msg.className = "msg"; msg.setAttribute("role", "status");
+  let saved = Promise.resolve();
+  const note = (text, bad) => { msg.textContent = text; msg.classList.toggle("bad", !!bad); };
+  const save = () => saved = saved.then(async () => {  // one after the other, so the last one wins
+    const tune = Object.fromEntries(Object.entries(sliders).map(([k, s]) => [k, +s.value]));
+    try { await api("tune", { label, tune }); S.tune[label] = tune; note("Saved. Press Play to hear it."); return true; }
+    catch (e) { note(e.message, true); return false; }
+  });
+  for (const [k, [title, min, max, step, normal, show]] of Object.entries(TUNE)) {
+    const l = document.createElement("label"), s = document.createElement("input"), out = document.createElement("output");
+    Object.assign(s, { type: "range", min, max, step }); s.value = S.tune[label]?.[k] ?? normal;
+    s.oninput = () => { out.textContent = show(+s.value); s.setAttribute("aria-valuetext", out.textContent); };
+    s.onchange = save; s.setAttribute("aria-label", title);
+    sliders[k] = s; s.oninput(); l.append(title + ": ", out, s); grid.append(l);
+  }
+  const play = document.createElement("button"), reset = document.createElement("button");
+  play.type = reset.type = "button"; play.className = "try main"; play.textContent = "▶ Play"; play.disabled = busy;
+  play.setAttribute("aria-label", `Play ${nice(label)} with these settings`);
+  play.onclick = async () => { if (await saved !== false) preview(label, lang, $("sample").value, "voices-msg"); };
+  reset.textContent = "Back to normal";
+  reset.onclick = () => { for (const [k, s] of Object.entries(sliders)) { s.value = TUNE[k][4]; s.oninput(); } save(); };
+  row.append(play, reset); box.append(grid, row, msg);
+  return box;
 }
 
 function hear(select, lang, msg) {  // Play next to a list of voices

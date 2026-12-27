@@ -485,6 +485,60 @@ def test_stretch_changes_the_tempo_not_the_pitch():
     assert len(stretch(tone[:100], 2, rate)) == 100
 
 
+def test_a_voice_can_be_adjusted():
+    import numpy as np
+    from read4u import engines
+
+    class Tone(engines.SilentEngine):
+        def synth(self, sentence):
+            self.words = [(1.0, 4)]
+            return (np.sin(2 * np.pi * 180 * np.arange(self.rate * 2) / self.rate) * .5).astype(np.float32)
+
+    def said(**tune):
+        engine = Tone()
+        engine.tune = tune
+        audio, words = engines.speak(engine, "One two")
+        mid = audio[len(audio) // 4:-len(audio) // 4]
+        hz = np.argmax(np.abs(np.fft.rfft(mid * np.hanning(len(mid))))) * engine.rate / len(mid)
+        return len(audio) / engine.rate, hz, np.abs(mid).max(), words[0][0]
+    for tune, expected in [({}, (2, 180, .5, 1)), ({"pitch": 6}, (2, 254.6, .5, 1)), ({"pitch": -5}, (2, 134.8, .5, 1)),
+                           ({"speed": .8, "pitch": 2}, (2.5, 202, .5, 1.25)), ({"volume": .5}, (2, 180, .25, 1)),
+                           ({"volume": 3}, (2, 180, 1, 1))]:  # never over full volume
+        assert said(**tune) == pytest.approx(expected, rel=.02), tune
+
+
+def test_adjusting_a_voice_in_the_window(setup_page, monkeypatch):
+    from read4u import cli, config, daemon, ui
+    call, home = setup_page
+    length = lambda label="kokoro:bf_emma", text="One two. Three four.": len(call("/api/preview", {"label": label, "lang": "en", "text": text})[1])
+    before = length()
+    assert call("/api/tune", {"label": "kokoro:bf_emma", "tune": {"speed": 1, "pitch": -2, "pause": 3, "volume": 1}})[0] == 200
+    assert config.voice("kokoro:bf_emma")["tune"] == {"pitch": -2, "pause": 3}
+    assert "tune" not in config.voice("kokoro:bf_isabella")
+    assert json.loads(call("/api/state")[1])["tune"] == {"kokoro:bf_emma": {"pitch": -2, "pause": 3}}
+    assert length() > before
+    assert call("/api/preview", {"label": "kokoro:bf_emma", "lang": "en", "text": ""})[1][:4] == b"RIFF"  # not the recording
+    for bad in ({"pitch": 7}, {"pitch": True}, {"reverb": 1}, {"speed": "fast"}):
+        assert call("/api/tune", {"label": "kokoro:bf_emma", "tune": bad})[0] == 400
+    assert call("/api/tune", {"label": "nobody", "tune": {}})[0] == 400
+
+    # the standard voice is one of the presets, and a loaded voice changes without loading again
+    monkeypatch.setenv("READ4U_NO_AUDIO", "1")
+    speaker = daemon.Speaker()
+    engine = speaker.engine("en")
+    call("/api/tune", {"label": "kokoro:af_heart", "tune": {"pause": 2}})
+    speaker.retune()
+    assert speaker.engine("en") is engine and engine.tune == {"pause": 2}
+    call("/api/tune", {"label": "kokoro:af_heart", "tune": {"pause": 1}})
+    speaker.retune()
+    assert engine.tune == {}
+    call("/api/tune", {"label": "kokoro:bf_emma", "tune": {}})
+    assert config.load()["tune"] == {} and length() == before
+
+    config.path().write_text('[tune.kokoro]\npitch = 1\n[tune."kokoro:af_heart"]\npitch = 99\nvolume = "loud"\nspeed = 1.5\n')
+    assert config.voice("live")["tune"] == {"speed": 1.5}  # written by hand, with mistakes
+
+
 def _wait(check, seconds=5):
     end = time.time() + seconds
     while time.time() < end:

@@ -28,6 +28,12 @@
     de = { ref = "~/de.wav", ref_text = "Was ich sage." }
     en = { ref = "~/en.wav", ref_text = "What I say." }
 
+    [tune."kokoro:af_heart"] # one voice the way you like it, wherever it reads (Voices, Adjust in the window)
+    speed = 1.1              # 0.5 to 2, on top of the reading speed
+    pitch = -2               # half tones, -6 (deeper) to 6 (higher)
+    pause = 1.5              # the pauses between sentences, 0 to 3 times as long
+    volume = 1.2             # 0.3 to 3
+
     [say]                    # how to say a word: small letters fit any case; `r4u pronounce` edits this
     niri = "neary"
 
@@ -44,11 +50,12 @@ from pathlib import Path
 DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
 QUALITIES = ("auto", "best", "balanced", "fast")
 POCKET = find_spec("pocket_tts") is not None  # an extra: without it German stays with VoxCPM2
+TUNE = {"speed": (.5, 2, 1), "pitch": (-6, 6, 0), "pause": (0, 3, 1), "volume": (.3, 3, 1)}  # lowest, highest, normal
 DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0,
            "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
                       "pocket-de": {"engine": "pocket", "lang": "de"}},
-           "say": {},
+           "say": {}, "tune": {},
            "lang": {"de": {"live": "pocket-de" if POCKET else "voxcpm", "studio": "voxcpm"},
                     # Kokoro's own voices; ja and zh need the extra of that name
                     "es": {"live": "kokoro:ef_dora"}, "fr": {"live": "kokoro:ff_siwis"}, "it": {"live": "kokoro:if_sara"},
@@ -109,6 +116,13 @@ def sayings(cfg: dict | None = None) -> dict[str, str]:
     return {k: v for k, v in table.items() if k and isinstance(v, str)} if isinstance(table, dict) else {}
 
 
+def tuned(label: str, cfg: dict) -> dict:
+    """What [tune."LABEL"] changes about a voice, without values that make no sense."""
+    table = cfg["tune"].get(preset(label, cfg)) if isinstance(cfg["tune"], dict) else None
+    return {k: v for k, v in table.items() if k in TUNE and type(v) in (int, float)
+            and TUNE[k][0] <= v <= TUNE[k][1] and v != TUNE[k][2]} if isinstance(table, dict) else {}
+
+
 def skip(cfg: dict | None = None) -> tuple:
     chosen = (cfg or load())["skip"]
     return tuple(chosen) if isinstance(chosen, list) else ()
@@ -122,6 +136,7 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         quality = "balanced" if name == "live" else "best"
     threads = cfg.get("threads", 0)
     name = label(name, cfg, lang)
+    tune = tuned(name, cfg)
     if name == "voxcpm":  # with neither a clip nor a description, it makes up a new speaker for every sentence
         name = preset(name, cfg)
     engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
@@ -146,4 +161,6 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         extra["quality"] = quality
     if isinstance(threads, int) and threads > 0:
         extra["threads"] = threads
+    if tune:
+        extra["tune"] = tune
     return {**extra, **v}

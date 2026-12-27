@@ -97,6 +97,7 @@ class Speaker:
     def __init__(self, profile="live"):
         self._profile = profile
         self._engines = {}  # one per language, loaded on first use
+        self._stand_ins = set()  # languages the English voice reads, for want of their own
         self._synth_lock = threading.Lock()  # one synth at a time; engines aren't thread-safe
         self._lock = threading.RLock()       # the fields below change together
         self._gen = 0                        # bumped on every say/stop/skip; old playback sees it and quits
@@ -128,6 +129,7 @@ class Speaker:
                         raise
                     print(f"read4ud: no {lang} voice ({e}), using the default one", file=sys.stderr)
                     self._engines[lang] = self._load("en")
+                    self._stand_ins.add(lang)
             return self._engines[lang]
 
     @property
@@ -212,6 +214,12 @@ class Speaker:
                 self.doc.audio = {}  # made at the old speed
                 self._play(self.index)
 
+    def retune(self):
+        """A voice was adjusted: use it from the current sentence on, without loading the voice again."""
+        for lang, engine in list(self._engines.items()):
+            engine.tune = config.voice(self._profile, lang="en" if lang in self._stand_ins else lang).get("tune", {})
+        self.set_speed(self.speed)
+
     def _synth(self, engine, doc: Doc, i: int, gen: int):
         speed, kept = self.speed, doc.audio
         with self._synth_lock:
@@ -222,7 +230,7 @@ class Speaker:
                 audio, words = engines.speak(engine, sentence, speed)
                 starts = [m.start() for m in re.finditer(r"\S+", sentence)]
                 words = [(t, bisect_right(starts, at) - 1) for t, at in words]  # position -> word number
-                silence = np.zeros(int(doc.parts[i][1] / speed * engine.rate), audio.dtype)
+                silence = np.zeros(int(engines.pause(engine, doc.parts[i][1]) / speed * engine.rate), audio.dtype)
                 kept[i] = np.concatenate([audio, silence]), words
                 for old in [k for k in kept if abs(k - i) > 5]:
                     del kept[old]
@@ -367,6 +375,9 @@ def handle(speaker: Speaker, req: dict) -> dict:
         return {"ok": True}
     if cmd == "speed":
         speaker.set_speed(float(req["speed"]))
+        return {"ok": True}
+    if cmd == "tune":
+        speaker.retune()
         return {"ok": True}
     if cmd == "status":
         return {"ok": True, **speaker.status()}

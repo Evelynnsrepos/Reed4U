@@ -223,7 +223,7 @@ def synth(args: list[str]):
         print(engine.rate)
         return
     import numpy as np
-    from .engines import speak
+    from .engines import pause as own_pause, speak
     out = sys.stdout.buffer
     r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
@@ -233,7 +233,7 @@ def synth(args: list[str]):
 
     def say(s, pause):
         pcm = np.clip(speak(engine, s)[0], -1, 1) if s else np.zeros(0)
-        out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int(pause * r)))
+        out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r)))
         out.flush()
 
     for s, pause in narration([{"title": _opt(args, "--title") or "", "text": text}], lang):
@@ -268,7 +268,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
     """Written next to `out` first, so a half-finished file never looks like a whole one."""
     import numpy as np
     import soundfile
-    from .engines import speak
+    from .engines import pause as own_pause, speak
     kind, subtype = FORMATS[out.suffix.lower()]
     tmp = out.with_name(f".{out.name}.part")
     try:
@@ -279,6 +279,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
                 progress(i, len(lines))
                 if s:
                     f.write(np.clip(speak(engine, s)[0], -1, 1))
+                    pause = own_pause(engine, pause)
                 f.write(np.zeros(int(pause * engine.rate), np.float32))
         os.replace(tmp, out)
     finally:

@@ -178,7 +178,8 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 **No terminal needed.** Open **Read4U** from your apps. The window has three parts:
 
 - **Listen:** open a book or file, read marked or copied text, or paste a link. Big buttons pause, repeat and skip.
-- **Voices:** clone your voice in three steps and choose who reads. If cloning needs a big download, a button gets it.
+- **Voices:** clone your voice in three steps and choose who reads. **Adjust** changes the speed, pitch, pauses and
+  volume of one voice. If cloning needs a big download, a button gets it.
 - **Settings:** speed, text size, letters for dyslexia, colors and more.
 
 Every part has a **Read this to me** button. You can also right-click a PDF, EPUB or Word file and open it with
@@ -241,7 +242,8 @@ by you only).
 
 **Media keys** work while Read4U reads: play/pause, stop, and next/previous to move by a sentence. So do
 headset buttons and your shell's media widget. When it is quiet, the keys belong to your music again.
-Audiobooks and other apps that use `r4u synth` always get normal speed.
+Audiobooks and other apps that use `r4u synth` always get normal speed, except for a voice you
+adjusted yourself.
 
 ## Books, documents and web pages
 

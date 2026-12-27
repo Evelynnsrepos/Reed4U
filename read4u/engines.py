@@ -68,17 +68,38 @@ def stretch(x: np.ndarray, speed: float, rate: int) -> np.ndarray:
     return out[:n]
 
 
+def pitched(x: np.ndarray, factor: float) -> np.ndarray:
+    """Higher (factor over 1) and that much shorter, like a tape that runs faster."""
+    n = round(len(x) / factor)
+    if not n:
+        return x
+    return (np.fft.irfft(np.fft.rfft(x)[:n // 2 + 1], n) * (n / len(x))).astype(np.float32)
+
+
+def pause(engine, seconds: float) -> float:
+    """A pause between two sentences, as long as this voice is set to make it."""
+    return seconds * getattr(engine, "tune", {}).get("pause", 1)
+
+
 def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
     """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
+    On top comes what you changed about this voice ([tune] in config.toml).
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
+    tune = getattr(engine, "tune", {})
+    speed *= tune.get("speed", 1)
+    pitch = 2 ** (tune.get("pitch", 0) / 12)
     own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
     if hasattr(engine, "tempo"):
         engine.tempo = own
     engine.words = []
     spoken, pieces = respell(sentence, config.sayings())
     audio, rest = engine.synth(spoken), speed / own
-    if abs(rest - 1) >= .01:
-        audio = stretch(audio, rest, engine.rate)
+    if abs(rest / pitch - 1) >= .01:
+        audio = stretch(audio, rest / pitch, engine.rate)
+    if pitch != 1:
+        audio = pitched(audio, pitch)
+    if "volume" in tune and len(audio):
+        audio = audio * min(tune["volume"], 1 / max(np.abs(audio).max(), 1e-6))  # as loud as it gets without distortion
     return audio, [(t / rest, came_from(at, pieces)) for t, at in engine.words]
 
 
@@ -312,11 +333,12 @@ def load(name: str | None = None, **opts):
     name = os.environ.get("READ4U_ENGINE") or name or "kokoro"
     if name not in ENGINES:
         raise SystemExit(f"r4u: unknown engine {name!r} ({', '.join(ENGINES)})")
-    threads = opts.pop("threads", 0)
+    threads, tune = opts.pop("threads", 0), opts.pop("tune", {})
     if threads and name != "silent":
         import torch
         torch.set_num_threads(threads)
     engine = ENGINES[name](**opts)
+    engine.tune = tune
     if getattr(engine, "rate", None) is None:  # Qwen reports its rate with the first clip
         engine.synth("Ready.")
     return engine
