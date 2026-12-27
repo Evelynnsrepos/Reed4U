@@ -124,6 +124,7 @@ def cloners() -> list[str]:
 def state() -> dict:
     cfg = config.load()
     return {
+        "settings": {k: config.settings(k, cfg) for k in {*cfg["voices"], *(v for lang in LANGS for v in presets(lang))}},
         "voices": [{"label": k, "engine": v.get("engine"),
                     "clone": bool(v.get("ref")) or any(isinstance(x, dict) for x in v.values()),
                     "preset": p if (p := config.preset(k, cfg)) != k else ""}
@@ -261,14 +262,15 @@ def set_profiles(req: dict) -> dict:
 
 
 def set_tune(req: dict) -> dict:
-    """How one voice sounds: speed, pitch, pause and volume. Only what is not normal is kept."""
-    label, tune = req["label"], req["tune"]
-    if label not in config.load()["voices"] and not any(label in presets(lang) for lang in LANGS):
+    """How one voice sounds. Only what is not normal is kept."""
+    label, tune, cfg = req["label"], req["tune"], config.load()
+    if label not in cfg["voices"] and not any(label in presets(lang) for lang in LANGS):
         raise ValueError(f"There is no voice called {label}.")
+    allowed = config.settings(label, cfg)
     for k, v in tune.items():
-        if k not in config.TUNE or type(v) not in (int, float) or not config.TUNE[k][0] <= v <= config.TUNE[k][1]:
+        if not config.fits(k, v, allowed):
             raise ValueError(f"That is not a valid value for {k}.")
-    kept = {k: v for k, v in tune.items() if v != config.TUNE[k][2]}
+    kept = {k: v for k, v in tune.items() if v != allowed[k][2]}
 
     def change(doc):
         if kept:
@@ -306,6 +308,7 @@ READING = {  # setting -> is this value fine?
     "text_size": lambda v: type(v) is int and 14 <= v <= 60,
     "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
     "focus": lambda v: type(v) is bool,
+    "advanced": lambda v: type(v) is bool,
     "skip": lambda v: isinstance(v, list) and all(x in SKIP for x in v),
 }
 
@@ -408,7 +411,9 @@ class Preview:
         import numpy as np
         from .textprep import script
         if not text.strip() and label in presets(lang) and sample(label, lang).exists() and not config.tuned(label, config.load()):
-            return sample(label, lang).read_bytes()
+            import soundfile
+            audio, rate = soundfile.read(sample(label, lang), dtype="float32")
+            return engines.wav_bytes(engines.even(audio), rate)
         text = text if text.strip() else intro(label, lang)
         with self.lock:
             self.load(label, lang)

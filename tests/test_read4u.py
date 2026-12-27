@@ -501,10 +501,47 @@ def test_a_voice_can_be_adjusted():
         mid = audio[len(audio) // 4:-len(audio) // 4]
         hz = np.argmax(np.abs(np.fft.rfft(mid * np.hanning(len(mid))))) * engine.rate / len(mid)
         return len(audio) / engine.rate, hz, np.abs(mid).max(), words[0][0]
-    for tune, expected in [({}, (2, 180, .5, 1)), ({"pitch": 6}, (2, 254.6, .5, 1)), ({"pitch": -5}, (2, 134.8, .5, 1)),
-                           ({"speed": .8, "pitch": 2}, (2.5, 202, .5, 1.25)), ({"volume": .5}, (2, 180, .25, 1)),
-                           ({"volume": 3}, (2, 180, 1, 1))]:  # never over full volume
+    loud = said()[2]
+    for tune, expected in [({}, (2, 180, loud, 1)), ({"pitch": 6}, (2, 254.6, loud, 1)), ({"pitch": -5}, (2, 134.8, loud, 1)),
+                           ({"speed": .8, "pitch": 2}, (2.5, 202, loud, 1.25)), ({"volume": .5}, (2, 180, loud / 2, 1)),
+                           ({"volume": 3}, (2, 180, loud * 3, 1))]:
         assert said(**tune) == pytest.approx(expected, rel=.02), tune
+
+
+def test_voices_are_equally_loud_and_never_distort():
+    import numpy as np
+    from read4u import engines
+    wave = np.sin(np.arange(24000) / 20).astype(np.float32)
+    assert np.abs(engines.even(wave * .02)).max() == pytest.approx(np.abs(engines.even(wave * .9)).max(), rel=.01)
+    click = wave * .02
+    click[100] = .9
+    assert np.abs(engines.even(click)).max() <= .701
+    assert not engines.even(np.zeros(50, np.float32)).any() and len(engines.even(np.zeros(0, np.float32))) == 0
+    low, high = (np.sin(2 * np.pi * hz * np.arange(24000) / 24000).astype(np.float32) for hz in (60, 9000))
+    assert np.abs(engines.tone(low, 24000, 6, -12)).max() == pytest.approx(1.95, rel=.05)
+    assert np.abs(engines.tone(high, 24000, 6, -12)).max() == pytest.approx(.28, rel=.05)
+
+
+def test_settings_only_some_voices_have(setup_page):
+    from read4u import config, engines
+    call, home = setup_page
+    tune = lambda label, **t: call("/api/tune", {"label": label, "tune": t})[0]
+    assert tune("kokoro:af_nicole", mix_with="af_bella", mix=.5) == 200
+    assert config.voice("kokoro:af_nicole")["tune"] == {"mix_with": "af_bella", "mix": .5}
+    assert tune("kokoro:af_nicole", mix_with="../x") == tune("kokoro:af_nicole", temp=.5) == 400
+    assert tune("voxcpm", steps=12, seed=7) == 200
+    assert "exaggeration" in config.settings("chatterbox:multilingual", config.load())
+    assert "exaggeration" not in config.settings("chatterbox:turbo", config.load())
+    assert call("/api/reading", {"advanced": True})[0] == 200 and json.loads(call("/api/state")[1])["advanced"]
+
+    class Pipe:
+        def load_voice(self, name):
+            return {"af_nicole": 1.0, "af_bella": 3.0}[name]
+    engine = object.__new__(engines.KokoroEngine)
+    engine.pipe, engine.voice = Pipe(), "af_nicole"
+    assert engine.mixed() == "af_nicole"
+    engine.tune = {"mix_with": "af_bella", "mix": .25}
+    assert engine.mixed() == 1.5
 
 
 def test_adjusting_a_voice_in_the_window(setup_page, monkeypatch):
@@ -1022,6 +1059,7 @@ def test_pocket_picks_its_model_and_leaves_the_other_voices_their_threads(monkey
     loaded, during = [], []
 
     class Model:
+        temp, eos_threshold = .3, -4.0
         sample_rate = 24000
 
         @classmethod
@@ -1271,9 +1309,11 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
     monkeypatch.setattr(ui, "cloners", lambda: [])
     monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
-    (tmp_path / "en-bf_emma.mp3").write_bytes(b"recorded")
+    from read4u.engines import wav_bytes
+    import numpy as np
+    (tmp_path / "en-bf_emma.mp3").write_bytes(wav_bytes(np.ones(777, np.float32) * .1, 8000))
     play = lambda label, lang, text: call("/api/preview", {"label": label, "lang": lang, "text": text})[1]
-    assert play("kokoro:bf_emma", "en", "") == b"recorded"
+    assert len(play("kokoro:bf_emma", "en", "")) == 44 + 2 * 777
     assert play("kokoro:bf_emma", "en", "Other words.")[:4] == b"RIFF"
     assert play("kokoro:af_kore", "en", "")[:4] == b"RIFF"  # not recorded yet
     assert ui.intro("kokoro:bf_emma", "en").startswith("Hi, I'm Emma.")
