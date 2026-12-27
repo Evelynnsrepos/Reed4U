@@ -16,9 +16,12 @@ _ABBREV = {
 }
 # Common words and letters of each language; the one with the most of them wins, English in a tie. Words that are
 # English as well (a, as, no, do, come) or turn up in code and addresses (os, e, com) count for English or nobody.
+# "in" and "was" are as common in German, so they count for nobody: chat messages are short.
 _COMMON = {
-    "en": r"\b(the|and|is|not|of|to|in|that|it|with|for|you|was|on|are|this|be|have|he|she|a|as|at|do|no|but)\b",
-    "de": r"\b(der|die|das|und|ist|nicht|ich|ein|eine|mit|auf|für|sich|auch|dem|den|von|zu|wir|sie|es)\b|[äöüß]",
+    "en": r"\b(the|and|is|not|of|to|that|it|with|for|you|on|are|this|be|have|he|she|a|as|at|do|no|but)\b",
+    "de": r"\b(der|die|das|und|ist|nicht|ich|ein|eine|mit|auf|für|sich|auch|dem|den|von|zu|wir|sie|es"
+          r"|du|mir|mich|dir|dich|uns|ihr|bin|bist|sind|hast|habe|haben|kann|kannst|muss|wird|einen|einem|einer|kein|keine"
+          r"|im|zum|zur|vom|bei|nach|aus|dass|weil|wenn|aber|oder|wie|noch|schon|jetzt|mal|nur|sehr|heute|gerade|ja|nein|hab|wo|warum)\b|[äöüß]",
     "es": r"\b(el|la|los|las|y|es|que|en|un|una|con|para|por|se|del|al|lo|su|como|pero|más|está)\b|[ñ¿¡]",
     "fr": r"\b(le|la|les|et|est|pas|que|en|un|une|avec|pour|par|se|du|des|au|ce|il|elle|nous|vous|je|dans|sur|qui)\b|[êœ]",
     "it": r"\b(il|la|gli|è|non|che|un|una|con|per|si|del|della|di|lo|sono|anche|ma|più|questo|nel)\b",
@@ -61,6 +64,9 @@ def language(text: str) -> str:
         return "hi"
     count = {lang: len(words.findall(sample)) for lang, words in _COMMON.items()}
     best = max(count, key=count.get)  # the first of equals
+    # German with English phrases in it stays German: that voice can say both. "die" is an English word as well
+    if best == "en" and count["en"] <= 4 * sum(w.lower() != "die" for w in _COMMON["de"].findall(sample)) > 4:
+        return "de"
     return best if best in ("en", "de") or count[best] > 1 else "en"  # one "la" or "a" doesn't make it Spanish
 
 
