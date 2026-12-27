@@ -361,13 +361,14 @@ window, or with `r4u theme NAME`:
 
 | Theme | Look |
 | --- | --- |
-| `material` | Material You, light or dark with your system (the default) |
+| `system` | The colors of your desktop, from GTK or Qt (KDE, qt6ct). On Windows: Material You, light or dark with the system (the default) |
+| `material` | Material You, light or dark with your system |
 | `marathon` | Flat black, one loud color, square corners |
 | `follow-mrthn` | MRTHN-SHL's live colors. Needs `"appTheme": true` in its config |
 | `follow-noctalia` | Noctalia's live colors. Needs its GTK 4 template switched on |
 | `custom` | Your own, from `~/.config/read4u/theme.toml` |
 
-An open settings window picks up a shell's new colors within 5 seconds, the glass the next time it opens.
+An open settings window picks up new colors of your desktop or shell within 5 seconds, the glass the next time it opens.
 If there is nothing to follow, you get `marathon` or `material`.
 
 <details>

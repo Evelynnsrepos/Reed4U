@@ -263,7 +263,7 @@
     <h2 id="h-look">Look</h2>
     <p class="dim">For this window and for pointing at text.</p>
     <label>Theme <select id="theme">
-      <option value="material">Material You</option><option value="marathon">Marathon</option>
+      <option value="system">Like my desktop</option><option value="material">Material You</option><option value="marathon">Marathon</option>
       <option value="follow-mrthn">Follow MRTHN-SHL's colors</option><option value="follow-noctalia">Follow Noctalia's colors</option>
       <option value="custom">My own (theme.toml next to the settings file)</option></select></label>
   </section>
@@ -312,7 +312,8 @@ function look(t) {  // the theme's colors become the page's CSS variables; light
     root.setProperty(k === "card" ? "--card" : k === "line" ? "--line" : "--" + k, `light-dark(${t.light[k]}, ${t.dark[k]})`);
   root.setProperty("--radius", t.radius + "px"); root.setProperty("--control", t.control + "px"); root.setProperty("--font", t.font);
   document.body.classList.toggle("upper", t.upper);
-  if (t.light === t.dark || JSON.stringify(t.light) === JSON.stringify(t.dark)) root.setProperty("color-scheme", "dark");
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(t.dark.bg.slice(i, i + 2), 16));  // one palette for both: is it a light or a dark one?
+  if (JSON.stringify(t.light) === JSON.stringify(t.dark)) root.setProperty("color-scheme", .299 * r + .587 * g + .114 * b < 128 ? "dark" : "light");
   else root.removeProperty("color-scheme");
   $("theme").value = t.name;
 }
@@ -779,8 +780,8 @@ $("theme").onchange = async () => {
   try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }
   catch (e) { say("profiles-msg", e.message, true); }
 };
-// following a shell: its colors change with the wallpaper or channel, so check now and then
-setInterval(() => { if (S && S.theme.name.startsWith("follow-")) api("state").then(s => look(s.theme)).catch(() => {}); }, 5000);
+// following the desktop or a shell: the colors change with the wallpaper or channel, so check now and then
+setInterval(() => { if (S && /^(system|follow-)/.test(S.theme.name)) api("state").then(s => look(s.theme)).catch(() => {}); }, 5000);
 </script>
 </body>
 </html>

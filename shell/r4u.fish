@@ -37,7 +37,7 @@ complete -c r4u -n __fish_use_subcommand -a quality -d 'How much time voices may
 complete -c r4u -n '__fish_seen_subcommand_from quality' -a 'auto best balanced fast'
 complete -c r4u -n __fish_use_subcommand -a threads -d 'Processor threads for the voices (0: automatic)'
 complete -c r4u -n __fish_use_subcommand -a theme -d 'Look of the window and the glass'
-complete -c r4u -n '__fish_seen_subcommand_from theme' -a 'material marathon custom follow-mrthn follow-noctalia'
+complete -c r4u -n '__fish_seen_subcommand_from theme' -a 'system material marathon custom follow-mrthn follow-noctalia'
 complete -c r4u -n '__fish_seen_subcommand_from use' -a '(r4u use 2>/dev/null | string sub -s 3)'
 complete -c r4u -n '__fish_seen_subcommand_from use' -l studio -d 'Audiobook voice'
 complete -c r4u -n '__fish_seen_subcommand_from use' -l lang -xa 'en de es fr it pt hi ja zh'
