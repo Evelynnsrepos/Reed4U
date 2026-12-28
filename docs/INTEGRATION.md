@@ -41,7 +41,7 @@ An app offers both and remembers the choice:
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u box` | Draw a box on the screen and hear the text in it (needs the same): run again to close. |
 | `r4u watch` | Auto read for games (needs the same): draw a box, and new text in it is read by itself; run again to turn it off. |
-| `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
+| `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. If it is killed or the power goes, the same call again (same text, title and voice) starts the WAV from the beginning but takes the finished sentences from the disk, so it soon is where it was. Kept for 30 days. |
 | `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. The title page, copyright page, table of contents and the like are left out, and so are running heads, page numbers and repeated source addresses. With `--cover`, a PDF also has `author` and `cover` (its first page as a base64 JPEG, when that is a picture and not text), both empty if there is none. Older versions ignore `--cover`. |
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
