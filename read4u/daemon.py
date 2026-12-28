@@ -21,6 +21,7 @@ from . import config, engines
 from .textprep import HEADING, chapter, language
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
+PATIENCE = 60  # seconds to wait for the next page of a comic
 
 
 def state_file(shared: bool = False) -> Path:
@@ -40,17 +41,26 @@ class Doc:
     title: str = ""
     key: str = ""          # the file or address, to go on where it stopped; empty: not kept
     starts: list = field(default_factory=list)  # the first sentence of each chapter
+    feel: dict = field(default_factory=dict)    # comics: sentence -> its bubble, mood and sound (see comic.script)
+    growing: float = 0     # until when more may come: a comic is sent page by page
     audio: dict = field(default_factory=dict)  # the sentences around the current one, so going back is instant
 
 
 def make_doc(chapters: list[dict], title: str = "", key: str = "") -> Doc:
     lang, skip, parts = language("\n".join(c["text"][:4000] for c in chapters[:5])), config.skip(), []
     starts = []
+    feel, effects = {}, config.load()["effects"]
     for c in chapters:
         starts.append(len(parts))
+        if "bubbles" in c:
+            from . import comic
+            for text, pause, how in comic.script(c["bubbles"], lang, skip, effects):
+                feel[len(parts)] = {**how, "at": [c.get("page", 0), how["at"]]}
+                parts.append((text, pause))
+            continue
         name, lines = chapter(c["title"], c["text"], lang, skip)
         parts += ([(name, HEADING)] if name else []) + lines
-    return Doc(parts, lang, title, key, starts)
+    return Doc(parts, lang, title, key, starts, feel)
 
 
 class Places:
@@ -149,6 +159,19 @@ class Speaker:
                 self.places.keep(doc, None)
             return {"sentences": len(doc.parts), "from": self._begin(doc) if doc.parts else 0}
 
+    def more(self, key: str, chapters: list[dict], done: bool) -> dict:
+        """The next pages of something that was begun already."""
+        with self._lock:
+            doc = next((d for d in [self.doc if self.speaking else None, *self.queue] if d and d.growing and d.key == key), None)
+            if not doc:
+                return {"gone": True}
+            new, n = make_doc(chapters), len(doc.parts)
+            doc.feel |= {n + i: how for i, how in new.feel.items()}
+            doc.starts += [n + i for i in new.starts]
+            doc.parts += new.parts
+            doc.growing = 0 if done else time.monotonic() + PATIENCE
+            return {}
+
     def _begin(self, doc: Doc) -> int:
         self.doc = doc
         i = self.places.find(doc) if doc.key else 0
@@ -202,6 +225,8 @@ class Speaker:
             if not self.speaking:
                 return
             i = max(0, self.index + by)
+            if i >= len(self.doc.parts) and self.doc.growing:
+                return  # the next page isn't there yet
             if i < len(self.doc.parts):
                 self._play(i)
             else:
@@ -227,8 +252,12 @@ class Speaker:
             if gen != self._gen:
                 return None
             if i not in kept:
-                sentence = doc.parts[i][0]
-                audio, words = engines.speak(engine, sentence, speed, lang=doc.lang)
+                sentence, how = doc.parts[i][0], doc.feel.get(i, {})
+                if how.get("sound"):
+                    from . import sounds
+                    audio, words = sounds.make(how["sound"], engine.rate, sounds.times(sentence)), []
+                else:
+                    audio, words = engines.speak(engine, sentence, speed, lang=doc.lang, mood=how.get("mood"))
                 starts = [m.start() for m in re.finditer(r"\S+", sentence)]
                 words = [(t, bisect_right(starts, at) - 1) for t, at in words]  # position -> word number
                 silence = np.zeros(int(engines.pause(engine, doc.parts[i][1]) / speed * engine.rate), audio.dtype)
@@ -245,7 +274,13 @@ class Speaker:
             def produce():
                 item = None
                 try:
-                    for i in range(first, len(doc.parts)):
+                    i = first - 1
+                    while True:
+                        i += 1
+                        while i >= len(doc.parts) and time.monotonic() < doc.growing and gen == self._gen:
+                            time.sleep(.05)
+                        if i >= len(doc.parts) or gen != self._gen:
+                            break
                         audio = self._synth(engine, doc, i, gen)
                         while gen == self._gen:
                             try:
@@ -320,7 +355,8 @@ class Speaker:
         with self._lock:
             word = bisect_right(self._words, (self._played, 1 << 30)) - 1  # -1: this voice has no word timing
             return {"speaking": self.speaking, "loading": self.speaking and not self.paused and not self._played, "paused": self.paused, "current": self.current, "speed": self.speed,
-                    "title": self.doc.title if self.speaking else "", "i": self.index,
+                    "title": self.doc.title if self.speaking else "", "i": self.index, "key": self.doc.key if self.speaking else "",
+                    "at": self.doc.feel.get(self.index, {}).get("at") if self.speaking else None,  # comics: [page, bubble]
                     "word": self._words[max(word, 0)][1] if self._words else None,
                     "n": len(self.doc.parts) if self.speaking else 0,
                     "sleep": self.sleep if self.sleep in (None, "end") else max(0, -int(-(self.sleep - time.monotonic()) // 60)),
@@ -357,7 +393,11 @@ def handle(speaker: Speaker, req: dict) -> dict:
     if cmd == "say":
         chapters = req.get("chapters") or [{"title": "", "text": str(req.get("text", ""))}]
         doc = make_doc(chapters, str(req.get("title", "")), str(req.get("key", "")))
+        if req.get("growing"):
+            doc.growing = time.monotonic() + PATIENCE
         return {"ok": True, **speaker.say(doc, bool(req.get("start_over")), bool(req.get("queue")))}
+    if cmd == "more":
+        return {"ok": True, **speaker.more(str(req.get("key", "")), req.get("chapters") or [], bool(req.get("done")))}
     if cmd in ("stop", "pause", "resume"):
         getattr(speaker, cmd)()
         return {"ok": True}

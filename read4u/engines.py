@@ -124,11 +124,14 @@ def gently(engine, limit: int):
             hook.remove()
 
 
-def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100, lang: str = "") -> tuple[np.ndarray, list]:
+def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100, lang: str = "", mood: dict | None = None) -> tuple[np.ndarray, list]:
     """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
-    On top comes what you changed about this voice ([tune] in config.toml).
+    On top comes what you changed about this voice ([tune] in config.toml), and the mood of a comic's bubble.
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
     tune = getattr(engine, "tune", {})
+    if mood:
+        tune = {**tune, "speed": tune.get("speed", 1) * mood.get("speed", 1), "pitch": tune.get("pitch", 0) + mood.get("pitch", 0),
+                "volume": tune.get("volume", 1) * mood.get("volume", 1)}
     speed *= tune.get("speed", 1)
     pitch = 2 ** (tune.get("pitch", 0) / 12)
     own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
