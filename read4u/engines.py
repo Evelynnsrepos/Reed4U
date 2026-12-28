@@ -18,7 +18,7 @@ from weakref import WeakValueDictionary
 
 import numpy as np
 
-from . import config, english
+from . import config, digits, english
 from .textprep import came_from, respell
 
 
@@ -123,7 +123,7 @@ def gently(engine, limit: int):
             hook.remove()
 
 
-def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100) -> tuple[np.ndarray, list]:
+def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100, lang: str = "") -> tuple[np.ndarray, list]:
     """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
     On top comes what you changed about this voice ([tune] in config.toml).
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
@@ -134,6 +134,8 @@ def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100) -> tu
     if hasattr(engine, "tempo"):
         engine.tempo = own
     engine.words = []
+    if not engine.numbers:
+        sentence = digits.spoken(sentence, lang, config.sayings())
     spoken, pieces = respell(sentence, config.sayings())
     with gently(engine, gpu_limit):
         audio = engine.synth(spoken)
@@ -155,6 +157,7 @@ def _path(p):
 
 
 class Engine:
+    numbers = False  # says 1,204 right by itself; for the others `speak` writes numbers out in `lang`
     tune = {}  # what was changed about this voice, see config.SETTINGS; read again for every sentence
 
     def own(self, *names) -> dict:
@@ -189,6 +192,7 @@ def join(said: list[tuple[str, np.ndarray]], rate: int) -> np.ndarray:
 class KokoroEngine(Engine):
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
+    numbers = True
     tempo = 1.0  # the reading speed, on top of the voice's own `speed` (see speak)
     _models = WeakValueDictionary()  # device -> the model: the voices of all languages share one
 
@@ -337,6 +341,14 @@ def _padded(decode, step: int = 128):
     return run
 
 
+def unbracketed(text: str) -> str:
+    """Commas for brackets. VoxCPM2 takes "(...)" for a note on how to speak: it skips the words and trips over the next."""
+    text = re.sub(r"(?<=\w)[(\[](\w*)[)\]]", r"\1", text)  # word(s)
+    text = re.sub(r"^\W*[(\[]|(?<=[.!?…\"'”’])[)\]]|[)\]](?=\s*(?:[.,;:!?…)\]]|$))", "", text)
+    text = re.sub(r"\s*[(\[]\s*", ", ", text)
+    return re.sub(r"[)\]]", ",", text)
+
+
 class VoxCPMEngine(Engine):
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
     With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
@@ -411,7 +423,7 @@ class VoxCPMEngine(Engine):
         if "steps" in self.tune:
             kw["inference_timesteps"] = int(self.tune["steps"])
         torch.manual_seed(int(self.tune.get("seed", self.seed)))  # keeps a designed voice steadier from sentence to sentence
-        return _mono(self.model.generate(text=self.prefix + sentence, **kw))
+        return _mono(self.model.generate(text=self.prefix + unbracketed(sentence), **kw))
 
 
 class QwenEngine(Engine):
@@ -445,6 +457,7 @@ class QwenEngine(Engine):
 class SilentEngine(Engine):
     """For tests and machines without a voice: 30 ms of silence per word."""
     rate = 24000
+    numbers = True
 
     def __init__(self, **_):
         pass

@@ -420,7 +420,7 @@ class Preview:
             self.load(label, lang)
             parts = []
             for s, pause in script(text[:1000], lang):
-                parts += [engines.speak(self.engine, s)[0], np.zeros(int(engines.pause(self.engine, pause) * self.engine.rate), np.float32)]
+                parts += [engines.speak(self.engine, s, lang=lang)[0], np.zeros(int(engines.pause(self.engine, pause) * self.engine.rate), np.float32)]
             if not parts:
                 raise ValueError("Type something to read.")
             return engines.wav_bytes(np.concatenate(parts), self.engine.rate)

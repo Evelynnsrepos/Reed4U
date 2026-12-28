@@ -454,8 +454,8 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
 - `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
   rate differs between voices.
 - `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. `--cover` adds a PDF's author and cover. Chapters come
-  from the PDF outline (or parts of 10 pages); title page, copyright page, contents, running heads, page numbers and
-  repeated web addresses are left out; `""`
+  from the PDF outline (or parts of 10 pages); title page, copyright page, contents, running heads, page numbers,
+  footnotes and repeated web addresses are left out; `""`
   entries mark paragraph ends.
 
 </details>

@@ -268,15 +268,16 @@ def narration(chapters: list[dict], lang: str) -> list[tuple[str, float]]:
     """(sentence, pause after it) the way an audiobook goes. A chapter with a title gets a lead-in, the title,
     a breath, the text and a longer tail; an empty sentence is just the pause."""
     from . import config
+    from .digits import spoken
     from .textprep import chapter
-    out = []
+    out, sayings = [], config.sayings()
     for c in chapters:
         name, lines = chapter(c["title"], c["text"], lang, config.skip())
         if c["title"]:
             out += [("", LEAD_IN)] + ([(name, AFTER_TITLE)] if name else []) + lines + [("", TAIL)]
         else:
             out += lines
-    return out
+    return [(spoken(s, lang, sayings), pause) for s, pause in out]
 
 
 FORMATS = {".mp3": ("MP3", None), ".ogg": ("OGG", "VORBIS"), ".opus": ("OGG", "OPUS"), ".flac": ("FLAC", None), ".wav": ("WAV", None)}

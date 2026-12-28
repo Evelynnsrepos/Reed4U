@@ -227,7 +227,7 @@ class Speaker:
                 return None
             if i not in kept:
                 sentence = doc.parts[i][0]
-                audio, words = engines.speak(engine, sentence, speed)
+                audio, words = engines.speak(engine, sentence, speed, lang=doc.lang)
                 starts = [m.start() for m in re.finditer(r"\S+", sentence)]
                 words = [(t, bisect_right(starts, at) - 1) for t, at in words]  # position -> word number
                 silence = np.zeros(int(engines.pause(engine, doc.parts[i][1]) / speed * engine.rate), audio.dtype)
