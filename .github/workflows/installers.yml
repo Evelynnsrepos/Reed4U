@@ -1,8 +1,11 @@
-# Builds the installers and tries them on a clean computer. Nothing is published: they are files of the run,
-# kept for 14 days.
+# Builds the installers and tries them on a clean computer. They are files of the run, kept for 14 days.
+# A tag like v0.1.0 on stable also publishes them as a release, if both worked. Before that: the same version in
+# pyproject.toml, read4u/__init__.py, windows/setup.iss and the Flatpak's metainfo, and docs/releases/v0.1.0.md.
 name: Installers
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
   pull_request:
     paths: [".github/workflows/installers.yml", "windows/**", "flatpak/**", "read4u/**", "pyproject.toml", "uv.lock", "tests/try_installed.py"]
 permissions:
@@ -83,3 +86,27 @@ jobs:
         run: flatpak install --user -y dist/Read4U.flatpak
       - name: Use it
         run: python3 tests/try_installed.py --clone flatpak run --env=READ4U_PAGE=47831:try --env=READ4U_NO_AUDIO=1 $APP
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every file has this version
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          grep -qF "version = \"$v\"" pyproject.toml
+          grep -qF "__version__ = \"$v\"" read4u/__init__.py
+          grep -qxF "AppVersion=$v" windows/setup.iss
+          grep -qF "<release version=\"$v\"" flatpak/*.metainfo.xml
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Read4U-Setup.exe dist/Read4U.flatpak \
+            --verify-tag --title "Read4U ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
