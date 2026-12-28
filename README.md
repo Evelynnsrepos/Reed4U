@@ -80,15 +80,16 @@ has tried it on a real Windows PC yet.
 
 | System | How | Voices |
 | --- | --- | --- |
+| Windows | [Download the installer](https://github.com/Evelynnsrepos/Reed4U/releases/latest/download/Read4U-Setup.exe) | All, on the CPU |
+| Linux with Flatpak | [Download the app](https://github.com/Evelynnsrepos/Reed4U/releases/latest/download/Read4U.flatpak) | All, on the CPU |
 | [NixOS](#nixos) | Flake and Home Manager | All |
-| [Flatpak](#flatpak) | Build it yourself | Kokoro and German Pocket TTS on the CPU; VoxCPM2 in the AMD build |
-| [Windows](#windows) | uv | All, untested |
+| [Flatpak, built yourself](#flatpak) | flatpak-builder | The same; VoxCPM2 on the GPU in the AMD build |
+| [Windows, by hand](#windows) | uv | All |
 | [Any other Linux](#any-other-linux) | uv | All |
 
-**Without a terminal:** the workflow [Installers](.github/workflows/installers.yml) builds a Windows installer
-(`Read4U-Setup.exe`) and a Linux app (`Read4U.flatpak`, for software stores like GNOME Software and KDE Discover). Open
-the file with a double click and follow the window. They are not published as a release yet. The Windows installer isn't
-signed, so Windows warns once: choose **More info**, then **Run anyway**.
+**Without a terminal:** download the file for your system and open it with a double click. On Linux your software store
+opens it, for example GNOME Software or KDE Discover. The Windows installer isn't signed, so Windows warns once: choose
+**More info**, then **Run anyway**. It downloads about 1 GB while installing. What is new: [Releases](https://github.com/Evelynnsrepos/Reed4U/releases/latest).
 
 ### NixOS
 
