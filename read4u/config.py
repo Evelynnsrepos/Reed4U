@@ -36,6 +36,11 @@
     volume = 1.2             # 0.3 to 3
     bass = 3                 # and treble: -12 to 12 decibels. More of what a voice can do: SETTINGS below
 
+    [presets.night]          # a way to make books, for `r4u save --preset night`; "best" and "fast" are always there
+    quality = "best"         # auto, best, balanced or fast
+    en = "vox-me"            # a voice per language; "live" and "studio" are the ones above. Not named: studio
+    de = "pocket:juergen"
+
     [say]                    # how to say a word: small letters fit any case; `r4u pronounce` edits this
     niri = "neary"
 
@@ -69,13 +74,16 @@ DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0, 
            "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [], "advanced": False,
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
                       "pocket-de": {"engine": "pocket", "lang": "de"}},
-           "say": {}, "tune": {},
+           "say": {}, "tune": {}, "presets": {},
            "lang": {"de": {"live": "pocket-de" if POCKET else "voxcpm", "studio": "voxcpm"},
                     # Kokoro's own voices; ja and zh need the extra of that name
                     "es": {"live": "kokoro:ef_dora"}, "fr": {"live": "kokoro:ff_siwis"}, "it": {"live": "kokoro:if_sara"},
                     "pt": {"live": "kokoro:pf_dora"}, "hi": {"live": "kokoro:hf_alpha"},
                     "ja": {"live": "kokoro:jf_alpha"}, "zh": {"live": "kokoro:zf_xiaobei"}}}
 
+
+# ways to make books that everybody has; [presets] in the config file can change them
+BOOKS = {"best": {"quality": "best"}, "fast": {"quality": "fast", **{lang: "live" for lang in ("en", *DEFAULT["lang"])}}}
 
 # what the voices in DEFAULT are called among the presets
 STANDARD = {"kokoro": "kokoro:af_heart", "pocket-de": "pocket:juergen", "voxcpm": "voxcpm:a calm, warm woman"}
@@ -116,6 +124,22 @@ def label(name: str, cfg: dict, lang: str = "en") -> str:
 def preset(name: str, cfg: dict) -> str:
     """The preset behind a standard voice, unless the config file changed that voice. Other names pass through."""
     return STANDARD[name] if name in STANDARD and cfg["voices"][name] == DEFAULT["voices"][name] else name
+
+
+def books(cfg: dict | None = None) -> dict[str, dict]:
+    """The ways to make books: {name: {"quality": ..., lang: voice}}, without tables that make no sense."""
+    own = (cfg or load())["presets"]
+    return BOOKS | {k: v for k, v in (own.items() if isinstance(own, dict) else ())
+                    if isinstance(v, dict) and all(isinstance(x, str) for x in v.values()) and v.get("quality", "auto") in QUALITIES}
+
+
+def book(name: str, lang: str = "en") -> tuple[str, str]:
+    """(voice, quality) that a book preset uses for a language."""
+    cfg = load()
+    if name not in books(cfg):
+        raise SystemExit(f"r4u: no preset {name!r} ({', '.join(books(cfg))})")
+    chosen = books(cfg)[name]
+    return label(chosen.get(lang, "studio"), cfg, lang), chosen.get("quality", "auto")
 
 
 def speed(cfg: dict | None = None) -> float:
@@ -162,10 +186,10 @@ def skip(cfg: dict | None = None) -> tuple:
     return tuple(chosen) if isinstance(chosen, list) else ()
 
 
-def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
-    """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}."""
+def voice(name: str, cfg: dict | None = None, lang: str = "en", quality: str | None = None) -> dict:
+    """A profile ("live", "studio") or a voice label -> {"engine": ..., options...}. quality: instead of the one in the config."""
     cfg = cfg or load()
-    quality = cfg.get("quality", "auto")
+    quality = quality or cfg.get("quality", "auto")
     if quality not in QUALITIES[1:]:
         quality = "balanced" if name == "live" else "best"
     threads = cfg.get("threads", 0)

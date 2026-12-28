@@ -1,6 +1,6 @@
 [project]
 name = "read4u"
-version = "0.2.0"
+version = "0.3.0"
 description = "High-quality, on-device screen reader with all the features you could need. No subscription."
 readme = "README.md"
 license = "MIT"
