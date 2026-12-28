@@ -37,9 +37,12 @@ def book(path: str, pages: str | None = None) -> tuple[str, list[dict]]:
         return documents.epub(path)
     if kind == ".docx":
         return documents.docx(path)
+    from . import comic
+    if comic.is_comic(path):
+        return comic.text(path)
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     if "\0" in text[:4000]:
-        raise SystemExit(f"r4u: can't read {kind or 'this kind of'} files. PDF, EPUB, Word (.docx), HTML and text work")
+        raise SystemExit(f"r4u: can't read {kind or 'this kind of'} files. PDF, EPUB, Word (.docx), HTML, text and comics (.cbz) work")
     title = Path(path).stem
     if kind in (".html", ".htm", ".xhtml"):
         heading, text = documents.html_text(text)

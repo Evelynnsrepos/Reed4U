@@ -15,6 +15,9 @@ USAGE = """usage:
   r4u "text"            read text            cmd | r4u     read piped text
   r4u FILE|URL [--pages 3-10] [--start]      read a PDF, EPUB, Word, HTML or text file, or a web page;
                         goes on where you stopped, --start reads from the beginning
+  r4u comic FILE        read a comic or manga bubble by bubble, with moods and sound effects: CBZ, CBR, PDF, a picture
+                        or a folder of pictures
+  r4u comic             the same for the comic on the screen (needs what `r4u look` needs)
   r4u add FILE|URL|TEXT|sel|clip             read this after what is being read now
   r4u queue [next | clear]                   what comes after it; go on with the next one; empty it
   r4u save FILE|URL|TEXT OUT.mp3 [--voice LABEL | --preset fast] [--lang de] [--force]
@@ -395,6 +398,15 @@ def save(args: list[str]):
     print(f"\rSaved {out}" + " " * 20, file=sys.stderr)
 
 
+def _comic(args: list[str]) -> str | None:
+    """The comic in `r4u comic FILE`, `r4u FILE.cbz` or `r4u add FILE.cbz`."""
+    from .comic import is_comic
+    if args[0] == "comic" and len(args) == 2:
+        return args[1]
+    what = args[-1]
+    return what if len(args) == 1 + (args[0] == "add") and len(what) < 4000 and is_comic(what) and os.path.isfile(what) else None
+
+
 def source(what: str, pages: str | None = None) -> dict:
     """What a person points at, as the fields of a `say` request: a file, a web address, sel, clip or plain text."""
     from .documents import URL
@@ -520,6 +532,9 @@ def main(argv=None):
     if cmd in ("look", "box"):
         from . import look
         return look.main(["--box"] if cmd == "box" else args[1:])
+    if args == ["comic"]:
+        from . import look
+        return look.main(["--comic"])
     if cmd == "watch":
         from . import watch
         return watch.main(args[1:])
@@ -577,6 +592,11 @@ def main(argv=None):
         reply = toggle(lambda: sources.selection(primary=False), lambda text: caption(text, "No text is copied"))
     elif cmd is None:
         reply = request("say", text=sys.stdin.read())
+    elif comic := _comic(args):
+        from .comic import Book, read
+        reply = read(Book(comic), str(Path(comic).resolve()), start_over=start_over, queue=cmd == "add", wait=True)
+        if reply.get("ok") and not reply["sentences"]:
+            raise SystemExit("r4u: found no text in that comic")
     elif cmd == "add" and len(args) > 1:
         reply = request("say", **source(args[1] if len(args) == 2 else " ".join(args[1:]), pages), queue=True)
         if reply.get("queued"):
