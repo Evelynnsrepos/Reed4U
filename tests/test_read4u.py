@@ -1535,6 +1535,27 @@ def test_a_button_adds_cloning(setup_page, tmp_path, monkeypatch):
     assert it.job == {"ready": True} and (home / "extras").read_text() == "ja voxcpm rocm\n"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux packages")
+def test_start_script_adds_the_chosen_parts(tmp_path):
+    from pathlib import Path
+    start = Path(__file__).parents[1] / "shell" / "start.sh"
+    run, uv = tmp_path / "r4u", tmp_path / "uv"
+    run.write_text(f'#!/bin/bash\nset -euo pipefail\nREAD4U_SOURCE=/here\n. "{start}"\n')
+    uv.write_text('#!/bin/sh\necho "$READ4U_RUN $*"\n')
+    for f in (run, uv):
+        f.chmod(0o755)
+    (tmp_path / "read4u").mkdir()
+
+    def said(extras):
+        (tmp_path / "read4u" / "extras").write_text(extras)
+        env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
+        return subprocess.run([run, "sel", "a b"], env=env, capture_output=True, text=True, check=True).stdout.splitlines()[-1]
+    base = f"{run} run --quiet --frozen --no-dev --python 3.12"
+    assert said("") == f"{base} --extra pocket --project /here r4u sel a b"
+    assert said("voxcpm rocm\n") == f"{base} --extra pocket --extra voxcpm --extra rocm --project /here r4u sel a b"
+    assert said("voxcpm\nchatterbox\n") == f"{base} --extra voxcpm --extra chatterbox --project /here r4u sel a b"  # not together with pocket
+
+
 def test_parts_without_nix_come_from_uv(monkeypatch):
     from pathlib import Path
     from read4u import parts
