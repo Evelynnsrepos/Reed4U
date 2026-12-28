@@ -478,7 +478,7 @@ def test_look_reads_only_the_drawn_box(tmp_path):
 
 def test_watch_reads_what_is_new_in_a_game():
     from read4u.watch import News
-    news, clock = News(), iter(range(100))
+    news, clock = News(), iter(range(1000))
 
     def look(*texts, times=1):
         paras = [{"x": 0, "y": 50 * i, "w": 200, "h": 30, "text": t} for i, t in enumerate(texts)]
@@ -492,9 +492,15 @@ def test_watch_reads_what_is_new_in_a_game():
     assert look("Prudence", second, times=3) == ([second], False)  # clicked ahead: don't finish the old line
     assert look("Prudence", second + " And with a big bow.", times=3) == (["And with a big bow."], True)
     assert look("ea", "amas", times=5)[0] == []  # scraps of the picture
-    assert look("Prudence", second, times=3)[0] == [second]  # again after a while; the name was heard
     assert look("Harold", "No.", times=3)[0] == ["No.", "Harold"]
-    assert look("Prudence", times=3)[0] == ["Prudence"]
+    assert look("Prudence", second, times=3)[0] == []  # back again: heard
+    # a timer, a misread label, and a line that is cut in two or joined with another now and then
+    got = [t for n in range(20) for t in look(f"Time left {n}:{n + 10}", "SKlP" if n % 7 > 3 else "SKIP",
+                                              *([line] if n % 6 > 2 else line.split(", exactly")), times=3)[0]]
+    assert got == ["Time left 0:10", "SKIP"]
+    assert look("Prudence " + second, times=3)[0] == []
+    look(times=130)
+    assert look("Prudence", second, times=3)[0] == [second, "Prudence"]  # long gone, so it is worth hearing again
 
 
 def test_an_app_can_have_its_own_setup(tmp_path):

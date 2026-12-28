@@ -312,7 +312,10 @@ the dialogue line and some stray scraps.
 
 Run `r4u watch` (**Mod+Alt+G**) in the game and draw a box where it shows its text, such as the dialogue. From
 then on every new text in that box is read by itself while you play on: nothing lies over the game, and clicking
-ahead goes straight to the new line. Names and buttons that stay the same are read once. The same key turns it off.
+ahead goes straight to the new line. Each text is read once, even if it
+flickers, moves or comes back; only after it was gone for two minutes is it read again. A change in the numbers alone,
+such as a timer or your money, is not read. To hear something again, draw a box around it with `r4u box`. The same key
+turns it off.
 
 - A tight box works best: it is faster, and patterns next to the text are not mistaken for letters.
 - On niri it rests while another window is in front on the same monitor, and ends when the game is closed. Elsewhere, turn it off yourself.
