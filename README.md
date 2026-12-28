@@ -889,9 +889,24 @@ otherwise as a browser tab.
 
 ## The settings file
 
-Everything you choose is in `~/.config/read4u/config.toml` (`%APPDATA%\read4u\config.toml` on Windows, and see [Flatpak](#flatpak)). The window
-shows the path under **Settings**, **Keys and other apps**. You can edit the file by hand, and the window keeps your comments. Run `r4u quit` after
-a change. There is an example with every setting at the top of [`read4u/config.py`](read4u/config.py).
+**The closest match** comes from long recordings: open the script there, let someone read it (up to an hour, German and
+English, a phone will do), and choose the files. Read4U finds each line in them and clones from the clearest ones. With a
+graphics card of 10 GB or more it also trains VoxCPM2 on all of them, which takes a while. The result is one voice for
+both languages. Everything about it stays in `~/.config/read4u/voices/NAME` and goes when you delete the voice.
+
+**For reading, as a fast copy**, next to a slow cloned voice under **Choose your voice**, makes a second voice from the same
+clips with Pocket TTS. It reads along on the processor, and the slow voice stays for books. It is less close than the slow
+one. The first time, the window asks for a free Hugging Face account, because the cloning part of Pocket TTS is only
+handed out there.
+
+Cloning needs a studio engine: press **Get voice cloning** there (about 5 GB, or 17 GB for an AMD graphics card on
+NixOS), or start with `READ4U_EXTRA=voxcpm`. Clips stay on your computer, in `~/.config/read4u/voices`, and the settings window is served on
+127.0.0.1 only. It opens as its own window with Chromium, Chrome, Brave, Vivaldi or Edge, otherwise as a
+browser tab.
+
+<details>
+<summary>Compare the voice engines</summary>
+<br>
 
 Audiobooks and other apps that use `r4u synth` always get normal speed, except for a voice you adjusted yourself.
 
