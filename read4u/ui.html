@@ -20,7 +20,7 @@
   p { margin: .25rem 0 .75rem; } .dim { color: var(--dim); }
   section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin-top: 1rem; }
   label { display: block; font-weight: 600; margin: .5rem 0; } label.check { font-weight: 400; display: flex; gap: .5rem; align-items: start; }
-  input[type=text], input[type=number], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
+  input[type=text], input[type=password], input[type=number], select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem .65rem; font: inherit;
     font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--control); }
   fieldset { border: 1px solid var(--line); border-radius: var(--control); margin: .75rem 0; } legend { font-weight: 600; }
   progress { width: 100%; height: 1rem; margin-top: .75rem; accent-color: var(--accent); }
@@ -166,6 +166,16 @@
       </div>
       <p class="msg" id="clone-msg" role="status"></p>
     </form>
+    <form id="connect" hidden>
+      <h3>One step before your fast voice</h3>
+      <p>The fast voice copier is free, but its makers want you to sign up. You do this once.</p>
+      <p>1. <a href="https://huggingface.co/kyutai/pocket-tts" target="_blank" rel="noopener">Open the Pocket TTS page</a>. Sign up or log in, and agree to the terms there.</p>
+      <p>2. <a href="https://huggingface.co/settings/tokens/new?tokenType=read" target="_blank" rel="noopener">Open the key page</a>. Give the key any name, press the button to create it, and copy it.</p>
+      <p>3. Paste the key here. It stays on this computer.</p>
+      <label>Key <input type="password" id="key" required autocomplete="off" placeholder="hf_…"></label>
+      <div class="row"><button class="main" id="connect-go">Connect and make the fast voice</button><button type="button" id="connect-no">Not now</button></div>
+      <p class="msg" id="connect-msg" role="status"></p>
+    </form>
     <div id="cloned" hidden>
       <h3>Your voice is saved</h3>
       <p>Where do you want to hear it? A cloned voice can be slow, so books are a good place to start.</p>
@@ -256,6 +266,7 @@
     </form>
     <label class="check"><input type="checkbox" id="books-paused"> <span>Pause all books, also the ones other apps are making. This gives the graphics card back.</span></label>
     <p class="msg" id="books-msg" role="status"></p>
+    <div id="making" hidden><h3>Being made now</h3><ul id="making-list"></ul></div>
     <div id="unfinished" hidden><h3>Not finished yet</h3><ul id="unfinished-list"></ul></div>
   </section>
 
@@ -324,7 +335,14 @@ async function api(path, body) {
   let r;
   try {
     r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": token }, body: body && JSON.stringify(body) });
-  } catch { throw new Error("Read4U has stopped. Close this window and open Read4U again."); }
+  } catch {
+    if (path === "job" || body && path !== "ping") for (let i = 0; i < 30; i++) {  // a crash: it starts again by itself
+      await new Promise(r => setTimeout(r, 500));
+      const back = await fetch("/api/ping", { method: "POST", headers: { "X-Token": token }, body: "{}" }).catch(() => null);
+      if (back?.ok) throw new Error("The voice crashed, but Read4U is back. Please try once more.");
+    }
+    throw new Error("Read4U has stopped. Close this window and open Read4U again.");
+  }
   if (!r.ok) throw new Error((await r.json()).error);
   return r.headers.get("Content-Type")?.startsWith("audio/") ? r.blob() : r.json();
 }
@@ -455,6 +473,20 @@ function voices() {
     return [h, p, ul];
   }));
 }
+async function fast(label, lang) {  // the slow voice stays for books; a fast copy of it reads to you
+  if (!S.clone.includes("pocket")) {
+    Object.assign($("connect").dataset, { label, lang });
+    $("connect").hidden = false; $("connect").scrollIntoView(); return $("key").focus();
+  }
+  try {
+    const { label: copy, langs } = await api("fast", { label }), its = langs.length ? langs : [lang];
+    await refresh();
+    if (!await preview(copy, lang, S.passages[lang] ?? $("sample").value, "voices-msg")) return;
+    // books follow the reading voice where nothing else is chosen, so say what they had
+    await api("profiles", { profiles: Object.fromEntries(its.map(l => [l, { live: copy, studio: S.profiles[l].studio }])) }); await refresh();
+    say("voices-msg", `Done. ${nice(copy)} now reads ${its.map(l => LANG[l]).join(" and ")} to you. ${nice(label)} is still there for books.`);
+  } catch (e) { say("voices-msg", e.message, true); }
+}
 function row(label, lang) {
   const li = document.createElement("li"), text = document.createElement("span"), name = document.createElement("b");
   const v = S.voices.find(x => x.label === label), like = v?.clone ? "cloned" : describe(label)[1];
@@ -477,6 +509,8 @@ function row(label, lang) {
     use.disabled = used; if (used) li.className = "on"; else if (profile === "live" || slow(label)) use.className = "main";
     return use;
   });
+  if (v?.clone && slow(label) && S.engines.includes("pocket") && !S.voices.some(x => x.label === label.slice(0, 35) + "-fast"))
+    uses.unshift(button("For reading, as a fast copy", () => fast(label, lang)));
   const adjust = button("Adjust", () => {
     const open = li.querySelector(".tune");
     if (open) open.remove(); else li.append(tuner(label, lang));
@@ -580,6 +614,7 @@ async function preview(label, lang, text, msg) {
     p.hidden = !text;  // a sample is over in two seconds; showing the player would move the list
     say(msg, `This is ${nice(label)}.`);
     p.play().catch(() => say(msg, "Press Play once more."));
+    return true;
   } catch (e) { say(msg, e.message, true); }
   finally { clearInterval(timer); busy = false; document.querySelectorAll(".try").forEach(b => b.disabled = false); }
 }
@@ -694,6 +729,12 @@ document.querySelectorAll("[data-skip]").forEach(b => b.onchange = async () => {
   try { await api("reading", { skip }); say("reading-msg", "Saved."); } catch (e) { say("reading-msg", e.message, true); }
 });
 const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1] ?? ""); f.onerror = no; f.readAsDataURL(blob); });
+const WAITING = "Waiting until another voice is done with the graphics card. It goes on by itself.";
+function left(book) {  // book.left: seconds, or null as long as nobody knows
+  if (!book.left) return "";
+  const min = Math.max(1, Math.round(book.left / 60));
+  return `, about ${min < 60 ? "" : `${Math.floor(min / 60)} h `}${min % 60} min left`;
+}
 async function watchSave() {
   let job;
   do {
@@ -701,13 +742,24 @@ async function watchSave() {
     $("books-paused").checked = job.paused;
     if (!job.path) return listUnfinished();
     $("save-go").disabled = job.running; $("save-stop").hidden = !job.running || !!job.stopped; $("save-bar").hidden = !job.running; $("save-bar").max = job.total; $("save-bar").value = job.done;
-    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.paused ? "Paused. What is done is kept." : job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
+    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.paused ? "Paused. What is done is kept." : job.waiting ? WAITING : job.done ? `Sentence ${job.done} of ${job.total}${left(job)}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
   } while (job.running);
   await listUnfinished();
   say("save-msg", job.error || (job.stopped ? "Stopped. What is done is kept." : `Saved: ${job.path}`), !!job.error);
 }
 async function listUnfinished() {
-  const books = await api("unfinished");
+  const { making, unfinished: books } = await api("unfinished");
+  $("making").hidden = !making.length;
+  $("making-list").replaceChildren(...making.map(b => {
+    const li = document.createElement("li"), text = document.createElement("span"), bar = document.createElement("progress"), name = b.title || "A book";
+    text.textContent = `${name}: ${b.done} of ${b.total} sentences are done` + ($("books-paused").checked ? ". Paused." : b.waiting ? `. ${WAITING}` : left(b));
+    bar.max = b.total; bar.value = b.done; bar.setAttribute("aria-label", `How far ${name} is`);
+    li.append(text, bar);
+    return li;
+  }));
+  const now = books.map(b => b.id + b.done).join();
+  if (now === $("unfinished").dataset.now) return;  // keeps the button someone is on
+  $("unfinished").dataset.now = now;
   $("unfinished").hidden = !books.length;
   $("unfinished-list").replaceChildren(...books.map(b => {
     const li = document.createElement("li"), text = document.createElement("span");
@@ -885,6 +937,16 @@ document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { if (stop
 $("name").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); document.querySelector("[data-go='2']").click(); } };
 $("say-passage").onclick = () => listen({ text: S.passages[$("lang").value] }, "take-msg");
 step(1);
+$("connect-no").onclick = () => { $("connect").hidden = true; $("key").value = ""; };
+$("connect").onsubmit = async ev => {
+  ev.preventDefault(); $("connect-go").disabled = true; say("connect-msg", "Checking the key…");
+  try {
+    await api("connect", { key: $("key").value });
+    $("key").value = ""; $("connect").hidden = true; say("connect-msg", ""); await refresh();
+    const { label, lang } = $("connect").dataset; $("voices").scrollIntoView(); fast(label, lang);
+  } catch (e) { say("connect-msg", e.message, true); }
+  finally { $("connect-go").disabled = false; }
+};
 document.querySelectorAll("[data-use]").forEach(b => b.onclick = async () => {
   const { label, lang } = $("cloned").dataset, use = b.dataset.use;
   try {
@@ -973,6 +1035,7 @@ const keys = () => $("keys").textContent = navigator.platform.startsWith("Win") 
   : "A key can read the marked text in any app. Add one in the keyboard settings of your desktop, with the command: " + S.key;
 refresh().then(() => { $("lang").onchange(); watchParts(); watchLearn().catch(() => {}); return watchSave(); }).catch(e => { $("clone").hidden = true; $("page-msg").hidden = false; say("page-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
+setInterval(() => { if (!document.hidden && !$("h-save").closest("section").classList.contains("away")) listUnfinished().catch(() => {}); }, 3000);  // also books that other apps make
 $("theme").onchange = async () => {
   try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }
   catch (e) { say("profiles-msg", e.message, true); }

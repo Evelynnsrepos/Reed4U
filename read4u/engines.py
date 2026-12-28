@@ -15,11 +15,11 @@ import zlib
 from contextlib import contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
-from weakref import WeakValueDictionary
+from weakref import WeakSet, WeakValueDictionary
 
 import numpy as np
 
-from . import config, digits, english
+from . import card, config, digits, english
 from .textprep import came_from, respell
 
 
@@ -384,7 +384,7 @@ class VoxCPMEngine(Engine):
     def _load(cls, name: str, device: str, lora: str | None):
         import torch
         from voxcpm import VoxCPM
-        free()  # the one before, which its cached methods still hold on to
+        _empty()  # the one before, which its cached methods still hold on to
         rocm = bool(torch.version.hip) and torch.cuda.is_available() and device != "cpu"
         # torch.compile gains nothing on ROCm and adds two minutes to loading
         trained = {}
@@ -398,6 +398,8 @@ class VoxCPMEngine(Engine):
             cls._tune_for_rocm(tts)
         if rocm or tts.device == "cpu":  # not where torch.compile has already compiled against the full cache
             cls._shrink_cache(tts)
+            if lora:
+                cls._merge(tts)
         tts.build_prompt_cache = lru_cache(4)(tts.build_prompt_cache)  # else it encodes the clip for every sentence
         return model
 
@@ -418,9 +420,22 @@ class VoxCPMEngine(Engine):
 
     @staticmethod
     def _shrink_cache(tts):
-        """Every step scans the whole cache, and 8192 is far more than a sentence."""
+        """Every step scans the whole cache, and 8192 is far more than a sentence. So it is smaller, and only the part
+        that is in use counts, in blocks of 256."""
+        def used(cache, layer):
+            return lambda i: [x[:, :, :-(-cache.current_length // 256) * 256] for x in layer(i)]
         for lm in (tts.base_lm, tts.residual_lm):
             lm.setup_cache(1, 2048, tts.device, tts._dtype())
+            lm.kv_cache.get_layer_cache = used(lm.kv_cache, lm.kv_cache.get_layer_cache)
+
+    @staticmethod
+    def _merge(tts):
+        """Adds what was trained to the model's own weights. Kept apart it sounds the same, but every layer computes three times."""
+        for part in tts.modules():
+            if getattr(part, "lora_A", None) is not None:
+                learned = part.lora_B.data.float() @ part.lora_A.data.float() * part.scaling.float()
+                part.weight.data = (part.weight.data.float() + learned).to(part.weight.dtype)
+                part.lora_A = part.lora_B = None
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch
@@ -483,8 +498,18 @@ ENGINES = {"kokoro": KokoroEngine, "pocket": PocketEngine, "chatterbox": Chatter
            "qwen": QwenEngine, "silent": SilentEngine}
 
 
-def free():
-    """Give back the memory of engines that nobody uses any more. torch keeps it for itself otherwise."""
+_big = WeakSet()  # the engines that are on the graphics card and need most of it
+
+
+def beside(engine, opts: dict) -> bool:
+    """Can `engine` stay loaded when the voice `opts` (from config.voice) comes?"""
+    if engine not in _big or not card.needs(opts["engine"], opts.get("device", "auto")):
+        return True
+    return opts["engine"] == "voxcpm" and getattr(engine, "key", None) == (
+        opts.get("model", "openbmb/VoxCPM2"), opts.get("device", "auto"), opts.get("lora"))
+
+
+def _empty():
     torch = sys.modules.get("torch")
     for name in ("_AMDSMI_ERR", "_PYNVML_ERR"):  # torch keeps these for good, and with them the calls that were loading a voice
         if error := torch and getattr(torch.cuda, name, None):
@@ -492,6 +517,13 @@ def free():
     gc.collect()
     if torch:
         torch.cuda.empty_cache()
+
+
+def free():
+    """Give back the memory of engines that nobody uses any more (torch keeps it for itself otherwise), and the card."""
+    _empty()
+    if not _big:
+        card.leave()
 
 
 def load(name: str | None = None, **opts):
@@ -502,7 +534,17 @@ def load(name: str | None = None, **opts):
     if threads and name != "silent":
         import torch
         torch.set_num_threads(threads)
-    engine = ENGINES[name](**opts)
+    big = card.needs(name, opts.get("device", "auto"))
+    if big:
+        card.wait()
+    try:
+        engine = ENGINES[name](**opts)
+    except BaseException:
+        if not _big:
+            card.leave()
+        raise
+    if big:
+        _big.add(engine)
     engine.tune = tune
     if getattr(engine, "rate", None) is None:  # Qwen reports its rate with the first clip
         engine.synth("Ready.")

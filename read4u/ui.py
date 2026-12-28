@@ -10,11 +10,14 @@ import os
 import re
 import secrets
 import shutil
+import signal
+import socket
 import subprocess
 import tempfile
 import sys
 import threading
 import time
+import traceback
 import wave
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,7 +26,8 @@ from pathlib import Path
 
 import tomlkit
 
-from . import comic, config, engines, look, orca, parts, recordings, themes, unfinished
+from . import card, comic, config, engines, look, orca, parts, recordings, themes, unfinished
+from .daemon import keep_log
 from .textprep import SKIP
 
 PASSAGES = {
@@ -208,6 +212,61 @@ def add_voice(req: dict) -> dict:
     return {"label": label}
 
 
+def connect(req: dict) -> dict:
+    """Log in to Hugging Face, which hands out the part of Pocket TTS that clones."""
+    from huggingface_hub import login, whoami
+    from huggingface_hub.errors import HfHubHTTPError
+    key = str(req["key"]).strip()
+    if not re.fullmatch(r"hf_\w+", key):
+        raise ValueError("This is not the whole key. It starts with hf_.")
+    try:
+        whoami(key)
+    except HfHubHTTPError as e:
+        if e.response.status_code != 401:
+            raise
+        raise ValueError("Hugging Face does not know this key. Copy it once more, or make a new one.") from None
+    agreed(key)
+    login(key, skip_if_logged_in=False)
+    return {}
+
+
+def agreed(key: str | None = None):
+    from huggingface_hub import auth_check
+    from huggingface_hub.errors import GatedRepoError
+    try:
+        auth_check("kyutai/pocket-tts", token=key)
+    except GatedRepoError:
+        raise ValueError("One step is missing: open the Pocket TTS page, agree to its terms there, and try again.") from None
+
+
+def fast_voice(req: dict) -> dict:
+    """A copy of a cloned voice for the fast engine, from the clips it already has."""
+    label, cfg = req["label"], config.load()
+    v = cfg["voices"].get(label, {})
+    refs = {k: x["ref"] for k, x in v.items() if isinstance(x, dict) and x.get("ref")} or ({"en": v["ref"]} if v.get("ref") else {})
+    if not refs or v["engine"] == "pocket":
+        raise ValueError("Only a cloned voice can get a fast copy.")
+    new = label[:35] + "-fast"
+    done = {"label": new, "langs": [k for k in refs if isinstance(v.get(k), dict)]}  # the languages it has a clip in
+    if new in cfg["voices"]:
+        return done
+    if "pocket" not in cloners():
+        raise ValueError("Connect Hugging Face first.")
+    agreed()
+    folder = clips() / new
+    folder.mkdir(parents=True, mode=0o700)  # copies, so that each voice can be deleted without the other
+    try:
+        voice = {"engine": "pocket"}
+        for lang, ref in refs.items():
+            voice[lang] = {"ref": str(folder / f"{lang}.wav"), "lang": lang}  # Read4U 0.3.0 only finds the language here
+            shutil.copyfile(Path(ref).expanduser(), voice[lang]["ref"])
+        edit(lambda doc: _table(doc, "voices").update({new: voice}))
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+    return done
+
+
 def delete_voice(req: dict) -> dict:
     label, cfg = req["label"], config.load()
     if any(config.label(p, cfg, lang) == label for lang in LANGS for p in ("live", "studio")):
@@ -222,8 +281,9 @@ def delete_voice(req: dict) -> dict:
     ref = Path(cfg["voices"][label].get("ref", "")).expanduser()
     if ref.parent == clips():  # only clips this page saved, never the user's own files
         ref.unlink(missing_ok=True)
-    if (folder := clips() / label).parent == clips() and (folder / "originals").is_dir():
-        shutil.rmtree(folder)  # long recordings and what was learned from them
+    own = [Path(x.get("ref", "")) for x in cfg["voices"][label].values() if isinstance(x, dict)]
+    if (folder := clips() / label).parent == clips() and ((folder / "originals").is_dir() or any(f.parent == folder for f in own)):
+        shutil.rmtree(folder)  # long recordings and what was learned from them, or the clips of a fast copy
     return {}
 
 
@@ -459,6 +519,10 @@ class Preview:
     """Keeps the last tried voice loaded, so trying it again is quick."""
     def __init__(self):
         self.lock, self.key, self.engine = threading.Lock(), None, None
+        self.waiting = set()  # someone pressed Play: a book steps aside after its sentence
+
+    def drop(self):
+        self.engine = self.key = None
 
     def load(self, label: str, lang: str, quality: str | None = None):
         """Call it with the lock held."""
@@ -488,7 +552,10 @@ class Preview:
             audio, rate = soundfile.read(sample(label, lang), dtype="float32")
             return engines.wav_bytes(engines.even(audio), rate)
         text = text if text.strip() else intro(label, lang)
+        me = object()
+        self.waiting.add(me)
         with self.lock:
+            self.waiting.discard(me)
             self.load(label, lang)
             parts = []
             for s, pause in script(text[:1000], lang):
@@ -503,6 +570,9 @@ class Saver:
     What was stopped, by the button or by a power cut, stays listed until it is finished or removed."""
     def __init__(self, preview: Preview):
         self.preview, self.job = preview, {}
+
+    def left(self) -> int | None:
+        return self.book.left(self.job["done"]) if self.job.get("running") else None
 
     def start(self, req: dict) -> dict:
         from .cli import one_file
@@ -543,13 +613,14 @@ class Saver:
         path, lines = Path(todo["path"]), todo["lines"]
         path.parent.mkdir(parents=True, exist_ok=True)
         out = next(p for n in range(1, 10000) if not (p := path.with_stem(path.stem + (f" ({n})" if n > 1 else ""))).exists())
-        self.job = job = {"running": True, "done": 0, "total": len(lines), "path": str(out), "id": book.folder.name}
+        self.book, self.job = book, {"running": True, "done": 0, "total": len(lines), "path": str(out), "id": book.folder.name}
+        job = self.job
 
         def progress(done, _):
             job.update(done=done)
             if job.get("stopped"):
                 raise unfinished.Stopped
-            if unfinished.paused():
+            if unfinished.held_up() or self.preview.waiting:
                 raise unfinished.Paused
 
         def attempt() -> bool:
@@ -565,11 +636,25 @@ class Saver:
             return True
 
         def run():
-            while not (job.get("stopped") or not unfinished.paused() and attempt()):
+            try:
+                voice = config.voice(todo["label"], lang=todo["lang"], quality=todo.get("quality"))
+                big = card.needs(voice["engine"], voice.get("device", "auto"))
+            except (Exception, SystemExit):  # attempt() runs into it too, and tells the page
+                big = False
+            while True:
+                job["waiting"] = True
+                book.wait(lambda: job.get("stopped"), big)
+                job["waiting"] = False
+                if job.get("stopped") or attempt():
+                    break
+                if self.preview.waiting and not (job.get("stopped") or unfinished.held_up()):
+                    while self.preview.waiting:  # until Play has the lock; the voice stays loaded, it may be the same one
+                        time.sleep(.02)
+                    continue
                 with self.preview.lock:  # whoever stops it wants the graphics card for something else
-                    self.preview.engine = self.preview.key = None
+                    self.preview.drop()
                     engines.free()
-                unfinished.wait(lambda: job.get("stopped"))
+            book.file = None  # nobody makes it any more
             job["running"] = False
         threading.Thread(target=run, daemon=True).start()
         return job
@@ -613,7 +698,7 @@ class Learner:
             if not any((clips() / label / "originals").glob("*.wav")):
                 raise ValueError("Choose the recordings first.")
             with self.preview.lock:  # the graphics card has no room for two of these models
-                self.preview.engine = self.preview.key = None
+                self.preview.drop()
                 engines.free()
             request("quit")
             self.log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
@@ -687,7 +772,8 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
         return shown.read(req) if comes else read(req)
     actions = {"/api/read": fresh(open_any), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
                "/api/parts": installer.start,
-               "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
+               "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/fast": fast_voice, "/api/connect": connect,
+               "/api/profiles": set_profiles,
                "/api/reading": set_reading, "/api/say": set_saying, "/api/tune": set_tune,
                "/api/preset": set_preset, "/api/books": pause_books,
                "/api/recording": learner.upload, "/api/learn": learner.start}
@@ -716,6 +802,8 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the page was closed while a preview was being made
             except (Exception, SystemExit) as e:
+                if not isinstance(e, (ValueError, SystemExit)):
+                    traceback.print_exc()
                 self.reply(400, json.dumps({"error": str(e).removeprefix("r4u: ") or type(e).__name__}).encode())
             finally:
                 server.busy -= 1
@@ -727,9 +815,11 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             elif self.path == "/api/state":
                 self.api(state)
             elif self.path == "/api/job":
-                self.api(lambda: {**saver.job, "paused": unfinished.paused()})
+                self.api(lambda: {**saver.job, "left": saver.left(), "paused": unfinished.paused()})
             elif self.path == "/api/unfinished":
-                self.api(lambda: [b for b in unfinished.listed() if not (saver.job.get("running") and saver.job["id"] == b["id"])])
+                self.api(lambda: (lambda now: {"making": [b for b in now if b["pid"] != os.getpid()],
+                                               "unfinished": [b for b in unfinished.listed() if b["id"] not in [m["id"] for m in now]
+                                                              and not (saver.job.get("running") and saver.job["id"] == b["id"])]})(unfinished.making()))
             elif self.path == "/api/now":
                 self.api(now)
             elif re.fullmatch(r"/api/page/\d{1,5}", self.path):
@@ -762,6 +852,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     server.busy, server.seen, server.saver, server.learner = 0, time.monotonic(), saver, learner
+    threading.Thread(target=card.lend, args=(preview.lock, lambda: bool(preview.waiting), preview.drop), daemon=True).start()
     server.installer, server.restart, server.failed, server.open = installer, False, "", open_any
     return server, token
 
@@ -779,7 +870,43 @@ def window(url: str):
 
 
 def main(files: list[str] = (), view: str = "listen"):
-    """The window, open at `view`; `files` (from "Open with" in a file manager) are read right away."""
+    """The window, open at `view`; `files` (from "Open with" in a file manager) are read right away.
+    A graphics driver that crashes takes its whole program down. So the server is a process of its own, and this one
+    starts it again under the same address."""
+    if "READ4U_PAGE" in os.environ:
+        return serve(files, view)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    token = secrets.token_urlsafe(24)
+    env, run = {**os.environ, "READ4U_PAGE": f"{port}:{token}"}, [sys.executable, "-m", "read4u.cli", "setup"]
+    proc = subprocess.Popen([*run, *files], env=env)
+    signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
+
+    def show():
+        for _ in range(600):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                return window(f"http://127.0.0.1:{port}/#{token}/{view}")
+            except OSError:  # not up yet
+                time.sleep(.1)
+    threading.Thread(target=show, daemon=True).start()
+    while True:
+        start = time.monotonic()
+        try:
+            code = proc.wait()
+        except KeyboardInterrupt:
+            proc.wait()
+            return
+        crashed = code < 0 and -code not in (1, 2, 15) or code > 255  # 1, 2, 15: someone ended it; Windows has large numbers
+        if not crashed or time.monotonic() - start < 5:
+            sys.exit(code)
+        proc = subprocess.Popen(run, env={**env, "READ4U_CRASHED": "1"})
+
+
+def serve(files: list[str], view: str):
+    """The window's server."""
+    keep_log()
     port, _, token = os.environ.pop("READ4U_PAGE", "0:").partition(":")
     server, token = make_server(int(port), token)
 
@@ -796,6 +923,8 @@ def main(files: list[str] = (), view: str = "listen"):
             server.open({"text": files[0]})
         except (Exception, SystemExit) as e:  # the page shows it
             server.failed = str(e).removeprefix("r4u: ") or type(e).__name__
+    if os.environ.pop("READ4U_CRASHED", None):
+        server.failed = "The voice crashed and Read4U started again. Please try once more."
     if files:
         threading.Thread(target=open_file, daemon=True).start()
     # after "#", so the token never reaches a server log or a referrer
