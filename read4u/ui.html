@@ -48,6 +48,8 @@
   .now { position: sticky; top: 0; background: var(--card); padding: .5rem 0; z-index: 1; }  /* stays in sight down the list */
   .presets b { display: block; } .presets .on { box-shadow: inset .4rem 0 var(--accent); padding-left: 1rem; } .presets .on button:disabled { opacity: 1; color: var(--accent); }
   .tune { flex: 1 1 100%; } .tune .grid { margin-bottom: .5rem; } .tune small { display: block; font-weight: 400; }
+  #page { position: relative; width: fit-content; margin: 0 auto 1rem; } #page img { display: block; max-width: 100%; max-height: 75vh; border-radius: var(--control); }
+  #bubble { position: absolute; outline: 4px solid var(--accent); outline-offset: 5px; border-radius: 8px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent); }
   [hidden], .away { display: none !important; }
 </style>
 </head>
@@ -63,6 +65,7 @@
   <section aria-labelledby="h-now" data-view="listen" id="now" hidden>
     <h2 id="h-now">Reading now</h2>
     <p class="dim" id="now-title"></p>
+    <div id="page" hidden><img id="page-img" alt="The page being read"><div id="bubble"></div></div>
     <p id="line"></p>
     <div class="big">
       <button type="button" id="pause" class="main">Pause</button>
@@ -80,13 +83,16 @@
     <h2 id="h-listen">What do you want to hear?</h2>
     <div class="big">
       <button type="button" class="main" id="open">Open a book or file</button>
+      <button type="button" id="open-comic">Read a comic or manga</button>
       <button type="button" data-what="sel">Read the marked text</button>
       <button type="button" data-what="clip">Read the copied text</button>
       <button type="button" data-screen="look" hidden>Point at text on the screen</button>
       <button type="button" data-screen="box" hidden>Draw a box around text</button>
       <button type="button" data-screen="watch" hidden>Auto read in a game: on or off</button>
+      <button type="button" data-screen="comic" hidden>Read the comic on the screen</button>
       <button type="button" data-show="voices" id="my-voice">Change the voice</button>
-      <input type="file" id="open-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md" hidden>
+      <input type="file" id="open-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md,.cbz,.cbr,.cb7,.cbt" hidden>
+      <input type="file" id="comic-file" accept=".cbz,.cbr,.cb7,.cbt,.pdf,.jpg,.jpeg,.png,.webp" hidden>
     </div>
     <form id="type">
       <label>Or put text or a web link here <textarea id="type-text" rows="3"></textarea></label>
@@ -215,6 +221,11 @@
       <label class="check"><input type="checkbox" data-skip="urls"> Web addresses</label>
       <label class="check"><input type="checkbox" data-skip="brackets"> Everything in brackets</label>
     </fieldset>
+    <fieldset><legend>Comics and manga</legend>
+      <label>Read the pages <select id="comic_order"><option value="auto">Find out by itself</option><option value="left">From the left, like most comics</option>
+        <option value="right">From the right, like manga</option></select></label>
+      <label class="check"><input type="checkbox" id="effects"> Moods and sound effects</label>
+    </fieldset>
     <p class="msg" id="reading-msg" role="status"></p>
   </section>
 
@@ -237,7 +248,7 @@
     <p class="dim">Makes an MP3 in your music folder. Long books take a while; you can close this page meanwhile. You can also stop, or turn the computer off, and go on later.</p>
     <form id="saving">
       <label>Text <textarea id="save-text" rows="3"></textarea></label>
-      <label>Or a file (PDF, EPUB, Word, HTML, text) <input type="file" id="save-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md"></label>
+      <label>Or a file (PDF, EPUB, Word, HTML, text, comic) <input type="file" id="save-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md,.cbz,.cbr,.cb7,.cbt"></label>
       <div class="pick" id="save-pick"><label>Voice <select id="save-voice"></select></label></div>
       <div class="row"><button class="main" id="save-go">Save as MP3</button><button type="button" id="save-stop" hidden>Stop for now</button></div>
       <progress id="save-bar" hidden aria-label="How far it is"></progress>
@@ -305,7 +316,7 @@ const $ = id => document.getElementById(id);
 const [token, view] = location.hash.slice(1).split("/");
 const ENGINES = { voxcpm: "VoxCPM2 (best match)", pocket: "Pocket TTS (fast)", chatterbox: "Chatterbox", qwen: "Qwen3-TTS" };
 const LANG = { en: "English", de: "German", es: "Spanish", fr: "French", it: "Italian", pt: "Portuguese", hi: "Hindi", ja: "Japanese", zh: "Chinese" };
-const READING = ["speed", "caption", "text_size", "font", "focus"];
+const READING = ["speed", "caption", "text_size", "font", "focus", "comic_order", "effects"];
 const TOO_BIG = "That file is too big. It can be up to 200 MB.";
 let S, wav = null, stopRecording = null, busy = false;
 
@@ -774,19 +785,22 @@ async function listen(req, msg = "listen-msg") {
     await watchNow();
   } catch (e) { say(msg, e.message, true); }
 }
-$("open").onclick = () => $("open-file").click();
-$("open-file").onchange = async () => {
-  const f = $("open-file").files[0];
-  if (!f) return;
-  if (f.size > 200e6) return say("listen-msg", TOO_BIG, true);
-  await listen({ name: f.name, data: await base64(f) }); $("open-file").value = "";
-};
+for (const [button, input, comic] of [["open", "open-file", false], ["open-comic", "comic-file", true]]) {
+  $(button).onclick = () => $(input).click();
+  $(input).onchange = async () => {
+    const f = $(input).files[0];
+    if (!f) return;
+    if (f.size > 200e6) return say("listen-msg", TOO_BIG, true);
+    await listen({ name: f.name, data: await base64(f), comic }); $(input).value = "";
+  };
+}
 $("type").onsubmit = ev => { ev.preventDefault(); if ($("type-text").value.trim()) listen({ text: $("type-text").value }); else say("listen-msg", "Put some text or a link in the box first.", true); };
 document.querySelectorAll("[data-what]").forEach(b => b.onclick = () => listen({ what: b.dataset.what }));
 $("over").onclick = () => listen({ ...last, start_over: true });
 document.querySelectorAll("[data-screen]").forEach(b => b.onclick = () => {
   say("listen-msg", b.dataset.screen === "watch"
     ? "Now go to your game. In 4 seconds, draw a box where its text appears. Then just play: new text is read by itself. Press this button again to turn it off."
+    : b.dataset.screen === "comic" ? "Now bring the comic to the front. In 4 seconds it reads the page. Press Esc to stop."
     : "Now bring the text to the front. It starts in 4 seconds. Press Esc to leave it.");
   setTimeout(() => api("screen", { cmd: b.dataset.screen }).then(() => b.dataset.screen === "watch" || say("listen-msg", "")).catch(e => say("listen-msg", e.message, true)), 4000);
 });
@@ -795,9 +809,23 @@ $("use-cpu").onclick = async () => {
   catch (e) { say("listen-msg", e.message, true); }
 };
 
+let page = null;  // the page of the comic that is shown
+async function showPage() {
+  const [n, i] = now.comic ? now.at : [];
+  $("page").hidden = n === undefined;
+  if (n === undefined) return page = null;
+  if (page?.id !== now.key + n) {
+    page = { id: now.key + n, ...await api("page/" + n) };
+    $("page-img").src = page.picture;
+  }
+  const b = page.bubbles?.[i];
+  $("bubble").hidden = !b;
+  if (b) ["left", "top", "width", "height"].forEach((k, j) => $("bubble").style[k] = 100 * b[j] / (j % 2 ? page.h : page.w) + "%");
+}
 async function watchNow() {
   now = await api("now");
   $("now").hidden = !now.speaking;
+  showPage().catch(() => { page = null; });
   if (now.speaking) {
     $("now-title").textContent = [now.title, now.n > 1 ? `Sentence ${now.i + 1} of ${now.n}` : ""].filter(Boolean).join(" · ");
     $("pause").textContent = now.paused ? "Go on" : "Pause";

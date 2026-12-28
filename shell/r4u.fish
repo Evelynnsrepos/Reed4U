@@ -30,6 +30,8 @@ complete -c r4u -n __fish_use_subcommand -a voices -d 'Hear every voice and choo
 complete -c r4u -n __fish_use_subcommand -a look -d 'Hover to read: point at text, click'
 complete -c r4u -n __fish_use_subcommand -a box -d 'Draw a box on the screen and hear the text in it'
 complete -c r4u -n __fish_use_subcommand -a watch -d 'Auto read for games: read new text in a drawn box; again: off'
+complete -c r4u -n __fish_use_subcommand -a comic -d 'Read a comic or manga: a file, or the one on the screen'
+complete -c r4u -n '__fish_seen_subcommand_from comic' -F
 complete -c r4u -n __fish_use_subcommand -a use -d 'Switch voice now (no name: list)'
 complete -c r4u -n __fish_use_subcommand -a device -d 'Run voices on auto, gpu or cpu'
 complete -c r4u -n '__fish_seen_subcommand_from device' -a 'auto gpu cpu'

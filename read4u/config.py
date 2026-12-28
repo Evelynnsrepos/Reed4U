@@ -8,6 +8,8 @@
     font = "OpenDyslexic"    # in that strip; empty: the theme's font
     focus = false            # hover to read: darken everything but the line being read
     skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
+    comic_order = "auto"     # comics: read from the left, from the right (manga), or auto: black and white is manga
+    effects = true           # comics: moods and sound effects
     quality = "auto"         # auto (hotkey balanced, audiobooks best), best, balanced or fast; `r4u quality fast`
     threads = 0              # processor threads for the voices; 0: as many as the voice wants
     gpu_limit = 100          # percent of the graphics card that books may use, 10 to 100; `r4u gpu 50` keeps the PC usable
@@ -72,6 +74,7 @@ SETTINGS = {  # what only some engines have, under the engine's own names. steps
 }
 DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0, "gpu_limit": 100,
            "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [], "advanced": False,
+           "comic_order": "auto", "effects": True,
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
                       "pocket-de": {"engine": "pocket", "lang": "de"}},
            "say": {}, "tune": {}, "presets": {},

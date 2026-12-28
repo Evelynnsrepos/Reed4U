@@ -8,6 +8,7 @@ import Quickshell.Wayland
 // reads it on click (shift+click: from there to the end), marking the sentence and the word being read.
 // Dragging draws a box, like a screenshot of an area, and reads the text in it. R4U_BOX (`r4u box`): only that,
 // and it closes once that is read. R4U_WATCH (`r4u watch`): the box is only drawn here, watch.py reads it.
+// R4U_COMIC (`r4u comic`): the speech bubbles of a comic instead of paragraphs, read from the first one on right away.
 // While it reads: space pauses, the arrows skip, a click elsewhere reads that. Esc stops and closes,
 // right click closes and lets it read on.
 // Each monitor is photographed (`grim`) just before its window shows, into the folder R4U_SHOT.
@@ -23,10 +24,16 @@ ShellRoot {
         return alpha === undefined ? v : Qt.rgba(v.r, v.g, v.b, alpha);
     }
     readonly property bool box: !!Quickshell.env("R4U_BOX")
+    readonly property bool comic: !!Quickshell.env("R4U_COMIC")
     readonly property bool watch: !!Quickshell.env("R4U_WATCH")
     property var found: ({})  // monitor -> its paragraphs, once it was looked through
     readonly property bool ready: box || Quickshell.screens.every(s => found[s.name])
     readonly property bool empty: Object.values(found).every(p => !p.length)
+    onReadyChanged: if (ready && comic && !reading) {
+        const on = Object.keys(found).sort((a, b) => found[b].length - found[a].length)[0];
+        if (on && found[on].length) read(on, 0, true);
+    }
+    property bool offline: false  // comics: the part that finds the bubbles is not here yet
     property bool drawing: false
     property int blind: 0  // monitors that could not be photographed
     onBlindChanged: if (blind >= Quickshell.screens.length) Qt.quit()
@@ -73,7 +80,7 @@ ShellRoot {
             if (running) return;  // another one was picked
             root.missed = root.places.length === 0;
             root.st = ({});
-            if (root.box && !root.missed) Qt.quit();
+            if ((root.box || root.comic) && !root.missed) Qt.quit();
         }
     }
     Timer {  // left open and forgotten
@@ -82,7 +89,7 @@ ShellRoot {
         onTriggered: Qt.quit()
     }
 
-    Timer { running: root.ready && !root.box && root.empty && !root.reading && !root.drawing; interval: 2500; onTriggered: Qt.quit() }
+    Timer { running: root.ready && !root.box && root.empty && !root.reading && !root.drawing; interval: root.offline ? 9000 : 2500; onTriggered: Qt.quit() }
 
     Variants {  // a window on every monitor
         model: Quickshell.screens
@@ -110,8 +117,9 @@ ShellRoot {
                 id: ocr
                 command: ["r4u", "look", "--ocr", root.shotOf(win.name)]
                 stdout: StdioCollector { id: seen }
-                onExited: {
+                onExited: code => {
                     let paras = [];
+                    root.offline = root.comic && code !== 0;
                     try { paras = JSON.parse(seen.text); } catch (e) {}
                     root.look(win.name, paras);
                 }
@@ -303,9 +311,11 @@ ShellRoot {
                             : root.missed ? "No text in there · draw another box · Esc"
                             : root.watch ? "Draw a box where the game shows its text · Esc"
                             : root.box ? "Draw a box around the text · Esc"
+                            : !root.found[win.name] && root.comic ? "Finding the speech bubbles…"
                             : !root.found[win.name] ? "Finding the text… or draw a box around it"
                             : win.paras.length ? "Click reads · shift+click reads on · drag draws a box · Esc"
-                            : "No text found here"
+                            : root.offline ? "The first comic needs the internet, to get what finds the bubbles"
+                            : root.comic ? "No speech bubbles found here" : "No text found here"
                     }
                 }
 
@@ -333,7 +343,7 @@ ShellRoot {
                             return Qt.quit();
                         }
                         if (win.drawing) root.readBox(win.name, win.sel.x * win.k, win.sel.y * win.k, win.sel.width * win.k, win.sel.height * win.k);
-                        else if (win.hit >= 0) root.read(win.name, win.hit, !!(mouse.modifiers & Qt.ShiftModifier));
+                        else if (win.hit >= 0) root.read(win.name, win.hit, root.comic || !!(mouse.modifiers & Qt.ShiftModifier));
                         win.drawing = false;
                     }
                 }
