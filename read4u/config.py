@@ -165,7 +165,12 @@ def settings(label: str, cfg: dict) -> dict:
     engine = own.get("engine") or label.partition(":")[0]
     if "multilingual" in (own.get("variant"), label.partition(":")[2]):
         engine += " multilingual"
-    return TUNE | SETTINGS.get(engine, {})
+    lively, clip = {}, preset(label, cfg)
+    if clip.startswith("voxcpm:"):
+        from . import ui  # slow to load, and the hotkey's voices don't need it
+        if any(ui.sample(clip, lang, "lively").exists() for lang in ui.LIVELY):
+            lively = {"lively": (0, 1, 1)}
+    return TUNE | lively | SETTINGS.get(engine, {})
 
 
 def fits(name: str, value, allowed: dict) -> bool:
@@ -207,6 +212,8 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en", quality: str | N
             from . import ui
             if (clip := ui.sample(name, lang)).exists():  # a description alone gives each sentence a slightly different speaker
                 v = {"engine": engine, "ref": str(clip), "ref_text": ui.intro(name, lang)}
+            if (clip := ui.sample(name, lang, "lively")).exists():
+                v |= {"lively_ref": str(clip), "lively_text": ui.LIVELY[lang]}
     elif name in cfg["voices"]:
         v = dict(cfg["voices"][name])
         own = {k: v.pop(k) for k in list(v) if isinstance(v[k], dict)}  # a clip per language

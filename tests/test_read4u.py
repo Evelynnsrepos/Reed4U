@@ -1574,7 +1574,7 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     call, _ = setup_page
     monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
     monkeypatch.setattr(ui, "cloners", lambda: [])
-    monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
+    monkeypatch.setattr(ui, "sample", lambda label, lang, kind="": tmp_path / f"{lang}-{label.split(':')[1]}{kind}.mp3")
     from read4u.engines import wav_bytes
     import numpy as np
     (tmp_path / "en-bf_emma.mp3").write_bytes(wav_bytes(np.ones(777, np.float32) * .1, 8000))
@@ -1931,3 +1931,39 @@ def test_a_voice_can_be_freed_although_torch_keeps_an_error(monkeypatch):
     del voice
     engines.free()
     assert alive() is None
+
+
+def test_voxcpm_reads_lively_or_calm_and_no_sentence_like_the_last(setup_page, tmp_path, monkeypatch):
+    import numpy as np
+    import torch
+    from read4u import config, engines, ui
+    call, home = setup_page
+    calm, asleep = "voxcpm:a calm, warm woman", "voxcpm:a soft, quiet woman, for falling asleep"
+    lively = ui.sample(calm, "en", "lively")
+    assert lively.exists() and config.voice(calm)["lively_ref"] == str(lively) and config.voice(calm)["lively_text"] == ui.LIVELY["en"]
+    assert "lively" in config.settings("voxcpm", config.load())  # the plain one is that preset
+    assert "lively" not in config.settings(asleep, config.load()) and "lively_ref" not in config.voice(asleep)
+    assert call("/api/tune", {"label": calm, "tune": {"lively": 0}})[0] == 200 and config.voice(calm)["tune"] == {"lively": 0}
+
+    said = []
+
+    class Model:
+        tts_model = type("Tts", (), {"sample_rate": 48000})
+
+        def generate(self, text, prompt_wav_path=None, prompt_text=None, **kw):
+            said.append((prompt_wav_path, prompt_text, torch.initial_seed()))
+            return np.zeros(10, np.float32)
+    monkeypatch.setattr(engines.VoxCPMEngine, "_load", classmethod(lambda cls, *a: Model()))
+    monkeypatch.delenv("READ4U_ENGINE", raising=False)
+
+    def read(**opts):
+        said.clear()
+        engine = engines.load("voxcpm", **opts)
+        for sentence in ("One.", "Two.", "One."):
+            engine.synth(sentence)
+        return [clip for *clip, _ in said], [seed for *_, seed in said]
+    clips = {"ref": "calm.mp3", "ref_text": "Calm.", "lively_ref": "lively.mp3", "lively_text": "Lively!"}
+    used, seeds = read(**clips)
+    assert used == [["lively.mp3", "Lively!"]] * 3 and seeds[0] == seeds[2] != seeds[1]  # the same sentence can be made again alike
+    assert read(**clips, tune={"lively": 0})[0] == [["calm.mp3", "Calm."]] * 3
+    assert read(style="calm")[1] == [42] * 3  # without a clip, one seed keeps the voice

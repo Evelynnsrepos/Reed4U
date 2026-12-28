@@ -180,7 +180,8 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 
 - **Listen:** open a book or file, read marked or copied text, or paste a link. Big buttons pause, repeat and skip.
 - **Voices:** clone your voice in three steps and choose who reads. **Adjust** changes how one voice sounds: a
-  few settings in simple mode, all that voice has in advanced mode. If cloning needs a big download, a button gets it.
+  few settings in simple mode, all that voice has in advanced mode. The book voices Clara and Arthur read
+  lively like a storyteller; **Liveliness** makes them calm. If cloning needs a big download, a button gets it.
 - **Settings:** speed, text size, letters for dyslexia, colors and more.
 
 Every part has a **Read this to me** button. You can also right-click a PDF, EPUB or Word file and open it with
