@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import weakref
 
@@ -258,6 +259,17 @@ def test_extract_pdf_chapters_from_outline(tmp_path):
     assert [c["title"] for c in book["chapters"]] == ["Start", "One", "Two"]
     assert book["chapters"][1]["sentences"] == ["Chapter one starts.", "It goes on.", "", "More of chapter one."]
     assert "running head" not in out and book["lang"] == "en"
+
+
+def test_chapters_below_a_title_that_spans_the_book(monkeypatch):
+    from read4u import sources
+    outline = [[1, "Cover", 1], [1, "THE NOVEL", 2], [2, "Part One", 2], [3, "Dawn", 3], [3, "Noon", 5], [2, "Part Two", 7],
+               [3, "Dusk", 8], [1, "Afterword", 9], [2, "Thanks", 10]]
+    names = lambda size: [t for t, _ in sources._openings(outline, ["x" * size] * 10)]
+    assert names(1000) == ["Cover", "THE NOVEL", "Afterword"]
+    assert names(10000) == ["Cover", "THE NOVEL", "Part One", "Part Two", "Afterword"]
+    assert names(20000) == ["Cover", "THE NOVEL", "Part One", "Dawn", "Noon", "Part Two", "Afterword"]
+    assert sources._openings([], ["x"]) == []
 
 
 def _novel(path, outline):
@@ -1096,7 +1108,7 @@ def test_setup_page_stops_and_goes_on(setup_page, tmp_path, monkeypatch):
                 return j
             time.sleep(.02)
         raise AssertionError(j)
-    unfinished = lambda: json.loads(call("/api/unfinished")[1])
+    unfinished = lambda: json.loads(call("/api/unfinished")[1])["unfinished"]
     text = " ".join(f"This is sentence number {i} of the book." for i in range(60))
     assert call("/api/save", {"text": text})[0] == 200
     job(lambda j: j["done"] > 5)
@@ -1371,6 +1383,8 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
     class LM:
         def setup_cache(self, batch, length, device, dtype):
             caches.append(length)
+            whole = torch.zeros(1, 2, length, 4)
+            self.kv_cache = types.SimpleNamespace(current_length=0, get_layer_cache=lambda i: (whole, whole))
 
     class TTS:
         sample_rate, device = 48000, "cpu"
@@ -1399,6 +1413,10 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
         engine.synth("One."), engine.synth("Two.")
     assert len(encoded) == 1 and caches == [2048] * 2  # one model for all of them
     assert steps == [10, 10, 5, 5, 12, 12]
+    cache = engine.model.tts_model.base_lm.kv_cache
+    for length, seen in ((1, 256), (256, 256), (257, 512), (2048, 2048)):
+        cache.current_length = length
+        assert [x.shape[2] for x in cache.get_layer_cache(0)] == [seen, seen]
     old = weakref.ref(engine.model.tts_model)
     engine = None
     engines.load("voxcpm", model="another")
@@ -1533,6 +1551,27 @@ def test_a_button_adds_cloning(setup_page, tmp_path, monkeypatch):
     it.start({"part": "clone"})
     _wait(lambda _: done)
     assert it.job == {"ready": True} and (home / "extras").read_text() == "ja voxcpm rocm\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux packages")
+def test_start_script_adds_the_chosen_parts(tmp_path):
+    from pathlib import Path
+    start = Path(__file__).parents[1] / "shell" / "start.sh"
+    run, uv = tmp_path / "r4u", tmp_path / "uv"
+    run.write_text(f'#!/bin/bash\nset -euo pipefail\nREAD4U_SOURCE=/here\n. "{start}"\n')
+    uv.write_text('#!/bin/sh\necho "$READ4U_RUN $*"\n')
+    for f in (run, uv):
+        f.chmod(0o755)
+    (tmp_path / "read4u").mkdir()
+
+    def said(extras):
+        (tmp_path / "read4u" / "extras").write_text(extras)
+        env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
+        return subprocess.run([run, "sel", "a b"], env=env, capture_output=True, text=True, check=True).stdout.splitlines()[-1]
+    base = f"{run} run --quiet --frozen --no-dev --python 3.12"
+    assert said("") == f"{base} --extra pocket --project /here r4u sel a b"
+    assert said("voxcpm rocm\n") == f"{base} --extra pocket --extra voxcpm --extra rocm --project /here r4u sel a b"
+    assert said("voxcpm\nchatterbox\n") == f"{base} --extra voxcpm --extra chatterbox --project /here r4u sel a b"  # not together with pocket
 
 
 def test_parts_without_nix_come_from_uv(monkeypatch):
@@ -2101,3 +2140,156 @@ def test_bubbles_that_touch_stay_apart():
     one, other = comic._parted(a, [8, 20, 392, 40], [left, right])
     assert 178 < one[2] == other[0] < 216
     assert comic._parted(a, [8, 20, 180, 40], [left, right]) == [[8, 20, 180, 40]]
+
+
+@pytest.fixture
+def one_big_voice(tmp_path, monkeypatch):
+    """As if the silent voice filled a graphics card."""
+    from read4u import card, engines
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("READ4U_ENGINE", "silent")
+    monkeypatch.setattr(card, "needs", lambda *a: True)
+    yield card
+    engines.free()
+    card.leave()
+
+
+CARD_HOLDER = """
+import sys, time
+from read4u import card, cli, engines
+card.needs = lambda *a: True
+synth = engines.SilentEngine.synth
+engines.SilentEngine.synth = lambda self, s: time.sleep(.02) or synth(self, s)
+cli.main(["synth", "--raw", "--lang", "en", "--studio", "--title", "A chapter", "--timing"])
+"""
+
+
+def test_a_book_steps_aside_for_a_voice_someone_wants_to_hear(one_big_voice, tmp_path):
+    from read4u import engines, unfinished
+    text = " ".join(f"This is sentence number {i} of the book." for i in range(300))
+    proc = subprocess.Popen([sys.executable, "-c", CARD_HOLDER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    done = lambda: next((b["done"] for b in unfinished.making()), 0)
+    got = {}
+    threading.Thread(target=lambda: got.update(zip(("out", "err"), proc.communicate(text.encode()))), daemon=True).start()
+    assert _wait(lambda _: done() > 10, 60)
+    [book] = unfinished.making()
+    assert book["title"] == "A chapter" and book["total"] == 303 and book["left"] is not None and not book["waiting"]
+    voice = engines.load("silent")  # waits until the book let go
+    assert one_big_voice.held()
+    assert _wait(lambda _: unfinished.making()[0]["waiting"], 10)
+    at = done()
+    time.sleep(1)
+    assert done() == at and proc.poll() is None
+    del voice
+    engines.free()
+    assert not one_big_voice.held()
+    assert _wait(lambda _: "out" in got, 60)
+    lines = [json.loads(x) for x in got["err"].decode().splitlines() if x.startswith("{")]
+    assert [x["i"] for x in lines] == list(range(1, 302)) and lines[-1]["n"] == 303 and lines[-1]["left"] is not None
+    assert unfinished.making() == []
+
+
+def test_a_killed_book_is_not_being_made(one_big_voice):
+    from read4u import unfinished
+    proc = subprocess.Popen([sys.executable, "-c", CARD_HOLDER], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc.stdin.write(b"This is a sentence. " * 2000)
+    proc.stdin.close()
+    assert _wait(lambda _: unfinished.making(), 60)
+    assert not one_big_voice.take("book")
+    proc.kill()
+    proc.wait()
+    assert unfinished.making() == [] and one_big_voice.take("book")
+
+
+def test_an_idle_voice_makes_room(one_big_voice, monkeypatch):
+    from read4u import engines
+    loaded, lock, busy = [engines.load("silent")], threading.Lock(), [True]
+    threading.Thread(target=one_big_voice.lend, args=(lock, lambda: busy[0], loaded.clear), daemon=True).start()
+    wants = one_big_voice._file("card-wanted-live")
+    wants.touch()
+    time.sleep(1.2)
+    assert loaded and one_big_voice.held()  # it is speaking
+    busy[0] = False
+    wants.touch()
+    assert _wait(lambda _: not loaded and not one_big_voice.held(), 5)
+
+
+def test_the_window_gives_an_idle_voice_back(setup_page, one_big_voice):
+    call, _ = setup_page
+    assert call("/api/preview", {"label": "kokoro:bf_emma", "lang": "en", "text": "Hi."})[0] == 200 and one_big_voice.held()
+    one_big_voice._file("card-wanted-live").touch()
+    assert _wait(lambda _: not one_big_voice.held(), 5)
+
+
+def test_a_voice_that_fails_to_load_leaves_the_card(one_big_voice, monkeypatch):
+    from read4u import engines
+    monkeypatch.setattr(engines.SilentEngine, "__init__", lambda self, **_: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        engines.load("silent")
+    assert not one_big_voice.held()
+
+
+def test_play_does_not_wait_for_the_whole_book(setup_page, tmp_path, monkeypatch):
+    from read4u import engines, ui
+    call, _ = setup_page
+    monkeypatch.setattr(ui, "music", lambda: tmp_path / "Music")
+    synth = engines.SilentEngine.synth
+    monkeypatch.setattr(engines.SilentEngine, "synth", lambda self, s: time.sleep(.05) or synth(self, s))
+    job = lambda: json.loads(call("/api/job")[1])
+    call("/api/save", {"text": " ".join(f"This is sentence number {i} of the book." for i in range(200))})
+    assert _wait(lambda _: job()["done"] > 7, 20)
+    assert job()["left"] is not None
+    assert call("/api/preview", {"label": "kokoro:bf_emma", "lang": "en", "text": "Hi."})[1][:4] == b"RIFF"
+    assert job()["running"] and job()["done"] < 150
+    assert _wait(lambda _: not job()["running"], 60)
+    assert "error" not in job() and os.path.getsize(job()["path"]) > 100
+
+
+def test_the_window_survives_a_crash(tmp_path):
+    """A graphics driver takes the whole program down. The same address answers again, and a log says why."""
+    import signal
+    import urllib.request
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path), "READ4U_ENGINE": "silent",
+           "PATH": str(tmp_path), "BROWSER": "/bin/true"}
+    env.pop("READ4U_PAGE", None)
+    proc = subprocess.Popen([sys.executable, "-m", "read4u.cli", "setup"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        url, token = proc.stdout.readline().split()[1].split("/listen")[0].split("#")
+
+        def now():
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url + "api/now", headers={"X-Token": token})) as r:
+                    return json.loads(r.read())["current"]
+            except OSError:
+                return None
+        assert _wait(lambda _: now() == "", 20)
+        [child] = [int(p) for p in open(f"/proc/{proc.pid}/task/{proc.pid}/children").read().split()][-1:]
+        time.sleep(5)
+        os.kill(child, signal.SIGABRT)
+        assert _wait(lambda _: "crashed" in (now() or ""), 30)
+        assert "Fatal Python error: Aborted" in (tmp_path / "read4u" / "log.txt").read_text()
+        assert oct((tmp_path / "read4u" / "log.txt").stat().st_mode & 0o777) == "0o600"
+    finally:
+        proc.terminate()
+        assert proc.wait(10) is not None
+
+
+def test_trained_weights_become_part_of_the_model():
+    import torch
+    from read4u.engines import VoxCPMEngine
+
+    class Layer(torch.nn.Linear):  # what voxcpm's LoRALinear does
+        def __init__(self):
+            super().__init__(16, 8)
+            self.lora_A, self.lora_B = torch.nn.Parameter(torch.randn(4, 16)), torch.nn.Parameter(torch.randn(8, 4))
+            self.register_buffer("scaling", torch.tensor(.5))
+
+        def forward(self, x):
+            y = super().forward(x)
+            return y if self.lora_A is None else y + x @ self.lora_A.T @ self.lora_B.T * self.scaling
+    model = torch.nn.Sequential(Layer(), torch.nn.ReLU(), torch.nn.Linear(8, 3))
+    x = torch.randn(5, 16)
+    before = model(x)
+    VoxCPMEngine._merge(model)
+    assert model[0].lora_A is None and torch.allclose(model(x), before, atol=1e-5)

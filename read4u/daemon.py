@@ -1,5 +1,6 @@
 """read4ud: keeps the voice loaded and plays speech. The r4u CLI talks to it with one JSON line
 per request over 127.0.0.1; a random token in a user-only state file keeps other users out."""
+import faulthandler
 import json
 import os
 import queue
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, engines
+from . import card, config, engines
 from .textprep import HEADING, chapter, language
 
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
@@ -31,6 +32,26 @@ def state_file(shared: bool = False) -> Path:
     else:
         base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
     return (base / "read4u" if shared else config.home(base)) / "daemon.json"
+
+
+def keep_log():
+    """Without a terminal, errors go to log.txt next to daemon.json, also those of a driver that takes the program down."""
+    if sys.stderr and sys.stderr.isatty():
+        return
+    path = state_file().with_name("log.txt")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = path.exists() and path.stat().st_size > 1 << 20
+        log = os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if old else os.O_APPEND), 0o600), "a", buffering=1, encoding="utf-8", errors="replace")
+        print(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(sys.argv[:1])} {os.getpid()}", file=log)
+        if sys.stderr:
+            os.dup2(log.fileno(), sys.stderr.fileno())  # drivers write there directly
+        else:
+            sys.stderr = log
+        faulthandler.enable(log)
+        sys._read4u_log = log  # faulthandler needs it open
+    except (OSError, ValueError):
+        pass
 
 
 @dataclass
@@ -128,6 +149,7 @@ class Speaker:
 
     def _load(self, lang: str):
         v = config.voice(self._profile, lang=lang)
+        self._engines = {k: e for k, e in self._engines.items() if engines.beside(e, v)}
         return engines.load(v.pop("engine"), **v)
 
     def engine(self, lang: str):
@@ -142,6 +164,12 @@ class Speaker:
                     self._engines[lang] = self._load("en")
                     self._stand_ins.add(lang)
             return self._engines[lang]
+
+    def let_go(self):
+        """Another program needs the graphics card. The next reading loads the voice again."""
+        self._engines = {}
+        if self.doc:
+            self.doc.audio = {}
 
     @property
     def paused(self) -> bool:
@@ -456,6 +484,7 @@ def serve():
     if sys.platform == "linux":
         from . import mpris
         threading.Thread(target=mpris.run, args=(speaker,), daemon=True).start()
+    threading.Thread(target=card.lend, args=(speaker._synth_lock, lambda: speaker.speaking, speaker.let_go), daemon=True).start()
     try:
         server.serve_forever()
     finally:
@@ -463,4 +492,5 @@ def serve():
 
 
 if __name__ == "__main__":
+    keep_log()
     serve()

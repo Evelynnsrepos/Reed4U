@@ -119,6 +119,25 @@ def pdf_cover(path: str) -> tuple[str, bytes]:
         return author, page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("jpeg", jpg_quality=88)
 
 
+LONG = 60000  # characters, over an hour of reading
+
+
+def _openings(outline: list, text: list[str]) -> list[tuple[str, int]]:
+    """(title, page) of each chapter: the top level of the outline. Where one of those is LONG, such as the book's own
+    title or a "Part One" above all chapters, also what is listed below it."""
+    toc = [(lvl, t, max(1, pg)) for lvl, t, pg, *_ in outline if pg > 0]
+    kept = [i for i, (lvl, *_) in enumerate(toc) if lvl == 1]
+    for level in range(2, max((lvl for lvl, *_ in toc), default=0) + 1):
+        finer = []
+        for i, after in zip(kept, kept[1:] + [len(toc)]):
+            end = toc[after][2] if after < len(toc) else len(text) + 1
+            finer.append(i)
+            if sum(map(len, text[toc[i][2] - 1:end - 1])) > LONG:
+                finer += [n for n in range(i + 1, after) if toc[n][0] == level]
+        kept = finer
+    return [toc[i][1:] for i in kept]
+
+
 def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) -> tuple[str, list[dict]]:
     """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages, without the
     title page, contents and such. `pages`: "3" or "3-10", with everything on them."""
@@ -133,9 +152,9 @@ def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) 
         text = _pdf_pages(doc, path, first - 1, last)
         title = (doc.metadata or {}).get("title") or Path(path).stem
         outline = doc.get_toc()
-        toc = [(t, max(1, pg)) for lvl, t, pg in outline if lvl == 1 and pg > 0]
     if not pages:
         text = booktext.drop_front_pages(text, title, [t for _, t, _ in outline])
+    toc = _openings(outline, text)
     if pages:
         chapters = [{"title": "", "text": _joined(text[first - 1:last])}]
     elif toc:

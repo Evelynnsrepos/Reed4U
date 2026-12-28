@@ -1,0 +1,9 @@
+#!/bin/bash
+# r4u of the .deb, .rpm and Arch packages. Like the Nix package, the first start downloads the locked Python packages
+# (torch, kokoro) into ~/.cache/read4u; a newer Read4U package updates them on its first start.
+set -euo pipefail
+READ4U_SOURCE=/usr/lib/read4u
+export PATH="$PATH:$READ4U_SOURCE/bin"  # uv, for distros without it
+export READ4U_OPENDYSLEXIC=/usr/share/fonts/opentype/opendyslexic/OpenDyslexic-Regular.otf  # Debian's; no problem if missing
+. "$READ4U_SOURCE/shell/rx6000.sh"
+. "$READ4U_SOURCE/shell/start.sh"

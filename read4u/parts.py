@@ -1,7 +1,8 @@
 """Parts that are too big to come with Read4U (voice cloning, Japanese, Chinese), added by a button in the window.
 
-The Nix wrapper (it sets READ4U_RUN to itself) installs what READ4U_EXTRA and the file `extras` name. Elsewhere uv
-adds the packages to this Python environment, and in the Flatpak pip puts them next to its settings (see the manifest)."""
+The start script of the Nix, .deb, .rpm and Arch packages (shell/start.sh, it sets READ4U_RUN to itself) installs what
+READ4U_EXTRA and the file `extras` name. Elsewhere uv adds the packages to this Python environment, and in the Flatpak
+pip puts them next to its settings (see the manifest)."""
 import os
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ FLATPAK = Path("/.flatpak-info").exists()
 
 
 def chosen() -> Path:
-    """The extras picked in the window, for the Nix wrapper. One list for all apps: they share the environment."""
+    """The extras picked in the window, for shell/start.sh. One list for all apps: they share the environment."""
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "read4u" / "extras"
 
 
@@ -41,7 +42,7 @@ def available() -> dict:
     """{part: (extras, GB)} that can be added here."""
     if not (FLATPAK or os.environ.get("READ4U_RUN") or _uv()):
         return {}
-    # shortcut: only the Nix package can switch to AMD's torch. Elsewhere cloning uses the torch that is there: the
+    # shortcut: only shell/start.sh can switch to AMD's torch. Elsewhere cloning uses the torch that is there: the
     # processor in the Flatpak and on Windows. Add torch's CUDA index for them when someone needs it.
     clone = (["voxcpm", "rocm"], 17) if os.environ.get("READ4U_RUN") and _amd() else (["voxcpm"], 5)
     return {"clone": clone, "ja": (["ja"], 1), "zh": (["zh"], 1)}
