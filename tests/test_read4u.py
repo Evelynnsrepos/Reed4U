@@ -370,6 +370,19 @@ def test_synth_chapter_title_timing():
     assert synth("--title", "Chapter three") - synth() == 2 * (sum(int(24000 * t) for t in (LEAD_IN, AFTER_TITLE, TAIL)) - int(24000 * 1.2))
 
 
+def test_synth_says_when_each_sentence_starts():
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": "/nonexistent"}
+    run = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "synth", "--raw", "--lang", "en", "--title", "One", *a],
+                                    env=env, input=b"He left.\nShe stayed, for \xe2\x80\x9cnow\xe2\x80\x9d.\n", capture_output=True)
+    plain, timed = run(), run("--timing")
+    lines = [json.loads(line) for line in timed.stderr.decode().splitlines() if line.startswith("{")]
+    assert plain.stdout == timed.stdout and b'"at"' not in plain.stderr
+    assert [line["text"] for line in lines] == ["One", "He left.", "She stayed, for \u201cnow\u201d."]
+    from read4u.cli import AFTER_TITLE, LEAD_IN, TAIL
+    assert lines[0]["at"] == LEAD_IN and lines[1]["at"] > LEAD_IN + AFTER_TITLE
+    assert lines[1]["at"] < lines[2]["at"] < len(timed.stdout) / 48000 - TAIL
+
+
 def test_padded_decode_keeps_the_exact_output():
     import torch
     from read4u.engines import _padded

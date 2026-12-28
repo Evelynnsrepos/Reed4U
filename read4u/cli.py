@@ -54,6 +54,7 @@ USAGE = """usage:
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given; the same text again after a stop goes on there
+  r4u synth ... --timing  stderr also says when each sentence starts, one line of JSON each
   r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers;
                         --cover adds a PDF's author and cover
   r4u bench FILE|TEXT [--voices a,b] [--quality best,fast] [--out DIR]
@@ -249,9 +250,14 @@ def synth(args: list[str]):
 
     lines = narration([{"title": _opt(args, "--title") or "", "text": text}], lang)
     book = Book.of(config.voice(label, lang=lang), lines)
+    timing, at = "--timing" in args, 0  # samples written so far
     for i, (s, pause) in enumerate(lines):
+        if s and timing:  # on a line of its own, whatever a voice's progress bar left behind
+            print("\n" + json.dumps({"at": round(at / r, 3), "text": s}), file=sys.stderr, flush=True)
         pcm = book.say(engine, i, s, 100 if label == "live" else config.gpu_limit())
-        out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r)))
+        data = (pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r))
+        at += len(data) // 2
+        out.write(data)
         out.flush()
     book.forget()
 
