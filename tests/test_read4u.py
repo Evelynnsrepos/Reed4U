@@ -260,6 +260,17 @@ def test_extract_pdf_chapters_from_outline(tmp_path):
     assert "running head" not in out and book["lang"] == "en"
 
 
+def test_chapters_below_a_title_that_spans_the_book(monkeypatch):
+    from read4u import sources
+    outline = [[1, "Cover", 1], [1, "THE NOVEL", 2], [2, "Part One", 2], [3, "Dawn", 3], [3, "Noon", 5], [2, "Part Two", 7],
+               [3, "Dusk", 8], [1, "Afterword", 9], [2, "Thanks", 10]]
+    names = lambda size: [t for t, _ in sources._openings(outline, ["x" * size] * 10)]
+    assert names(1000) == ["Cover", "THE NOVEL", "Afterword"]
+    assert names(10000) == ["Cover", "THE NOVEL", "Part One", "Part Two", "Afterword"]
+    assert names(20000) == ["Cover", "THE NOVEL", "Part One", "Dawn", "Noon", "Part Two", "Afterword"]
+    assert sources._openings([], ["x"]) == []
+
+
 def _novel(path, outline):
     """A PDF like those from book sites: title, copyright and contents pages, running heads, and its source on every page."""
     import pymupdf
