@@ -249,7 +249,7 @@ def fast_voice(req: dict) -> dict:
     try:
         voice = {"engine": "pocket"}
         for lang, ref in refs.items():
-            voice[lang] = {"ref": str(folder / f"{lang}.wav")}
+            voice[lang] = {"ref": str(folder / f"{lang}.wav"), "lang": lang}  # Read4U 0.3.0 only finds the language here
             shutil.copyfile(Path(ref).expanduser(), voice[lang]["ref"])
         edit(lambda doc: _table(doc, "voices").update({new: voice}))
     except Exception:
