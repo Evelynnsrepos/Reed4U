@@ -12,18 +12,31 @@ from pathlib import Path
 
 from .daemon import state_file
 
-GRACE = 3  # seconds a text may be gone (a cursor over it, a misread) without being read again
+AGAIN = 120  # seconds a text has to be gone from the screen before it is read again
 EVERY = .4  # seconds between two looks
 END = tuple(".!?…。！？\"”")
 
 
 def _plain(text: str) -> str:
-    return "".join(c for c in text.lower() if c.isalnum())
+    """Without what changes while the text stays the same: numbers (a timer, a price) and I read as l."""
+    letters = "".join(c for c in text.lower() if c.isalnum()).replace("l", "i")
+    return "".join(c for c in letters if not c.isdigit()) or letters
 
 
 def _same(a: str, b: str) -> bool:
-    """The same text, give or take a few misread letters."""
-    return SequenceMatcher(None, _plain(a), _plain(b), autojunk=False).ratio() > .85
+    """The same text, give or take a few misread letters; one in a short word."""
+    a, b = _plain(a), _plain(b)
+    m, enough = SequenceMatcher(None, a, b, autojunk=False), .74 if max(len(a), len(b)) <= 8 else .85
+    return m.real_quick_ratio() > enough and m.quick_ratio() > enough and m.ratio() > enough
+
+
+def _part_of(text: str, heard: str) -> bool:
+    """A piece of what was heard: a paragraph is not cut in the same places each time."""
+    a, b = _plain(text), _plain(heard)
+    if not 10 <= len(a) < len(b):
+        return False
+    blocks = SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
+    return sum(m.size for m in blocks if m.size > 2) > .85 * len(a)
 
 
 def _goes_on(heard: str, text: str) -> str:
@@ -36,11 +49,6 @@ def _scrap(text: str) -> bool:
     """Patterns in the picture come out as a few letters or one small word; "No." is a real answer."""
     words = text.split()
     return text.isascii() and text[-1] not in END and (max(len(_plain(w)) for w in words) < 3 or len(words) == 1 and text.islower())
-
-
-def _overlap(p: dict, q: dict) -> bool:
-    return (p["x"] < q["x"] + q["w"] and q["x"] < p["x"] + p["w"]
-            and p["y"] < q["y"] + q["h"] and q["y"] < p["y"] + p["h"])
 
 
 class News:
@@ -60,25 +68,21 @@ class News:
         out, wait = [], True
         for s in self.said:
             wait = wait and any(_same(s["text"], p["text"]) or _goes_on(s["text"], p["text"]) for p in paras)
+        self.heard = [h for h in self.heard if now - h["seen"] < AGAIN]
         for p in paras:
-            text = p["text"]
-            part = next((h for h in self.heard if _goes_on(h["text"], text)), None)
-            known = part or next((h for h in self.heard if _same(h["text"], text)), None)
-            if known:
-                known["seen"] = now
-            if known and not part:
+            text = new = p["text"]
+            if part := max((h for h in self.heard if _goes_on(h["text"], text)), key=lambda h: len(h["text"]), default=None):
+                part["seen"], new = now, _goes_on(part["text"], text)
+            known = [h for h in self.heard if h is not part and (_same(h["text"], new) or _part_of(new, h["text"])
+                                                                 or _same(h["text"], text) and not _goes_on(h["text"], text))]
+            for h in known:
+                h["seen"] = now
+            if known or still[text] < (2 if text[-1] in END else 3):
                 continue
-            if still[text] < (2 if text[-1] in END else 3):
-                continue
-            out.append((_goes_on(part["text"], text) if part else text, {**p, "seen": now}))
-            if part:
-                self.heard.remove(part)
+            out.append((new, {**p, "seen": now}))
+            self.heard.append(out[-1][1])
         if out:
             self.said = [p for _, p in out]
-        # what was heard may be read again once something else was read in its place, or after a while; labels like
-        # a name or "Skip" come back with every line, so for them only the first counts
-        self.heard = [h for h in self.heard if h["seen"] == now or (now - h["seen"] < GRACE or len(h["text"].split()) < 3 and len(h["text"]) < 25)
-                      and not any(_overlap(h, p) for _, p in out)] + [p for _, p in out]
         return [text for text, _ in out], wait
 
 
