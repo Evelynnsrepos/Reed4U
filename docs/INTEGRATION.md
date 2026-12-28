@@ -21,12 +21,13 @@ An app offers both and remembers the choice:
 
 | Command | What it does |
 | --- | --- |
-| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `voices` (`[{label, engine, clone, preset}]`; `preset` names the preset that a standard voice is), `builtin` (more voice labels), `presets` (the same per language: `{en: [...], de: [...]}`), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
+| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `gpu_limit` (percent, 100 = no limit), `voices` (`[{label, engine, clone, preset}]`; `preset` names the preset that a standard voice is), `builtin` (more voice labels), `presets` (the same per language: `{en: [...], de: [...]}`), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
 | `r4u use` | Lists the hotkey voices, `* ` before the current one. |
 | `r4u use LABEL [--studio] [--lang de]` | Sets the hotkey (or, with `--studio`, audiobook) voice. Exit code 1 + message on stderr for an unknown voice. |
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
 | `r4u quality [auto\|best\|balanced\|fast]` | Lists or sets how much time voices may take. |
 | `r4u threads [N]` | Prints or sets how many processor threads voices may use, 0 to 256 (0 = automatic). |
+| `r4u gpu [N]` | Prints or sets how many percent of the time books may keep the graphics card busy, 10 to 100 (100 = no limit). Holds for `synth --studio`, `synth --voice` and `save`; one that is running follows from its next sentence on. Only when `r4u info` has `gpu_limit`: older versions read the word "gpu" aloud. |
 | `r4u setup [FILE]` | Opens the Read4U window: listening, cloning, voices, settings. A file is read right away. |
 | `r4u voices` | The same window, open where a person hears every voice and chooses one. Offer it as a button in your settings. Only when `r4u info` has `presets` and its voices have `preset`: older versions read the word "voices" aloud. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle`, `speaking: …` or, when the last reading failed, `error: …`. |
@@ -45,4 +46,4 @@ An app offers both and remembers the choice:
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
 `pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `next`,
-`back`, `speed`, `info`, `use`, `device`, `quality` and `threads` never do, so polling them is cheap.
+`back`, `speed`, `info`, `use`, `device`, `quality`, `threads` and `gpu` never do, so polling them is cheap.

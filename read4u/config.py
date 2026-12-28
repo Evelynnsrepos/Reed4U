@@ -10,6 +10,7 @@
     skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
     quality = "auto"         # auto (hotkey balanced, audiobooks best), best, balanced or fast; `r4u quality fast`
     threads = 0              # processor threads for the voices; 0: as many as the voice wants
+    gpu_limit = 100          # percent of the graphics card that books may use, 10 to 100; `r4u gpu 50` keeps the PC usable
     theme = "system"         # or material, marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
@@ -64,7 +65,7 @@ SETTINGS = {  # what only some engines have, under the engine's own names. steps
                                 "top_p": (.1, 1, 1), "min_p": (0, .5, .05), "repetition_penalty": (1, 3, 2)},
     "qwen": {"temperature": (.1, 1.5, .9), "top_p": (.1, 1, 1), "top_k": (1, 200, 50), "repetition_penalty": (1, 2, 1.05)},
 }
-DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0,
+DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0, "gpu_limit": 100,
            "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [], "advanced": False,
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
                       "pocket-de": {"engine": "pocket", "lang": "de"}},
@@ -122,6 +123,11 @@ def speed(cfg: dict | None = None) -> float:
         return min(max(float((cfg or load()).get("speed", 1)), .5), 4.0)
     except (TypeError, ValueError):
         return 1.0
+
+
+def gpu_limit(cfg: dict | None = None) -> int:
+    limit = (cfg or load())["gpu_limit"]
+    return limit if type(limit) is int and 10 <= limit <= 100 else 100
 
 
 def sayings(cfg: dict | None = None) -> dict[str, str]:
