@@ -1080,6 +1080,48 @@ def test_quality_and_threads_reach_the_voices(setup_page):
     assert (state["quality"], state["threads"]) == ("fast", 3)
 
 
+def test_books_leave_the_graphics_card_free(setup_page, monkeypatch, capsys):
+    import torch
+    from read4u import cli, config, engines, ui
+    call, home = setup_page
+    assert json.loads(call("/api/state")[1])["gpu_limit"] == 100
+    assert call("/api/reading", {"gpu_limit": 50})[0] == 200 and config.gpu_limit() == 50
+    for bad in (5, 101, "50", True):
+        assert call("/api/reading", {"gpu_limit": bad})[0] == 400
+    cli.main(["gpu", "25"])
+    cli.main(["gpu"])
+    assert capsys.readouterr().out == "25\n"
+    with pytest.raises(SystemExit):
+        cli.main(["gpu", "lots"])
+
+    now, slept, on_card = [0.0], [], [1]
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda: on_card[0])
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    monkeypatch.setattr(engines.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(engines.time, "sleep", slept.append)
+    step = torch.nn.Identity()
+
+    class Voice(engines.SilentEngine):
+        def steps(self):
+            return [step]
+
+        def synth(self, sentence):
+            for _ in range(2):
+                now[0] += .05
+                step(torch.zeros(1))
+            now[0] += 9  # not the card's work: the rest is never longer than a second
+            return super().synth(sentence)
+    engines.speak(Voice(), "Hello.", gpu_limit=25)
+    assert slept == [pytest.approx(.15), pytest.approx(.15), 1] and not step._forward_hooks
+    slept.clear()
+    engines.speak(Voice(), "Hello.")  # reading aloud
+    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "a.wav")
+    assert len(slept) == 3
+    on_card[0] = 0  # a voice on the processor
+    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "b.wav")
+    assert len(slept) == 3
+
+
 def test_bench_compares_quality_levels(tmp_path):
     env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
     bench = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "bench", "Hello.", "--voices", "kokoro",

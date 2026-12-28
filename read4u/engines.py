@@ -9,8 +9,9 @@ import json
 import os
 import re
 import sys
+import time
 import wave
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
 from weakref import WeakValueDictionary
@@ -97,7 +98,32 @@ def pause(engine, seconds: float) -> float:
     return seconds * getattr(engine, "tune", {}).get("pause", 1)
 
 
-def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
+@contextmanager
+def gently(engine, limit: int):
+    """Keep the graphics card busy at most `limit` percent of the time: after each piece of work it is free
+    for as long as that takes, so the desktop and games get their turn."""
+    torch = sys.modules.get("torch")
+    if limit >= 100 or not torch or not torch.cuda.memory_allocated():  # this voice isn't on the graphics card
+        yield
+        return
+    start = time.perf_counter()
+
+    def rest(*_):
+        nonlocal start
+        torch.cuda.synchronize()  # torch only queues the work; wait until it is done
+        # at most a second: a first sentence also waits for things that aren't the graphics card's work
+        time.sleep(min((time.perf_counter() - start) * (100 / limit - 1), 1))
+        start = time.perf_counter()
+    hooks = [part.register_forward_hook(rest) for part in engine.steps()]
+    try:
+        yield
+        rest()
+    finally:
+        for hook in hooks:
+            hook.remove()
+
+
+def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100) -> tuple[np.ndarray, list]:
     """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
     On top comes what you changed about this voice ([tune] in config.toml).
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
@@ -109,7 +135,9 @@ def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
         engine.tempo = own
     engine.words = []
     spoken, pieces = respell(sentence, config.sayings())
-    audio, rest = engine.synth(spoken), speed / own
+    with gently(engine, gpu_limit):
+        audio = engine.synth(spoken)
+    rest = speed / own
     if abs(rest / pitch - 1) >= .01:
         audio = stretch(audio, rest / pitch, engine.rate)
     if pitch != 1:
@@ -131,6 +159,10 @@ class Engine:
 
     def own(self, *names) -> dict:
         return {k: self.tune[k] for k in names if k in self.tune}
+
+    def steps(self) -> list:
+        """The part of the model that runs many times per sentence, where gently() can let go of the graphics card."""
+        return []
 
 
 def join(said: list[tuple[str, np.ndarray]], rate: int) -> np.ndarray:
@@ -284,6 +316,9 @@ class ChatterboxEngine(Engine):
             self.kw["audio_prompt_path"] = _path(ref)
         self.rate = self.model.sr
 
+    def steps(self) -> list:
+        return [self.model.t3.tfmr]
+
     def synth(self, sentence: str) -> np.ndarray:
         return _mono(self.model.generate(sentence, **self.kw, **self.own(
             "exaggeration", "cfg_weight", "temperature", "top_p", "min_p", "repetition_penalty", "top_k")))
@@ -347,6 +382,9 @@ class VoxCPMEngine(Engine):
         tts.build_prompt_cache = lru_cache(4)(tts.build_prompt_cache)  # else it encodes the clip for every sentence
         return model
 
+    def steps(self) -> list:
+        return [self.model.tts_model.feat_decoder.estimator]
+
     def pick(self, style: str | None):
         self.prefix = f"({style})" if style else ""
 
@@ -393,6 +431,9 @@ class QwenEngine(Engine):
         self.prompt = self.model.create_voice_clone_prompt(ref_audio=_path(ref), ref_text=ref_text)
         self.lang = lang
         self.rate = None
+
+    def steps(self) -> list:
+        return [self.model.model.talker.model]
 
     def synth(self, sentence: str) -> np.ndarray:
         wavs, self.rate = self.model.generate_voice_clone(
