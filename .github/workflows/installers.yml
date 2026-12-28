@@ -59,6 +59,18 @@ jobs:
           Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 10
           if (Test-Path "$app\venv") { exit 1 }
+      - name: Update the last release
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Read4U"
+          Invoke-WebRequest https://github.com/Evelynnsrepos/Reed4U/releases/latest/download/Read4U-Setup.exe -OutFile last.exe
+          Start-Process .\last.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $py = "$app\venv\Scripts\python.exe"
+          & "$app\uv.exe" pip install --python $py cowsay  # stands for a part added in the window; an update must keep it
+          Start-Process dist\Read4U-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          Get-Content $app\install.log -Tail 15
+          $now = & $py -I -c "import cowsay, read4u; print(read4u.__version__)"
+          if (!$now -or !(Select-String -Path pyproject.toml -SimpleMatch "version = `"$now`"" -Quiet)) { exit 1 }
 
   linux:
     runs-on: ubuntu-24.04

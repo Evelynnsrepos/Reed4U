@@ -5,7 +5,7 @@
 [Setup]
 AppId={{6D1B6C0E-52C5-4C0B-9C5E-6C5E8C7B2A41}
 AppName=Read4U
-AppVersion=0.2.0
+AppVersion=0.3.0
 AppPublisher=Evelynn
 AppPublisherURL=https://github.com/Evelynnsrepos/Reed4U
 DefaultDirName={localappdata}\Programs\Read4U
