@@ -148,6 +148,7 @@ def state() -> dict:
         "passages": PASSAGES,
         "config": str(config.path()),
         "app": config.app(),
+        "key": "flatpak run io.github.evelynnsrepos.Read4U sel" if parts.FLATPAK else "r4u sel",
         "theme": themes.resolve(cfg.get("theme")),
         "themes": list(themes.NAMES),
         "device": cfg.get("device", "auto"),

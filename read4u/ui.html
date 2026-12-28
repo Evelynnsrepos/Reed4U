@@ -354,7 +354,7 @@ function look(t) {  // the theme's colors become the page's CSS variables; light
 }
 async function refresh() {
   S = await api("state");
-  $("config").textContent = S.config;
+  $("config").textContent = S.config; keys();
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device; $("quality").value = S.quality; $("threads").value = S.threads;
   $("gpu_limit").value = S.gpu_limit;
@@ -968,8 +968,8 @@ $("add-clone").onclick = () => addPart("clone");
 $("orca").onchange = async () => {
   try { await api("orca", { on: $("orca").checked }); say("orca-msg", "Saved. Log out and in to finish."); } catch (e) { say("orca-msg", e.message, true); }
 };
-$("keys").textContent = navigator.platform.startsWith("Win") ? "Mark text in any app and press Windows, Shift and R. Press it again to stop."
-  : "A key can read the marked text in any app. Add one in the keyboard settings of your desktop, with the command: r4u sel";
+const keys = () => $("keys").textContent = navigator.platform.startsWith("Win") ? "Mark text in any app and press Windows, Shift and R. Press it again to stop."
+  : "A key can read the marked text in any app. Add one in the keyboard settings of your desktop, with the command: " + S.key;
 refresh().then(() => { $("lang").onchange(); watchParts(); watchLearn().catch(() => {}); return watchSave(); }).catch(e => { $("clone").hidden = true; $("page-msg").hidden = false; say("page-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
 $("theme").onchange = async () => {
