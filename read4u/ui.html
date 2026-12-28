@@ -500,6 +500,7 @@ const TUNE = {
   mix_with: ["Mix with another voice", 0, plain, "Against whispering, mix in a clear voice."], mix: ["How much of the other voice", .05, percent],
   bass: ["Bass", 1, signed], treble: ["Treble", 1, signed, "Lower takes away hiss and breath."],
   exaggeration: ["Emotion", .05, plain], temperature: ["Liveliness", .05, plain, "Higher is livelier, but less steady."],
+  lively: ["Liveliness", 1, v => v ? "lively" : "calm", "Lively suits stories, calm suits dry texts."],
   cfg: ["Closeness to the voice", .1, plain, "Higher follows the voice and the text more strictly."],
   cfg_weight: ["Closeness to the text", .05, plain, "Lower speaks slower and calmer."],
   steps: ["Work per sound", 1, v => v || "automatic", "More sounds cleaner and takes longer."],
@@ -509,7 +510,7 @@ const TUNE = {
   top_p: ["Choice of sounds (top p)", .05, plain], top_k: ["Choice of sounds (top k)", 1, plain], min_p: ["Rarest sounds left out (min p)", .01, plain],
   repetition_penalty: ["Against repeating", .05, plain],
 };
-const SIMPLE = ["speed", "pitch", "pause", "volume", "temp", "mix_with", "mix"];
+const SIMPLE = ["speed", "pitch", "pause", "volume", "temp", "lively", "mix_with", "mix"];
 function tuner(label, lang) {  // the settings under a voice; each one saves itself
   const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
   const box = make("div", { className: "tune" }), grid = make("div", { className: "grid" }), row = make("div", { className: "row" });
