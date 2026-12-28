@@ -23,12 +23,13 @@ from .textprep import HEADING, chapter, language
 BLOCK = 2400  # samples per write (0.1 s at 24 kHz): how fast stop and pause react
 
 
-def state_file() -> Path:
+def state_file(shared: bool = False) -> Path:
+    """shared: the usual setup's, also in an app's own one."""
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
         base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    return config.home(base) / "daemon.json"
+    return (base / "read4u" if shared else config.home(base)) / "daemon.json"
 
 
 @dataclass

@@ -135,6 +135,9 @@ def state() -> dict:
         "profiles": {lang: {p: config.label(p, cfg, lang) for p in ("live", "studio")} for lang in LANGS},
         "more": {lang: {"voices": [f"kokoro:{v}" for v in names], "extra": "" if lang not in EXTRA or find_spec(EXTRA[lang]) else lang}
                  for lang, names in KOKORO_MORE.items()},
+        "book_presets": [{"name": k, "quality": p.get("quality", "auto"), "voices": {lang: config.book(k, lang)[0] for lang in LANGS},
+                          "own": k in cfg["presets"], "always": k in config.BOOKS} for k, p in config.books(cfg).items()],
+        "books_paused": unfinished.paused(),
         "say": config.sayings(cfg),
         "tune": {k: config.tuned(k, cfg) for k in cfg["tune"]} if isinstance(cfg["tune"], dict) else {},
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
@@ -283,6 +286,34 @@ def set_tune(req: dict) -> dict:
     return {}
 
 
+def set_preset(req: dict) -> dict:
+    """A way to make books: a quality and a voice per language. What is not named stays as it is."""
+    name, cfg = " ".join(str(req["name"]).split()), config.load()
+    if not re.fullmatch(r"\w[\w -]{0,39}", name):  # apps put it into tags and file names
+        raise ValueError("Give it a short name of letters and numbers.")
+    if req.get("remove"):
+        if name not in cfg["presets"]:
+            raise ValueError(f"{name} can't be removed." if name in config.BOOKS else f"There is no preset called {name}.")
+        edit(lambda doc: doc["presets"].pop(name))
+        return {}
+    quality, voices = req.get("quality"), req.get("voices") or {}
+    if quality is not None and quality not in config.QUALITIES:
+        raise ValueError(f"Quality is one of {', '.join(config.QUALITIES)}.")
+    for lang, label in voices.items():
+        if lang not in LANGS:
+            raise ValueError("Unknown language.")
+        if label not in ("live", "studio") and label not in cfg["voices"] and label not in presets(lang):
+            raise ValueError(f"There is no voice called {label}.")
+    new = config.books(cfg).get(name, {}) | voices | ({"quality": quality} if quality else {})
+    edit(lambda doc: _table(doc, "presets").update({name: new}))
+    return {}
+
+
+def pause_books(req: dict) -> dict:
+    unfinished.pause(req["on"] is True)
+    return {}
+
+
 def set_saying(req: dict) -> dict:
     """How to say a word; an empty `spoken` forgets it again."""
     word, spoken = " ".join(str(req["word"]).split()), " ".join(str(req.get("spoken", "")).split())
@@ -388,9 +419,9 @@ class Preview:
     def __init__(self):
         self.lock, self.key, self.engine = threading.Lock(), None, None
 
-    def load(self, label: str, lang: str):
+    def load(self, label: str, lang: str, quality: str | None = None):
         """Call it with the lock held."""
-        opts = config.voice(label, lang=lang)
+        opts = config.voice(label, lang=lang, quality=quality)
         tune = opts.pop("tune", {})  # that needs no other model
         if self.key != opts:
             old, name = self.key or {}, opts["engine"]
@@ -459,9 +490,11 @@ class Saver:
         stem = re.sub(r"[^\w .-]+", "", title).strip(" .")[:80] or "Read4U"
         folder = music() / "Read4U"
         folder.mkdir(parents=True, exist_ok=True)
-        label = config.label(str(req.get("voice") or "studio"), config.load(), lang)
-        todo = {"title": title, "tag": title, "lang": lang, "label": label, "path": str(folder / f"{stem}.mp3")}
-        return self.make(unfinished.Book.of(config.voice(label, lang=lang), lines, **todo), {**todo, "lines": lines})
+        label, quality = config.label(str(req.get("voice") or "studio"), config.load(), lang), None
+        if req.get("preset"):
+            label, quality = config.book(req["preset"], lang)
+        todo = {"title": title, "tag": title, "lang": lang, "label": label, "quality": quality, "path": str(folder / f"{stem}.mp3")}
+        return self.make(unfinished.Book.of(config.voice(label, lang=lang, quality=quality), lines, **todo), {**todo, "lines": lines})
 
     def make(self, book: unfinished.Book, todo: dict) -> dict:
         from .cli import save_audio
@@ -475,20 +508,27 @@ class Saver:
             job.update(done=done)
             if job.get("stopped"):
                 raise unfinished.Stopped
+            if unfinished.paused():
+                raise unfinished.Paused
 
-        def run():
+        def attempt() -> bool:
+            """False when it was stopped or paused."""
             try:
                 with self.preview.lock:
-                    save_audio(self.preview.load(todo["label"], todo["lang"]), todo["tag"], lines, out, book, progress)
+                    save_audio(self.preview.load(todo["label"], todo["lang"], todo.get("quality")), todo["tag"], lines, out, book, progress)
                 job.pop("stopped", None)  # pressed during the last sentence
-            except unfinished.Stopped:
-                pass
+            except (unfinished.Stopped, unfinished.Paused):
+                return False
             except (Exception, SystemExit) as e:
                 job["error"] = str(e) or type(e).__name__
-            if job.get("stopped"):  # whoever stops it wants the graphics card for something else
-                with self.preview.lock:  # not in `except` above: the exception still holds the voice there
+            return True
+
+        def run():
+            while not (job.get("stopped") or not unfinished.paused() and attempt()):
+                with self.preview.lock:  # whoever stops it wants the graphics card for something else
                     self.preview.engine = self.preview.key = None
                     engines.free()
+                unfinished.wait(lambda: job.get("stopped"))
             job["running"] = False
         threading.Thread(target=run, daemon=True).start()
         return job
@@ -603,6 +643,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
                "/api/parts": installer.start,
                "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
                "/api/reading": set_reading, "/api/say": set_saying, "/api/tune": set_tune,
+               "/api/preset": set_preset, "/api/books": pause_books,
                "/api/recording": learner.upload, "/api/learn": learner.start}
 
     class Handler(BaseHTTPRequestHandler):
@@ -640,7 +681,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             elif self.path == "/api/state":
                 self.api(state)
             elif self.path == "/api/job":
-                self.api(lambda: saver.job)
+                self.api(lambda: {**saver.job, "paused": unfinished.paused()})
             elif self.path == "/api/unfinished":
                 self.api(lambda: [b for b in unfinished.listed() if not (saver.job.get("running") and saver.job["id"] == b["id"])])
             elif self.path == "/api/now":

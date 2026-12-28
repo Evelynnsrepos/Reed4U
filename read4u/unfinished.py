@@ -22,6 +22,33 @@ class Stopped(Exception):
     pass
 
 
+class Paused(Exception):
+    """Raised out of the work, so that nothing holds on to the voice and engines.free() can give the graphics card back."""
+
+
+def _pause_file() -> Path:  # one for all apps' setups: they share the graphics card
+    return state_file(shared=True).with_name("books-paused")
+
+
+def paused() -> bool:
+    return _pause_file().exists()
+
+
+def pause(on: bool):
+    """Every r4u that is making a book, whoever started it, stops after its sentence or goes on."""
+    if on:
+        _pause_file().parent.mkdir(parents=True, exist_ok=True)
+        _pause_file().touch()
+    else:
+        _pause_file().unlink(missing_ok=True)
+
+
+def wait(stop=lambda: False):
+    """Until books are not paused any more, or `stop` says so."""
+    while paused() and not stop():
+        time.sleep(.5)
+
+
 def home() -> Path:
     return state_file().with_name("unfinished")
 
