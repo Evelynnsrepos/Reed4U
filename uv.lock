@@ -4023,12 +4023,13 @@ wheels = [
 
 [[package]]
 name = "read4u"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "dbus-fast", marker = "sys_platform == 'linux'" },
     { name = "en-core-web-sm" },
     { name = "kokoro" },
+    { name = "num2words" },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-read4u-chatterbox' or (extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'extra-6-read4u-chatterbox' or extra == 'extra-6-read4u-chatterbox' and (extra == 'extra-6-read4u-pocket' or extra == 'extra-6-read4u-qwen' or extra == 'extra-6-read4u-rocm') or extra == 'extra-6-read4u-pypi-torch' and extra == 'extra-6-read4u-rocm'" },
@@ -4093,6 +4094,7 @@ requires-dist = [
     { name = "kokoro", specifier = ">=0.9.4" },
     { name = "misaki", extras = ["zh"], marker = "extra == 'zh'" },
     { name = "mojimoji", marker = "extra == 'ja'" },
+    { name = "num2words" },
     { name = "numpy" },
     { name = "pillow", marker = "sys_platform == 'win32'" },
     { name = "pocket-tts", marker = "extra == 'pocket'", specifier = ">=4.0.1" },

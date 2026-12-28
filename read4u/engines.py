@@ -9,15 +9,16 @@ import json
 import os
 import re
 import sys
+import time
 import wave
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
 from weakref import WeakValueDictionary
 
 import numpy as np
 
-from . import config, english
+from . import config, digits, english
 from .textprep import came_from, respell
 
 
@@ -97,7 +98,32 @@ def pause(engine, seconds: float) -> float:
     return seconds * getattr(engine, "tune", {}).get("pause", 1)
 
 
-def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
+@contextmanager
+def gently(engine, limit: int):
+    """Keep the graphics card busy at most `limit` percent of the time: after each piece of work it is free
+    for as long as that takes, so the desktop and games get their turn."""
+    torch = sys.modules.get("torch")
+    if limit >= 100 or not torch or not torch.cuda.memory_allocated():  # this voice isn't on the graphics card
+        yield
+        return
+    start = time.perf_counter()
+
+    def rest(*_):
+        nonlocal start
+        torch.cuda.synchronize()  # torch only queues the work; wait until it is done
+        # at most a second: a first sentence also waits for things that aren't the graphics card's work
+        time.sleep(min((time.perf_counter() - start) * (100 / limit - 1), 1))
+        start = time.perf_counter()
+    hooks = [part.register_forward_hook(rest) for part in engine.steps()]
+    try:
+        yield
+        rest()
+    finally:
+        for hook in hooks:
+            hook.remove()
+
+
+def speak(engine, sentence: str, speed: float = 1.0, gpu_limit: int = 100, lang: str = "") -> tuple[np.ndarray, list]:
     """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
     On top comes what you changed about this voice ([tune] in config.toml).
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
@@ -108,8 +134,12 @@ def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
     if hasattr(engine, "tempo"):
         engine.tempo = own
     engine.words = []
+    if not engine.numbers:
+        sentence = digits.spoken(sentence, lang, config.sayings())
     spoken, pieces = respell(sentence, config.sayings())
-    audio, rest = engine.synth(spoken), speed / own
+    with gently(engine, gpu_limit):
+        audio = engine.synth(spoken)
+    rest = speed / own
     if abs(rest / pitch - 1) >= .01:
         audio = stretch(audio, rest / pitch, engine.rate)
     if pitch != 1:
@@ -127,10 +157,15 @@ def _path(p):
 
 
 class Engine:
+    numbers = False  # says 1,204 right by itself; for the others `speak` writes numbers out in `lang`
     tune = {}  # what was changed about this voice, see config.SETTINGS; read again for every sentence
 
     def own(self, *names) -> dict:
         return {k: self.tune[k] for k in names if k in self.tune}
+
+    def steps(self) -> list:
+        """The part of the model that runs many times per sentence, where gently() can let go of the graphics card."""
+        return []
 
 
 def join(said: list[tuple[str, np.ndarray]], rate: int) -> np.ndarray:
@@ -157,6 +192,7 @@ def join(said: list[tuple[str, np.ndarray]], rate: int) -> np.ndarray:
 class KokoroEngine(Engine):
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
+    numbers = True
     tempo = 1.0  # the reading speed, on top of the voice's own `speed` (see speak)
     _models = WeakValueDictionary()  # device -> the model: the voices of all languages share one
 
@@ -284,6 +320,9 @@ class ChatterboxEngine(Engine):
             self.kw["audio_prompt_path"] = _path(ref)
         self.rate = self.model.sr
 
+    def steps(self) -> list:
+        return [self.model.t3.tfmr]
+
     def synth(self, sentence: str) -> np.ndarray:
         return _mono(self.model.generate(sentence, **self.kw, **self.own(
             "exaggeration", "cfg_weight", "temperature", "top_p", "min_p", "repetition_penalty", "top_k")))
@@ -300,6 +339,14 @@ def _padded(decode, step: int = 128):
         out = decode(pad(z, (0, full - n)), *args, **kw)
         return out[..., :out.shape[-1] * n // full]
     return run
+
+
+def unbracketed(text: str) -> str:
+    """Commas for brackets. VoxCPM2 takes "(...)" for a note on how to speak: it skips the words and trips over the next."""
+    text = re.sub(r"(?<=\w)[(\[](\w*)[)\]]", r"\1", text)  # word(s)
+    text = re.sub(r"^\W*[(\[]|(?<=[.!?…\"'”’])[)\]]|[)\]](?=\s*(?:[.,;:!?…)\]]|$))", "", text)
+    text = re.sub(r"\s*[(\[]\s*", ", ", text)
+    return re.sub(r"[)\]]", ",", text)
 
 
 class VoxCPMEngine(Engine):
@@ -347,6 +394,9 @@ class VoxCPMEngine(Engine):
         tts.build_prompt_cache = lru_cache(4)(tts.build_prompt_cache)  # else it encodes the clip for every sentence
         return model
 
+    def steps(self) -> list:
+        return [self.model.tts_model.feat_decoder.estimator]
+
     def pick(self, style: str | None):
         self.prefix = f"({style})" if style else ""
 
@@ -373,7 +423,7 @@ class VoxCPMEngine(Engine):
         if "steps" in self.tune:
             kw["inference_timesteps"] = int(self.tune["steps"])
         torch.manual_seed(int(self.tune.get("seed", self.seed)))  # keeps a designed voice steadier from sentence to sentence
-        return _mono(self.model.generate(text=self.prefix + sentence, **kw))
+        return _mono(self.model.generate(text=self.prefix + unbracketed(sentence), **kw))
 
 
 class QwenEngine(Engine):
@@ -394,6 +444,9 @@ class QwenEngine(Engine):
         self.lang = lang
         self.rate = None
 
+    def steps(self) -> list:
+        return [self.model.model.talker.model]
+
     def synth(self, sentence: str) -> np.ndarray:
         wavs, self.rate = self.model.generate_voice_clone(
             text=sentence, language=self.lang, voice_clone_prompt=self.prompt,
@@ -404,6 +457,7 @@ class QwenEngine(Engine):
 class SilentEngine(Engine):
     """For tests and machines without a voice: 30 ms of silence per word."""
     rate = 24000
+    numbers = True
 
     def __init__(self, **_):
         pass

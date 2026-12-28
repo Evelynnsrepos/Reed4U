@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import time
+import weakref
 
 import pytest
 
@@ -257,6 +258,57 @@ def test_extract_pdf_chapters_from_outline(tmp_path):
     assert [c["title"] for c in book["chapters"]] == ["Start", "One", "Two"]
     assert book["chapters"][1]["sentences"] == ["Chapter one starts.", "It goes on.", "", "More of chapter one."]
     assert "running head" not in out and book["lang"] == "en"
+
+
+def _novel(path, outline):
+    """A PDF like those from book sites: title, copyright and contents pages, running heads, and its source on every page."""
+    import pymupdf
+    doc = pymupdf.open()
+    def page(*lines):
+        p = doc.new_page()
+        for i, line in enumerate(lines):
+            p.insert_text((72, 60 + 30 * i), line)
+    page("THE LAMP", "A Novel", "E. Hale", "BookSite.com")
+    page("Copyright © 2019 E. Hale", "All rights reserved.", "ISBN 978-3-16-148410-0")
+    page("Contents", *(f"{n} ........ {p}" for n, p in (("Arrival", 1), ("The Cover", 7), ("Departure", 13))))
+    page("For my mother")
+    for i in range(18):
+        name = ("Arrival", "The Cover", "Departure")[i // 6]
+        head = name if i % 6 == 0 else "The Lamp" if i % 2 else name.upper()
+        page(head, *(["2"] if i == 6 else []), f"Page text {'abcdefghijklmnopqr'[i]} is here.", str(i + 1), "BookSite.com")
+    if outline:
+        doc.set_toc([[1, "Title Page", 1], [1, "Copyright", 2], [1, "Contents", 3], [1, "Dedication", 4],
+                     [1, "Arrival", 5], [1, "The Cover", 11], [1, "Departure", 17]])
+    doc.set_metadata({"title": "The Lamp"})
+    doc.save(path)
+
+
+@pytest.mark.parametrize("outline", [True, False])
+def test_a_book_without_what_nobody_wants_read(tmp_path, outline):
+    from read4u import sources
+    _novel(tmp_path / "b.pdf", outline)
+    chapters = sources.book(str(tmp_path / "b.pdf"))[1]
+    if outline:
+        assert [c["title"] for c in chapters] == ["Dedication", "Arrival", "The Cover", "Departure"]
+    lines = [l for c in chapters for l in c["text"].splitlines() if l]
+    want = ["For my mother"]
+    for i in range(18):
+        want += {0: ["Arrival"], 6: ["The Cover", "2"], 12: ["Departure"]}.get(i, [])  # the headings stay
+        want += [f"Page text {'abcdefghijklmnopqr'[i]} is here."]
+    assert lines == want
+    assert "All rights" in sources.read_file(str(tmp_path / "b.pdf"), "2")  # asked for by number
+
+
+def test_what_is_front_matter():
+    from read4u.booktext import is_front, strip_running_heads
+    assert is_front("Eins\nZwei", "Inhaltsverzeichnis") and is_front("x", "Title  Page") and is_front("The Lamp\nE. Hale", "", "The Lamp")
+    assert is_front("Arrival\nThe Cover\nHome\nDeparture", names=["Arrival", "The Cover", "Home", "Departure"])
+    story = "She opened the lamp and looked. " * 300
+    for title in ("Cover", "Copyright", "Contents", "The Lamp", "Introduction", "Prologue"):
+        assert not is_front(story, title, "The Lamp")
+    assert not is_front("The lamp was lit. She went on.", "", "The Lamp") and not is_front("For my mother", "Dedication", "The Lamp")
+    assert strip_running_heads([f"Chapter {i}\nIt was day {w}." for i, w in enumerate("abcd", 1)])[2] == "Chapter 3\nIt was day c."
+    assert strip_running_heads([f"Page {i} of 9\nIt was day {w}." for i, w in enumerate("abcd", 1)])[2] == "It was day c."
 
 
 def test_extract_pdf_cover(tmp_path):
@@ -760,6 +812,25 @@ def _make_epub(path, drm=False):
             z.writestr("META-INF/rights.xml", "<rights/>")
 
 
+def test_epub_without_front_matter(tmp_path):
+    import zipfile
+    from read4u import sources
+    files = {"title": "<h1>Two Tales</h1><p>E. Hale</p>", "rights": "<p>© 2019 E. Hale</p><p>All rights reserved.</p>",
+             "toc": "<p>The First</p><p>The Second</p>", "one": "<h1>The First</h1><p>It began.</p><p>www.booksite.com</p>",
+             "two": "<h1>The Second</h1><p>The end.</p><p>www.booksite.com</p>"}
+    names = {"title": "Title Page", "toc": "Contents", "one": "The First", "two": "The Second"}
+    with zipfile.ZipFile(tmp_path / "b.epub", "w") as z:
+        z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf"/></rootfiles></container>')
+        z.writestr("b.opf", '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Two Tales</dc:title></metadata><manifest>'
+                   + "".join(f'<item id="{f}" href="{f}.xhtml" media-type="application/xhtml+xml"/>' for f in files)
+                   + '<item id="nav" href="nav.xhtml" properties="nav"/></manifest><spine>' + "".join(f'<itemref idref="{f}"/>' for f in files) + "</spine></package>")
+        z.writestr("nav.xhtml", "<nav>" + "".join(f'<a href="{f}.xhtml">{n}</a>' for f, n in names.items()) + "</nav>")
+        for f, body in files.items():
+            z.writestr(f"{f}.xhtml", f"<html><body>{body}</body></html>")
+    assert sources.book(str(tmp_path / "b.epub"))[1] == [{"title": "The First", "text": "The First\n\nIt began."},
+                                                        {"title": "The Second", "text": "The Second\n\nThe end."}]
+
+
 def test_epub_chapters(tmp_path):
     from read4u import sources
     _make_epub(tmp_path / "b.epub")
@@ -888,7 +959,7 @@ def test_queue(running_daemon):
 
 def test_save_as_audio(tmp_path):
     import soundfile
-    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path)}
     r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "save", *a], env=env, capture_output=True, text=True)
     _make_epub(tmp_path / "b.epub")
     for kind in ("mp3", "ogg", "opus", "flac", "wav"):
@@ -925,6 +996,108 @@ def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
     assert save(name="My notes.txt", data=data)[1]["path"].endswith("My notes (2).mp3")
     assert save(text="Hi: you/there!")[1]["path"].endswith("Hi youthere.mp3")
     assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400
+
+
+def _killed_after_some(cmd, env, folder, **kw):
+    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+    for _ in range(600):
+        if len(list(folder.glob("read4u/unfinished/*/*.flac"))) > 20:
+            break
+        time.sleep(.05)
+    assert proc.poll() is None
+    proc.kill()  # like a power cut: nothing gets to clean up
+    proc.wait()
+    return len(list(folder.glob("read4u/unfinished/*/*.flac")))
+
+
+def test_a_book_goes_on_after_a_power_cut(tmp_path):
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path)}
+    r4u = [sys.executable, "-m", "read4u.cli"]
+    text = tmp_path / "long.txt"
+    text.write_text(" ".join(f"This is sentence number {i} of the book." for i in range(1000)))
+    save = [*r4u, "save", str(text), str(tmp_path / "a.wav")]
+    done = _killed_after_some(save, env, tmp_path)
+    first = next(tmp_path.glob("read4u/unfinished/*/0-*.flac"))
+    first.write_bytes(first.read_bytes()[:20])  # a damaged one is made again
+    assert not (tmp_path / "a.wav").exists()
+    again = subprocess.run(save, env=env, capture_output=True, text=True)
+    assert again.returncode == 0 and f"Going on: {done} sentences" in again.stderr
+    assert not list(tmp_path.glob("read4u/unfinished/*"))
+    whole = tmp_path / "b.wav"
+    assert subprocess.run([*save[:-1], str(whole)], env=env).returncode == 0
+    assert whole.read_bytes() == (tmp_path / "a.wav").read_bytes()
+
+    synth = [*r4u, "synth", "--raw", "--wav", "--title", "One"]  # what Tympanicz calls for a chapter
+    with open(text) as f:
+        assert _killed_after_some(synth, env, tmp_path, stdin=f) > 20
+    with open(text) as f:
+        got = subprocess.run(synth, env=env, stdin=f, capture_output=True).stdout
+    with open(text) as f:
+        assert got == subprocess.run(synth, env=env, stdin=f, capture_output=True).stdout and len(got) > 1e5
+    assert not list(tmp_path.glob("read4u/unfinished/*"))
+
+
+def test_kept_sentences_are_only_used_when_they_fit(tmp_path, monkeypatch):
+    from read4u import engines, unfinished
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    engine, said = engines.SilentEngine(), []
+    synth = engine.synth
+    engine.synth = lambda s: said.append(s) or synth(s)
+    voice, lines = {"engine": "silent"}, [("Hello niri.", 1.0)]
+    book = unfinished.Book.of(voice, lines)
+    book.say(engine, 0, "Hello niri.")
+    assert unfinished.Book.of({**voice, "device": "cpu"}, lines).folder == book.folder
+    assert unfinished.Book.of({**voice, "tune": {"speed": 1.2}}, lines).folder != book.folder
+    book.say(engine, 0, "Hello niri.")
+    assert said == ["Hello niri."]
+    (tmp_path / "read4u" / "config.toml").write_text('[say]\nniri = "neary"\n')
+    book.say(engine, 0, "Hello niri.")
+    assert said == ["Hello niri.", "Hello neary."]
+    os.utime(book.folder, (0, 0))  # a chapter nobody came back for
+    unfinished.Book.of(voice, [("New.", 1.0)])
+    assert not book.folder.exists()
+
+
+def test_setup_page_stops_and_goes_on(setup_page, tmp_path, monkeypatch):
+    from read4u import engines, ui
+    call, _ = setup_page
+    monkeypatch.setattr(ui, "music", lambda: tmp_path / "Music")
+    synth, said = engines.SilentEngine.synth, []
+    monkeypatch.setattr(engines.SilentEngine, "synth", lambda self, s: time.sleep(.02) or said.append(s) or synth(self, s))
+
+    alive, load = weakref.WeakSet(), engines.load
+    monkeypatch.setattr(engines, "load", lambda *a, **kw: (e := load(*a, **kw), alive.add(e))[0])
+    freed, free = [], engines.free
+    monkeypatch.setattr(engines, "free", lambda: free() or freed.append(len(alive)))
+
+    def job(until=lambda j: not j["running"]):
+        for _ in range(500):
+            if until(j := json.loads(call("/api/job")[1])):
+                return j
+            time.sleep(.02)
+        raise AssertionError(j)
+    unfinished = lambda: json.loads(call("/api/unfinished")[1])
+    text = " ".join(f"This is sentence number {i} of the book." for i in range(60))
+    assert call("/api/save", {"text": text})[0] == 200
+    job(lambda j: j["done"] > 5)
+    assert unfinished() == []  # it is being made right now
+    call("/api/save", {"stop": True})
+    assert job()["stopped"] and freed == [0]  # the graphics card is free again
+    assert not list((tmp_path / "Music" / "Read4U").iterdir())
+    [book] = unfinished()
+    assert 5 < book["done"] < 60 == book["total"] and book["title"].startswith("This is sentence")
+    assert call("/api/save", {"go_on": book["id"]})[0] == 200
+    end = job()
+    assert "stopped" not in end and "error" not in end and os.path.getsize(end["path"]) > 100
+    assert unfinished() == [] and len(said) == 60  # none was spoken twice
+
+    call("/api/save", {"text": text})
+    call("/api/save", {"stop": True})
+    job()
+    [book] = unfinished()
+    assert call("/api/save", {"remove": "../" + book["id"]})[0] == 400
+    assert call("/api/save", {"remove": book["id"]})[0] == 200 and unfinished() == []
 
 
 def test_flatpak_saves_without_a_music_folder(tmp_path, monkeypatch):
@@ -1078,6 +1251,49 @@ def test_quality_and_threads_reach_the_voices(setup_page):
         assert call("/api/profiles", bad)[0] == 400
     state = json.loads(call("/api/state")[1])
     assert (state["quality"], state["threads"]) == ("fast", 3)
+
+
+def test_books_leave_the_graphics_card_free(setup_page, monkeypatch, capsys):
+    import torch
+    from read4u import cli, config, engines, ui, unfinished
+    call, home = setup_page
+    book = unfinished.Book(home / "none")
+    assert json.loads(call("/api/state")[1])["gpu_limit"] == 100
+    assert call("/api/reading", {"gpu_limit": 50})[0] == 200 and config.gpu_limit() == 50
+    for bad in (5, 101, "50", True):
+        assert call("/api/reading", {"gpu_limit": bad})[0] == 400
+    cli.main(["gpu", "25"])
+    cli.main(["gpu"])
+    assert capsys.readouterr().out == "25\n"
+    with pytest.raises(SystemExit):
+        cli.main(["gpu", "lots"])
+
+    now, slept, on_card = [0.0], [], [1]
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda: on_card[0])
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    monkeypatch.setattr(engines.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(engines.time, "sleep", slept.append)
+    step = torch.nn.Identity()
+
+    class Voice(engines.SilentEngine):
+        def steps(self):
+            return [step]
+
+        def synth(self, sentence):
+            for _ in range(2):
+                now[0] += .05
+                step(torch.zeros(1))
+            now[0] += 9  # not the card's work: the rest is never longer than a second
+            return super().synth(sentence)
+    engines.speak(Voice(), "Hello.", gpu_limit=25)
+    assert slept == [pytest.approx(.15), pytest.approx(.15), 1] and not step._forward_hooks
+    slept.clear()
+    engines.speak(Voice(), "Hello.")  # reading aloud
+    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "a.wav", book)
+    assert len(slept) == 3
+    on_card[0] = 0  # a voice on the processor
+    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "b.wav", book)
+    assert len(slept) == 3
 
 
 def test_bench_compares_quality_levels(tmp_path):
@@ -1553,3 +1769,44 @@ def test_pocket_says_english_phrases_with_the_same_speaker(monkeypatch):
     said.clear()
     engines.load("pocket", voice="juergen", lang="de", quality="balanced").synth("Echt nice, by the way.")
     assert [(lang, voice) for lang, voice, _ in said] == [("german", "juergen")] * 2
+
+
+def test_numbers_are_written_out():
+    from read4u.digits import spoken
+    for lang, written, said in [
+        ("en", "12.", "Twelve."),
+        ("en", "In 1969, 45% of 1,204 (n = 7) were 18–25.", "In nineteen sixty-nine, forty-five percent of one thousand, two hundred and four (n equals seven) were eighteen to twenty-five."),
+        ("en", "The 1980s, the 2nd, $3.5 million and $2.50.", "The nineteen eighties, the second, three point five million dollars and two dollars fifty."),
+        ("en", "MP3, H2O, 10:30, 1.2.3, 2020-01-02, 555-1234, https://a.b/12", "MP3, H2O, 10:30, 1.2.3, 2020-01-02, 555-1234, https://a.b/12"),
+        ("de", "Am 3. Oktober 1969 kamen 1.204 Leute und 1 Kind.", "Am dritten Oktober neunzehnhundertneunundsechzig kamen eintausendzweihundertvier Leute und ein Kind."),
+        ("de", "Der 3. Oktober: 45 %, 2,50 €.", "Der dritte Oktober: fünfundvierzig Prozent, zwei Euro fünfzig."),
+        ("ja", "12.", "12."),
+    ]:
+        assert spoken(written, lang) == said
+    assert spoken("Open 24 hours.", "en", {"24": "round the clock"}) == "Open 24 hours."  # said your way, not ours
+
+
+def test_books_get_words_for_numbers():
+    from read4u.cli import one_file
+    assert [s for s, _ in one_file([{"title": "", "text": "See p. 12 of the 1969 edition."}], "en")] == ["See page twelve of the nineteen sixty-nine edition."]
+
+
+def test_a_pdf_without_its_footnotes(tmp_path):
+    import pymupdf
+    from read4u import sources
+    doc = pymupdf.open()
+    for n, (top, note) in enumerate([("Many queer<sup>12</sup> people talked about sex.<sup>13</sup> This goes on", "Smith, 1994."),
+                                     ("overleaf. H<sub>2</sub>O stays.", "Ibid.")]):
+        page = doc.new_page()
+        page.insert_htmlbox((50, 80, 500, 300), f"<p>{top}</p>")
+        page.insert_htmlbox((50, 700, 500, 760), f"<p style='font-size:7px'><sup>{n + 12}</sup> {note}</p>")
+    doc.save(tmp_path / "notes.pdf")
+    assert sentences(sources.read_file(str(tmp_path / "notes.pdf"))) == [
+        "Many queer people talked about sex.", "This goes on overleaf.", "H2O stays."]
+
+
+def test_voxcpm_reads_what_is_in_brackets():
+    from read4u.engines import unbracketed
+    for written, said in [("Many people (queer or not) talk.", "Many people, queer or not, talk."), ("It ended (at last).", "It ended, at last."),
+                          ("(We know this.) So what?", "We know this. So what?"), ("The word(s) [sic] here", "The words, sic, here"), ("Plain.", "Plain.")]:
+        assert unbracketed(written) == said

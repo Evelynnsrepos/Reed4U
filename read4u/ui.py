@@ -23,7 +23,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import config, engines, look, orca, parts, recordings, themes
+from . import config, engines, look, orca, parts, recordings, themes, unfinished
 from .textprep import SKIP
 
 PASSAGES = {
@@ -306,6 +306,7 @@ READING = {  # setting -> is this value fine?
     "speed": lambda v: type(v) in (int, float) and .5 <= v <= 4,
     "caption": lambda v: type(v) is bool,
     "text_size": lambda v: type(v) is int and 14 <= v <= 60,
+    "gpu_limit": lambda v: type(v) is int and 10 <= v <= 100,
     "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
     "focus": lambda v: type(v) is bool,
     "advanced": lambda v: type(v) is bool,
@@ -419,22 +420,32 @@ class Preview:
             self.load(label, lang)
             parts = []
             for s, pause in script(text[:1000], lang):
-                parts += [engines.speak(self.engine, s)[0], np.zeros(int(engines.pause(self.engine, pause) * self.engine.rate), np.float32)]
+                parts += [engines.speak(self.engine, s, lang=lang)[0], np.zeros(int(engines.pause(self.engine, pause) * self.engine.rate), np.float32)]
             if not parts:
                 raise ValueError("Type something to read.")
             return engines.wav_bytes(np.concatenate(parts), self.engine.rate)
 
 
 class Saver:
-    """Turns one file or text at a time into an MP3 in the music folder, while the page shows how far it is."""
+    """Turns one file or text at a time into an MP3 in the music folder, while the page shows how far it is.
+    What was stopped, by the button or by a power cut, stays listed until it is finished or removed."""
     def __init__(self, preview: Preview):
         self.preview, self.job = preview, {}
 
     def start(self, req: dict) -> dict:
-        from .cli import one_file, save_audio
+        from .cli import one_file
         from .textprep import language
+        if req.get("stop"):
+            if self.job.get("running"):
+                self.job["stopped"] = True
+            return self.job
+        if req.get("remove"):
+            unfinished.job(req["remove"])[0].forget()
+            return self.job
         if self.job.get("running"):
             raise ValueError("Something is being saved already.")
+        if req.get("go_on"):
+            return self.make(*unfinished.job(req["go_on"]))
         name, text = "", str(req.get("text", "")).strip()
         if req.get("name"):
             name, chapters = chosen_file(req)
@@ -448,17 +459,36 @@ class Saver:
         stem = re.sub(r"[^\w .-]+", "", title).strip(" .")[:80] or "Read4U"
         folder = music() / "Read4U"
         folder.mkdir(parents=True, exist_ok=True)
-        out = next(p for n in range(1, 10000) if not (p := folder / (stem + (f" ({n})" if n > 1 else "") + ".mp3")).exists())
-        self.job = job = {"running": True, "done": 0, "total": len(lines), "path": str(out)}
-        label = str(req.get("voice") or "studio")
-        config.voice(label, lang=lang)  # an unknown voice shows up now, not in the thread
+        label = config.label(str(req.get("voice") or "studio"), config.load(), lang)
+        todo = {"title": title, "tag": title, "lang": lang, "label": label, "path": str(folder / f"{stem}.mp3")}
+        return self.make(unfinished.Book.of(config.voice(label, lang=lang), lines, **todo), {**todo, "lines": lines})
+
+    def make(self, book: unfinished.Book, todo: dict) -> dict:
+        from .cli import save_audio
+        config.voice(todo["label"], lang=todo["lang"])  # a voice that is gone shows up now, not in the thread
+        path, lines = Path(todo["path"]), todo["lines"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        out = next(p for n in range(1, 10000) if not (p := path.with_stem(path.stem + (f" ({n})" if n > 1 else ""))).exists())
+        self.job = job = {"running": True, "done": 0, "total": len(lines), "path": str(out), "id": book.folder.name}
+
+        def progress(done, _):
+            job.update(done=done)
+            if job.get("stopped"):
+                raise unfinished.Stopped
 
         def run():
             try:
                 with self.preview.lock:
-                    save_audio(self.preview.load(label, lang), title, lines, out, lambda done, _: job.update(done=done))
+                    save_audio(self.preview.load(todo["label"], todo["lang"]), todo["tag"], lines, out, book, progress)
+                job.pop("stopped", None)  # pressed during the last sentence
+            except unfinished.Stopped:
+                pass
             except (Exception, SystemExit) as e:
                 job["error"] = str(e) or type(e).__name__
+            if job.get("stopped"):  # whoever stops it wants the graphics card for something else
+                with self.preview.lock:  # not in `except` above: the exception still holds the voice there
+                    self.preview.engine = self.preview.key = None
+                    engines.free()
             job["running"] = False
         threading.Thread(target=run, daemon=True).start()
         return job
@@ -611,6 +641,8 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
                 self.api(state)
             elif self.path == "/api/job":
                 self.api(lambda: saver.job)
+            elif self.path == "/api/unfinished":
+                self.api(lambda: [b for b in unfinished.listed() if not (saver.job.get("running") and saver.job["id"] == b["id"])])
             elif self.path == "/api/now":
                 self.api(now)
             elif self.path == "/api/parts":

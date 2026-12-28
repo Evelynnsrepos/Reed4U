@@ -99,7 +99,7 @@
 
   <section aria-labelledby="h-voices" data-view="voices">
     <h2 id="h-voices">Choose your voice</h2>
-    <p>Press Play and the voice says its name. Press “Use this voice” when you like it.</p>
+    <p>Press Play and the voice says its name. When you like it, choose “For reading”, “For books” or both.</p>
     <label>Language <select id="sample-lang"></select></label>
     <div class="now">
       <p id="chosen"></p>
@@ -234,15 +234,16 @@
 
   <section aria-labelledby="h-save" data-view="listen">
     <h2 id="h-save">Save as audio</h2>
-    <p class="dim">Makes an MP3 in your music folder. Long books take a while; you can close this page meanwhile.</p>
+    <p class="dim">Makes an MP3 in your music folder. Long books take a while; you can close this page meanwhile. You can also stop, or turn the computer off, and go on later.</p>
     <form id="saving">
       <label>Text <textarea id="save-text" rows="3"></textarea></label>
       <label>Or a file (PDF, EPUB, Word, HTML, text) <input type="file" id="save-file" accept=".pdf,.epub,.docx,.html,.htm,.txt,.md"></label>
       <div class="pick" id="save-pick"><label>Voice <select id="save-voice"></select></label></div>
-      <button class="main" id="save-go">Save as MP3</button>
+      <div class="row"><button class="main" id="save-go">Save as MP3</button><button type="button" id="save-stop" hidden>Stop for now</button></div>
       <progress id="save-bar" hidden aria-label="How far it is"></progress>
       <p class="msg" id="save-msg" role="status"></p>
     </form>
+    <div id="unfinished" hidden><h3>Not finished yet</h3><ul id="unfinished-list"></ul></div>
   </section>
 
   <section aria-labelledby="h-power" data-view="settings">
@@ -254,6 +255,9 @@
           <option value="auto">Automatic</option><option value="best">Best, slowest</option>
           <option value="balanced">Balanced</option><option value="fast">Fastest</option></select></label>
         <label>Processor threads (0 is automatic) <input type="number" id="threads" min="0" max="256" step="1" required></label>
+        <label>Graphics card for saved books <select id="gpu_limit">
+          <option value="100">All of it, fastest</option><option value="50">Half, so you can use the computer</option>
+          <option value="25">A quarter, slowest</option></select></label>
       </div>
       <button class="main">Save</button>
       <p class="msg" id="power-msg" role="status"></p>
@@ -323,6 +327,8 @@ async function refresh() {
   $("config").textContent = S.config;
   $("app").textContent = S.app ? ` · ${S.app} only` : "";  // an app's own setup (READ4U_APP)
   $("device").value = S.device; $("quality").value = S.quality; $("threads").value = S.threads;
+  $("gpu_limit").value = S.gpu_limit;
+  if (!$("gpu_limit").value) { $("gpu_limit").append(option(S.gpu_limit, S.gpu_limit + "%")); $("gpu_limit").value = S.gpu_limit; }  // set with `r4u gpu`
   for (const k of READING) $(k)[$(k).type === "checkbox" ? "checked" : "value"] = S[k];
   if ($("font").value !== S.font) { $("font").append(option(S.font)); $("font").value = S.font; }  // one written into the file by hand
   $("speed").oninput(); $("text_size").oninput();
@@ -382,7 +388,7 @@ function voices() {
     const e = document.createElement(i ? "span" : "b"); e.textContent = t; return e;
   }));
   $("my-voice").textContent = `Change the voice (now ${describe(current("en", "live"))[0]})`;
-  const groups = [["Your voices", "", ownVoices(lang)], ["Voices for everything", "They start right away.", all.filter(v => !slow(v))],
+  const groups = [["Your voices", "", ownVoices(lang)], ["Voices for everything", "They start right away, and make a book the fastest.", all.filter(v => !slow(v))],
     ["Voices for saved books", "They sound the most natural, but they are too slow to read to you live.", all.filter(slow)]];
   $("voices").replaceChildren(...groups.filter(g => g[2].length).flatMap(([title, hint, labels]) => {
     const h = document.createElement("h3"), p = document.createElement("p"), ul = document.createElement("ul");
@@ -394,7 +400,6 @@ function voices() {
 function row(label, lang) {
   const li = document.createElement("li"), text = document.createElement("span"), name = document.createElement("b");
   const v = S.voices.find(x => x.label === label), like = v?.clone ? "cloned" : describe(label)[1];
-  const profile = slow(label) ? "studio" : "live", used = current(lang, profile) === label;
   name.textContent = describe(label)[0]; text.append(name, like && like[0].toUpperCase() + like.slice(1));
   const button = (caption, act) => {
     const b = document.createElement("button"); b.type = "button"; b.textContent = caption; b.onclick = act;
@@ -402,22 +407,25 @@ function row(label, lang) {
   };
   const play = button("▶ Play", () => preview(label, lang, $("sample").value, "voices-msg"));
   play.className = "try"; play.disabled = busy; play.setAttribute("aria-label", "Play " + nice(label));
-  const use = button(used ? "✓ Your voice" : "Use this voice", async () => {
-    try {
-      await api("profiles", { profiles: { [lang]: { [profile]: label } } }); await refresh();
-      say("voices-msg", "Saved. The next thing you read uses it.");
-      $("voices").querySelector(`[aria-label="Play ${nice(label)}"]`)?.focus();  // the list is new, so the old button is gone
-    } catch (e) { say("voices-msg", e.message, true); }
+  const uses = (slow(label) ? ["studio"] : ["live", "studio"]).map(profile => {
+    const used = current(lang, profile) === label;
+    const use = button((used ? "✓ " : "") + (profile === "studio" ? "For books" : "For reading"), async () => {
+      try {
+        await api("profiles", { profiles: { [lang]: { [profile]: label } } }); await refresh();
+        say("voices-msg", "Saved. The next thing you read uses it.");
+        $("voices").querySelector(`[aria-label="Play ${nice(label)}"]`)?.focus();  // the list is new, so the old button is gone
+      } catch (e) { say("voices-msg", e.message, true); }
+    });
+    use.disabled = used; if (used) li.className = "on"; else if (profile === "live" || slow(label)) use.className = "main";
+    return use;
   });
-  if (profile === "studio") { use.textContent = used ? "✓ Your book voice" : "Use for books"; use.setAttribute("aria-label", `${use.textContent}: ${nice(label)}`); }
-  use.disabled = used; if (used) li.className = "on"; else use.className = "main";
   const adjust = button("Adjust", () => {
     const open = li.querySelector(".tune");
     if (open) open.remove(); else li.append(tuner(label, lang));
     adjust.setAttribute("aria-expanded", !open);
   });
   adjust.setAttribute("aria-expanded", "false");
-  li.append(text, play, use, adjust);
+  li.append(text, play, ...uses, adjust);
   if (v?.clone) li.append(button("Delete", async () => {
     if (!confirm(`Delete the voice “${label}”? If you recorded it here, the recording is deleted too. This can't be undone.`)) return;
     try { await api("delete", { label }); await refresh(); say("voices-msg", `Deleted ${label}.`); } catch (e) { say("voices-msg", e.message, true); }
@@ -628,12 +636,37 @@ async function watchSave() {
   let job;
   do {
     job = await api("job");
-    if (!job.path) return;
-    $("save-go").disabled = job.running; $("save-bar").hidden = !job.running; $("save-bar").max = job.total; $("save-bar").value = job.done;
-    if (job.running) { say("save-msg", job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
+    if (!job.path) return listUnfinished();
+    $("save-go").disabled = job.running; $("save-stop").hidden = !job.running || !!job.stopped; $("save-bar").hidden = !job.running; $("save-bar").max = job.total; $("save-bar").value = job.done;
+    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
   } while (job.running);
-  say("save-msg", job.error || `Saved: ${job.path}`, !!job.error);
+  await listUnfinished();
+  say("save-msg", job.error || (job.stopped ? "Stopped. What is done is kept." : `Saved: ${job.path}`), !!job.error);
 }
+async function listUnfinished() {
+  const books = await api("unfinished");
+  $("unfinished").hidden = !books.length;
+  $("unfinished-list").replaceChildren(...books.map(b => {
+    const li = document.createElement("li"), text = document.createElement("span");
+    text.textContent = `${b.title}: ${b.done} of ${b.total} sentences are done`;
+    const button = (name, req, sure) => {
+      const el = document.createElement("button");
+      el.type = "button"; el.textContent = name; el.setAttribute("aria-label", `${name}: ${b.title}`);
+      el.onclick = async () => {
+        if (sure && !el.dataset.sure) { el.dataset.sure = 1; el.textContent = sure; el.setAttribute("aria-label", `${sure} ${b.title}`); return; }
+        try { await api("save", req); await listUnfinished(); if (req.go_on) await watchSave(); }
+        catch (e) { say("save-msg", e.message, true); }
+      };
+      return el;
+    };
+    li.append(text, button("Go on", { go_on: b.id }), button("Remove", { remove: b.id }, "Really remove?"));
+    return li;
+  }));
+}
+$("save-stop").onclick = async () => {
+  $("save-stop").hidden = true;
+  try { await api("save", { stop: true }); } catch (e) { say("save-msg", e.message, true); }
+};
 $("say-form").onsubmit = async ev => {
   ev.preventDefault();
   const word = $("say-word").value, spoken = $("say-spoken").value;
@@ -653,7 +686,7 @@ $("saving").onsubmit = async ev => {
 };
 $("power").onsubmit = async ev => {
   ev.preventDefault();
-  try { await api("profiles", { quality: $("quality").value, threads: Number($("threads").value) }); await refresh(); say("power-msg", "Saved. The next thing you read uses it."); }
+  try { await api("profiles", { quality: $("quality").value, threads: Number($("threads").value) }); await api("reading", { gpu_limit: +$("gpu_limit").value }); await refresh(); say("power-msg", "Saved. The next thing you read uses it."); }
   catch (e) { say("power-msg", e.message, true); }
 };
 

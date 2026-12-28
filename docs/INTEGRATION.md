@@ -21,12 +21,13 @@ An app offers both and remembers the choice:
 
 | Command | What it does |
 | --- | --- |
-| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `voices` (`[{label, engine, clone, preset}]`; `preset` names the preset that a standard voice is), `builtin` (more voice labels), `presets` (the same per language: `{en: [...], de: [...]}`), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
+| `r4u info` | JSON: `version`, `app` (empty = the shared setup), `config` (path), `device` (`auto`/`gpu`/`cpu`), `quality` (`auto`/`best`/`balanced`/`fast`), `threads` (0 = automatic), `gpu_limit` (percent, 100 = no limit), `voices` (`[{label, engine, clone, preset}]`; `preset` names the preset that a standard voice is), `builtin` (more voice labels), `presets` (the same per language: `{en: [...], de: [...]}`), `profiles` (`{en: {live, studio}, de: {...}, es: ...}`), `more` (voices of the other languages: `{es: {voices, extra}}`; `extra` is set when `READ4U_EXTRA` has to name it first), `say` (`{word: spoken}`), `engines` (installed studio engines), `running` (daemon up). Fails or prints no `version` on Read4U before 0.1.0: treat that as "update Read4U". |
 | `r4u use` | Lists the hotkey voices, `* ` before the current one. |
 | `r4u use LABEL [--studio] [--lang de]` | Sets the hotkey (or, with `--studio`, audiobook) voice. Exit code 1 + message on stderr for an unknown voice. |
 | `r4u device [auto\|gpu\|cpu]` | Lists (`* ` marks the current) or sets where voices run. |
 | `r4u quality [auto\|best\|balanced\|fast]` | Lists or sets how much time voices may take. |
 | `r4u threads [N]` | Prints or sets how many processor threads voices may use, 0 to 256 (0 = automatic). |
+| `r4u gpu [N]` | Prints or sets how many percent of the time books may keep the graphics card busy, 10 to 100 (100 = no limit). Holds for `synth --studio`, `synth --voice` and `save`; one that is running follows from its next sentence on. Only when `r4u info` has `gpu_limit`: older versions read the word "gpu" aloud. |
 | `r4u setup [FILE]` | Opens the Read4U window: listening, cloning, voices, settings. A file is read right away. |
 | `r4u voices` | The same window, open where a person hears every voice and chooses one. Offer it as a button in your settings. Only when `r4u info` has `presets` and its voices have `preset`: older versions read the word "voices" aloud. |
 | `r4u sel` / `r4u clip` / `r4u stop` / `pause` / `resume` / `status` | Read the highlighted text / clipboard (again: stop), control playback, `status` prints `idle`, `speaking: …` or, when the last reading failed, `error: …`. |
@@ -40,9 +41,9 @@ An app offers both and remembers the choice:
 | `r4u look` | Hover to read (Wayland with Quickshell): run again to close. |
 | `r4u box` | Draw a box on the screen and hear the text in it (needs the same): run again to close. |
 | `r4u watch` | Auto read for games (needs the same): draw a box, and new text in it is read by itself; run again to turn it off. |
-| `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. |
-| `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. With `--cover`, a PDF also has `author` and `cover` (its first page as a base64 JPEG, when that is a picture and not text), both empty if there is none. Older versions ignore `--cover`. |
+| `r4u synth --raw --wav [--studio] [--lang de] [--title T]` | Sentences on stdin (one per line, blank line = paragraph) → WAV on stdout. If it is killed or the power goes, the same call again (same text, title and voice) starts the WAV from the beginning but takes the finished sentences from the disk, so it soon is where it was. Kept for 30 days. |
+| `r4u extract BOOK` | A PDF, EPUB, Word, HTML or text file as JSON: `{title, lang, chapters: [{title, sentences}]}`. The title page, copyright page, table of contents and the like are left out, and so are running heads, page numbers and repeated source addresses. With `--cover`, a PDF also has `author` and `cover` (its first page as a base64 JPEG, when that is a picture and not text), both empty if there is none. Older versions ignore `--cover`. |
 
 Every command exits non-zero with a one-line reason on stderr when it fails. Reading (`sel`, `clip`,
 `pause`, `resume`, text) starts the background daemon if it isn't running; `status`, `stop`, `next`,
-`back`, `speed`, `info`, `use`, `device`, `quality` and `threads` never do, so polling them is cheap.
+`back`, `speed`, `info`, `use`, `device`, `quality`, `threads` and `gpu` never do, so polling them is cheap.

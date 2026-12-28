@@ -18,7 +18,8 @@ USAGE = """usage:
   r4u add FILE|URL|TEXT|sel|clip             read this after what is being read now
   r4u queue [next | clear]                   what comes after it; go on with the next one; empty it
   r4u save FILE|URL|TEXT OUT.mp3 [--voice LABEL] [--lang de] [--force]
-                        save as audio with the audiobook voice (mp3, ogg, opus, flac, wav)
+                        save as audio with the audiobook voice (mp3, ogg, opus, flac, wav); after Ctrl+C or
+                        a power cut, the same command goes on where it stopped
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
@@ -41,6 +42,7 @@ USAGE = """usage:
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
   r4u quality [auto|best|balanced|fast]     how much time voices may take; auto: hotkey balanced, audiobooks best
   r4u threads [N]       processor threads for the voices; 0: automatic
+  r4u gpu [N]           percent of the graphics card that books may use, 10 to 100; 50 keeps the PC usable meanwhile
   r4u theme [system|material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
@@ -51,7 +53,7 @@ USAGE = """usage:
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
-                        from all of stdin unless --lang is given
+                        from all of stdin unless --lang is given; the same text again after a stop goes on there
   r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers;
                         --cover adds a PDF's author and cover
   r4u bench FILE|TEXT [--voices a,b] [--quality best,fast] [--out DIR]
@@ -147,6 +149,18 @@ def speed(value: str | None):
     ui.set_reading({"speed": min(max(new, .5), 4.0)})
 
 
+def gpu(value: str | None):
+    """`r4u gpu 50`. A book that is being made follows from its next sentence on."""
+    from . import config, ui
+    if value is None:
+        print(config.gpu_limit())
+        return
+    try:
+        ui.set_reading({"gpu_limit": int(value) if value.isdecimal() else value})
+    except ValueError:
+        raise SystemExit("r4u: like this: r4u gpu 50 (percent of the graphics card, 10 to 100)") from None
+
+
 def pronounce(args: list[str]):
     from . import config, ui
     if not args:
@@ -218,12 +232,14 @@ def synth(args: list[str]):
             lang = language(text)
     # else explicit, not detected: --info must report the rate --raw will use
     lang = lang or "en"
-    engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"), lang)
+    label = _opt(args, "--voice") or ("studio" if "--studio" in args else "live")
+    engine = _engine(label, lang)
     if "--info" in args:
         print(engine.rate)
         return
-    import numpy as np
-    from .engines import pause as own_pause, speak
+    from . import config
+    from .engines import pause as own_pause
+    from .unfinished import Book
     out = sys.stdout.buffer
     r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
@@ -231,28 +247,29 @@ def synth(args: list[str]):
         out.write(b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVEfmt " +
                   struct.pack("<IHHIIHH", 16, 1, 1, r, r * 2, 2, 16) + b"data" + struct.pack("<I", 0xFFFFFFFF))
 
-    def say(s, pause):
-        pcm = np.clip(speak(engine, s)[0], -1, 1) if s else np.zeros(0)
+    lines = narration([{"title": _opt(args, "--title") or "", "text": text}], lang)
+    book = Book.of(config.voice(label, lang=lang), lines)
+    for i, (s, pause) in enumerate(lines):
+        pcm = book.say(engine, i, s, 100 if label == "live" else config.gpu_limit())
         out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r)))
         out.flush()
-
-    for s, pause in narration([{"title": _opt(args, "--title") or "", "text": text}], lang):
-        say(s, pause)
+    book.forget()
 
 
 def narration(chapters: list[dict], lang: str) -> list[tuple[str, float]]:
     """(sentence, pause after it) the way an audiobook goes. A chapter with a title gets a lead-in, the title,
     a breath, the text and a longer tail; an empty sentence is just the pause."""
     from . import config
+    from .digits import spoken
     from .textprep import chapter
-    out = []
+    out, sayings = [], config.sayings()
     for c in chapters:
         name, lines = chapter(c["title"], c["text"], lang, config.skip())
         if c["title"]:
             out += [("", LEAD_IN)] + ([(name, AFTER_TITLE)] if name else []) + lines + [("", TAIL)]
         else:
             out += lines
-    return out
+    return [(spoken(s, lang, sayings), pause) for s, pause in out]
 
 
 FORMATS = {".mp3": ("MP3", None), ".ogg": ("OGG", "VORBIS"), ".opus": ("OGG", "OPUS"), ".flac": ("FLAC", None), ".wav": ("WAV", None)}
@@ -264,11 +281,14 @@ def one_file(chapters: list[dict], lang: str) -> list[tuple[str, float]]:
     return narration([{**c, "title": "" if MADE_UP.fullmatch(c["title"]) else c["title"]} for c in chapters], lang)
 
 
-def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, progress=lambda done, total: None):
-    """Written next to `out` first, so a half-finished file never looks like a whole one."""
+def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, book, progress=lambda done, total: None):
+    """Written next to `out` first, so a half-finished file never looks like a whole one. What `book` (see
+    unfinished.py) has already is not spoken again."""
     import numpy as np
     import soundfile
-    from .engines import pause as own_pause, speak
+    from . import config
+    from .engines import pause as own_pause
+    from .unfinished import flush
     kind, subtype = FORMATS[out.suffix.lower()]
     tmp = out.with_name(f".{out.name}.part")
     try:
@@ -278,16 +298,21 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
             for i, (s, pause) in enumerate(lines):
                 progress(i, len(lines))
                 if s:
-                    f.write(np.clip(speak(engine, s)[0], -1, 1))
+                    f.write(book.say(engine, i, s, config.gpu_limit()))
                     pause = own_pause(engine, pause)
                 f.write(np.zeros(int(pause * engine.rate), np.float32))
+        with open(tmp, "rb+") as f:
+            flush(f)  # before its sentences go
         os.replace(tmp, out)
+        book.forget()
     finally:
         tmp.unlink(missing_ok=True)
 
 
 def save(args: list[str]):
+    from . import config
     from .textprep import language
+    from .unfinished import Book
     rest = [a for i, a in enumerate(args) if not a.startswith("--") and (not i or args[i - 1] not in ("--voice", "--lang"))]
     if len(rest) != 2 or Path(rest[1]).suffix.lower() not in FORMATS:
         raise SystemExit("r4u: like this: r4u save notes.pdf notes.mp3 (or .ogg, .opus, .flac, .wav)")
@@ -303,7 +328,15 @@ def save(args: list[str]):
 
     def progress(done, total):
         print(f"\rr4u: sentence {done + 1} of {total}", end="", file=sys.stderr, flush=True)
-    save_audio(_engine(_opt(args, "--voice") or "studio", lang), what.get("title", ""), lines, out, progress)
+    label, title = _opt(args, "--voice") or "studio", what.get("title", "")
+    book = Book.of(config.voice(label, lang=lang), lines, title=title or lines[0][0][:40], tag=title, lang=lang,
+                   label=config.label(label, config.load(), lang), path=str(out.absolute()))
+    if done := book.done():
+        print(f"Going on: {done} sentences are done already", file=sys.stderr)
+    try:
+        save_audio(_engine(label, lang), title, lines, out, book, progress)
+    except KeyboardInterrupt:
+        raise SystemExit("\nr4u: stopped. The same command goes on from here.")
     print(f"\rSaved {out}" + " " * 20, file=sys.stderr)
 
 
@@ -463,6 +496,8 @@ def main(argv=None):
             st = request("status")
             print("\n".join([f"now: {st['title'] or st['current']}"] * bool(st["speaking"]) + st.get("queue", [])) or "nothing is waiting")
         return
+    if cmd == "gpu" and len(args) < 3:
+        return gpu(args[1] if args[1:] else None)
     if cmd == "pronounce":
         return pronounce(args[1:])
     if cmd == "orca":
