@@ -1372,6 +1372,8 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
     class LM:
         def setup_cache(self, batch, length, device, dtype):
             caches.append(length)
+            whole = torch.zeros(1, 2, length, 4)
+            self.kv_cache = types.SimpleNamespace(current_length=0, get_layer_cache=lambda i: (whole, whole))
 
     class TTS:
         sample_rate, device = 48000, "cpu"
@@ -1400,6 +1402,10 @@ def test_voxcpm_encodes_the_clip_once_and_quality_sets_the_steps(monkeypatch):
         engine.synth("One."), engine.synth("Two.")
     assert len(encoded) == 1 and caches == [2048] * 2  # one model for all of them
     assert steps == [10, 10, 5, 5, 12, 12]
+    cache = engine.model.tts_model.base_lm.kv_cache
+    for length, seen in ((1, 256), (256, 256), (257, 512), (2048, 2048)):
+        cache.current_length = length
+        assert [x.shape[2] for x in cache.get_layer_cache(0)] == [seen, seen]
     old = weakref.ref(engine.model.tts_model)
     engine = None
     engines.load("voxcpm", model="another")
@@ -2192,7 +2198,6 @@ def test_the_window_survives_a_crash(tmp_path):
 
 
 def test_trained_weights_become_part_of_the_model():
-    import types
     import torch
     from read4u.engines import VoxCPMEngine
 

@@ -416,9 +416,13 @@ class VoxCPMEngine(Engine):
 
     @staticmethod
     def _shrink_cache(tts):
-        """Every step scans the whole cache, and 8192 is far more than a sentence."""
+        """Every step scans the whole cache, and 8192 is far more than a sentence. So it is smaller, and only the part
+        that is in use counts, in blocks of 256."""
+        def used(cache, layer):
+            return lambda i: [x[:, :, :-(-cache.current_length // 256) * 256] for x in layer(i)]
         for lm in (tts.base_lm, tts.residual_lm):
             lm.setup_cache(1, 2048, tts.device, tts._dtype())
+            lm.kv_cache.get_layer_cache = used(lm.kv_cache, lm.kv_cache.get_layer_cache)
 
     @staticmethod
     def _merge(tts):
