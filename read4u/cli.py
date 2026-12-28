@@ -51,8 +51,8 @@ USAGE = """usage:
                         add --studio for the audiobook voice, or --voice LABEL; --lang de for German
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
-  r4u synth ... --timing      stderr also says when each sentence starts, one line of JSON each
                         from all of stdin unless --lang is given
+  r4u synth ... --timing  stderr also says when each sentence starts, one line of JSON each
   r4u extract BOOK      chapters (PDF, EPUB, Word...) as JSON sentences, for audiobook makers;
                         --cover adds a PDF's author and cover
   r4u bench FILE|TEXT [--voices a,b] [--quality best,fast] [--out DIR]
