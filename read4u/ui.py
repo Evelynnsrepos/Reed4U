@@ -23,7 +23,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import config, engines, look, orca, parts, recordings, themes, unfinished
+from . import comic, config, engines, look, orca, parts, recordings, themes, unfinished
 from .textprep import SKIP
 
 PASSAGES = {
@@ -341,6 +341,8 @@ READING = {  # setting -> is this value fine?
     "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
     "focus": lambda v: type(v) is bool,
     "advanced": lambda v: type(v) is bool,
+    "comic_order": lambda v: v in comic.ORDERS,
+    "effects": lambda v: type(v) is bool,
     "skip": lambda v: isinstance(v, list) and all(x in SKIP for x in v),
 }
 
@@ -356,6 +358,7 @@ def set_reading(req: dict) -> dict:
     return {}
 
 
+COMICS = (*comic.ARCHIVES, *comic.PICTURES, ".pdf")
 TYPES = (".pdf", ".epub", ".docx", ".html", ".htm", ".txt", ".md")
 
 
@@ -369,6 +372,39 @@ def chosen_file(req: dict) -> tuple[str, list[dict]]:
         f = Path(d) / ("file" + Path(name).suffix.lower())
         f.write_bytes(base64.b64decode(req["data"], validate=True))
         return name, sources.book(str(f))[1]
+
+
+class Comic:
+    """The comic that is being read, to show its pages in the window."""
+    def __init__(self):
+        self.book, self.key, self.tmp = None, "", None
+
+    def read(self, req: dict) -> dict:
+        path, tmp = str(req.get("text", "")), None
+        if req.get("name"):
+            name = Path(str(req["name"])).name
+            if Path(name).suffix.lower() not in COMICS:
+                raise ValueError("Choose a comic: a CBZ, CBR or PDF file, or a picture.")
+            tmp = tempfile.TemporaryDirectory(prefix="r4u-window-", ignore_cleanup_errors=True)
+            path = str(Path(tmp.name) / name)
+            Path(path).write_bytes(base64.b64decode(req["data"], validate=True))
+        book, key = comic.Book(path), "window:" + Path(path).name if tmp else str(Path(path).resolve())
+        self.book, self.key, self.tmp = book, key, tmp
+        reply = comic.read(book, key, start_over=bool(req.get("start_over")))
+        if not reply.get("ok"):
+            raise ValueError(reply.get("error", "That did not work."))
+        if not reply["sentences"]:
+            raise ValueError("Read4U found no speech bubbles in that.")
+        return reply
+
+    def page(self, n: int) -> dict:
+        import pymupdf
+        if not self.book or not 0 <= n < len(self.book.pages):
+            raise ValueError("That page is not there.")
+        a = self.book.picture(n)
+        pic = pymupdf.Pixmap(pymupdf.csRGB, a.shape[1], a.shape[0], a.tobytes(), False)
+        return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic.tobytes("jpeg", jpg_quality=85)).decode(),
+                "w": a.shape[1], "h": a.shape[0], "bubbles": [[b[k] for k in ("x", "y", "w", "h")] for b in self.book.known.get(n, [])]}
 
 
 def read(req: dict) -> dict:
@@ -401,8 +437,8 @@ def control(req: dict) -> dict:
 
 
 def screen(req: dict) -> dict:
-    """Hover to read, draw a box, or auto read for games."""
-    if req.get("cmd") not in ("look", "box", "watch") or not look.available():
+    """Hover to read, draw a box, auto read for games, or the comic on the screen."""
+    if req.get("cmd") not in ("look", "box", "watch", "comic") or not look.available():
         raise ValueError("Reading from the screen does not work on this desktop.")
     subprocess.Popen([sys.executable, "-m", "read4u.cli", req["cmd"]], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -618,7 +654,7 @@ def music() -> Path:
 def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, str]:
     token, preview = token or secrets.token_urlsafe(24), Preview()
     page = Path(__file__).with_name("ui.html").read_bytes()
-    saver, learner = Saver(preview), Learner(preview)
+    saver, learner, shown = Saver(preview), Learner(preview), Comic()
 
     def restart():  # new packages: main() starts the program again under the same address
         server.restart = True
@@ -628,6 +664,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
     def now():
         from .cli import request
         st = request("status")
+        st["comic"] = bool(shown.book and st.get("at") and st["key"] == shown.key)
         return {**st, "current": f"error: {server.failed}"} if server.failed and not st["speaking"] else st
 
     def fresh(fn):
@@ -639,7 +676,11 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             server.failed = ""
             return fn(req)
         return run
-    actions = {"/api/read": fresh(read), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
+    def open_any(req):
+        what = str(req.get("name") or req.get("text", ""))
+        comes = req.get("comic") or len(what) < 4000 and comic.is_comic(what) and (req.get("name") or os.path.isfile(what))
+        return shown.read(req) if comes else read(req)
+    actions = {"/api/read": fresh(open_any), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
                "/api/parts": installer.start,
                "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
                "/api/reading": set_reading, "/api/say": set_saying, "/api/tune": set_tune,
@@ -686,6 +727,8 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
                 self.api(lambda: [b for b in unfinished.listed() if not (saver.job.get("running") and saver.job["id"] == b["id"])])
             elif self.path == "/api/now":
                 self.api(now)
+            elif re.fullmatch(r"/api/page/\d{1,5}", self.path):
+                self.api(lambda: shown.page(int(self.path.rpartition("/")[2])))
             elif self.path == "/api/parts":
                 self.api(installer.progress)
             elif self.path == "/api/learn":
@@ -714,7 +757,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     server.busy, server.seen, server.saver, server.learner = 0, time.monotonic(), saver, learner
-    server.installer, server.restart, server.failed = installer, False, ""
+    server.installer, server.restart, server.failed, server.open = installer, False, "", open_any
     return server, token
 
 
@@ -745,7 +788,7 @@ def main(files: list[str] = (), view: str = "listen"):
 
     def open_file():
         try:
-            read({"text": files[0]})
+            server.open({"text": files[0]})
         except (Exception, SystemExit) as e:  # the page shows it
             server.failed = str(e).removeprefix("r4u: ") or type(e).__name__
     if files:

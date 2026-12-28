@@ -13,6 +13,7 @@ dependencies = [
   "numpy",
   "sounddevice",
   "pymupdf",
+  "onnxruntime",  # finds and reads the speech bubbles of comics. pymupdf brings it too
   "soundfile",    # `r4u save`: mp3, ogg, flac
   "trafilatura",  # the article on a web page, without the menus
   "dbus-fast; sys_platform == 'linux'",  # media keys (MPRIS)

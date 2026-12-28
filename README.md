@@ -74,6 +74,13 @@ has tried it on a real Windows PC yet.
 
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+
+💥 **Comics and manga**<br>Finds the speech bubbles and reads them in the right order, from the right for manga. Shouting sounds different from whispering, and KABOOM goes boom.
+
+</td>
+</tr>
 </table>
 
 ## Install
@@ -109,6 +116,7 @@ Mod+Alt+R   { spawn "r4u" "clip"; }
 Mod+Shift+T { spawn "r4u" "look"; }
 Mod+Alt+T   { spawn "r4u" "box"; }
 Mod+Alt+G   { spawn "r4u" "watch"; }
+Mod+Alt+C   { spawn "r4u" "comic"; }
 ```
 
 Hover to read also needs Quickshell on niri's own PATH: add `pkgs.quickshell` to your packages.
@@ -215,6 +223,8 @@ r4u setup                      # the Read4U window
 | `r4u look` | Hover to read; again: close |
 | `r4u box` | Draw a box on the screen and hear the text in it; again: close |
 | `r4u watch` | Auto read for games: draw a box, new text in it is read by itself; again: off |
+| `r4u comic FILE` | Read a comic or manga bubble by bubble |
+| `r4u comic` | The same for the comic on the screen |
 | `r4u caption [on\|off]` | Show the sentence being read now, or always (never) with the hotkey. "Getting ready…" shows either way until the voice starts |
 | `r4u follow` | What is being read, as a line of JSON each time it changes |
 | `r4u stop`, `pause`, `resume`, `status`, `quit` | Control playback and the daemon |
@@ -264,6 +274,25 @@ and a sentence number for that, in `~/.local/state/read4u/places.json`.
   window lists what is not finished; in a terminal, the same command goes on.
 - Copy-protected (DRM) books can't be read. A web page is fetched from its site; nothing else leaves your
   computer.
+
+## Comics and manga
+
+Press **Read a comic or manga** in the Read4U window and choose a file: CBZ, CBR, CB7, PDF or a picture. The page shows in
+the window, with a frame around the bubble that is being read. For a comic in your browser or another app, press
+**Read the comic on the screen**, or **Mod+Alt+C** (`r4u comic`): it reads the page you see, and closes at the end. That
+needs the same as [hover to read](#hover-to-read).
+
+- **The order** goes panel by panel. Read4U finds out by itself whether it is a manga, which goes from right to left. When it
+  guesses wrong, choose the side under **Comics and manga** in the settings.
+- **Moods:** big letters are read louder, whispers softer, questions and shouts in another tone, narrator boxes
+  calmer. **Sound effects** like BOOM, KNOCK KNOCK or SPLASH are played, twelve kinds in all. Both can be switched off there too.
+- It still mixes up a letter now and then, most of all in hand lettering. Panels that
+  overlap can end up in the wrong order.
+- `r4u save comic.cbz` saves the words only, without moods and sounds.
+- The first comic downloads 45 MB. After that nothing leaves your computer. A page takes one or two seconds, once.
+
+The bubbles are found by [comic-text-and-bubble-detector](https://huggingface.co/ogkalu/comic-text-and-bubble-detector) and
+read by [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), both Apache 2.0.
 
 ## Hover to read
 

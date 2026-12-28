@@ -128,12 +128,19 @@ def read(paras: list[dict]):
     places, then one for each change."""
     from . import config
     from .cli import follow, request
-    from .textprep import sentences
+    from .textprep import language, sentences
     text = "\n\n".join(p["text"] for p in paras)
-    print(json.dumps({"paras": paras, "places": locate(sentences(text, skip=config.skip()), paras)}), flush=True)
+    say = {"text": text}
+    if os.environ.get("R4U_COMIC"):
+        from . import comic
+        spoken = [s for s, *_ in comic.script(paras, language(text), config.skip(), config.load()["effects"])]
+        say = {"chapters": [{"title": "", "text": text, "bubbles": paras}]}
+    else:
+        spoken = sentences(text, skip=config.skip())
+    print(json.dumps({"paras": paras, "places": locate(spoken, paras)}), flush=True)
     if not paras:
         return
-    reply = request("say", text=text)
+    reply = request("say", **say)
     if not reply.get("ok"):
         raise SystemExit("r4u look: " + reply.get("error", "failed"))
     for st in follow():
@@ -203,6 +210,18 @@ def ocr(shot: str, box: list[int] | None = None, both: bool = False) -> list[dic
     return found
 
 
+def _look(shot: str, box: list[int] | None = None) -> list[dict]:
+    if not os.environ.get("R4U_COMIC"):
+        return ocr(shot, box)
+    from . import comic, config
+    a = comic.picture(shot)
+    x, y, w, h = box or (0, 0, a.shape[1], a.shape[0])
+    a = a[y:y + h, x:x + w].copy()
+    right = {"left": False, "right": True}.get(config.load()["comic_order"])
+    return [{**b, "x": b["x"] + x, "y": b["y"] + y, "words": [[wx + x, wy + y, *rest] for wx, wy, *rest in b["words"]]}
+            for b in comic.page(a, right)]
+
+
 def _quickshell() -> str | None:
     return shutil.which("qs") or shutil.which("quickshell")
 
@@ -256,7 +275,7 @@ def main(args: list[str]):
     if args[:1] in (["--ocr"], ["--read-box"]):  # another box was drawn: take tesseract along
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     if args[:1] == ["--ocr"]:
-        found = json.dumps(ocr(args[1]), ensure_ascii=False)
+        found = json.dumps(_look(args[1]), ensure_ascii=False)
         Path(args[1] + ".json").write_text(found, encoding="utf-8")
         print(found)
         return
@@ -264,7 +283,7 @@ def main(args: list[str]):
         hit = int(args[2])
         return read(json.loads(Path(args[1] + ".json").read_text(encoding="utf-8"))[hit:None if "--on" in args else hit + 1])
     if args[:1] == ["--read-box"]:
-        return read(ocr(args[1], [int(n) for n in args[2:6]]))
+        return read(_look(args[1], [int(n) for n in args[2:6]]))
     qs = _quickshell()
     for need, name in ((shutil.which("grim"), "grim"), (shutil.which("tesseract"), "tesseract"), (qs, "quickshell")):
         if not need:
@@ -276,4 +295,4 @@ def main(args: list[str]):
     # a folder only this user can open; it takes along what a reader that was cut off left behind
     with tempfile.TemporaryDirectory(prefix="r4u-look-", dir=os.environ.get("XDG_RUNTIME_DIR"), ignore_cleanup_errors=True) as shots:
         _show(QML, {**_env(), "R4U_SHOT": shots, "R4U_BOX": "1" if {"--box", "--watch"} & {*args} else "",
-                    "R4U_WATCH": "1" if "--watch" in args else ""}, pidfile)
+                    "R4U_COMIC": "1" if "--comic" in args else "", "R4U_WATCH": "1" if "--watch" in args else ""}, pidfile)

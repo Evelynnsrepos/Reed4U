@@ -1931,3 +1931,121 @@ def test_a_voice_can_be_freed_although_torch_keeps_an_error(monkeypatch):
     del voice
     engines.free()
     assert alive() is None
+
+
+def _comic_page(tall=1500, wide=1000):
+    """Two panels on top, a wide one below."""
+    import numpy as np
+    a = np.full((tall, wide, 3), 255, np.uint8)
+    for x, y, x2, y2 in ((40, 40, 480, 700), (520, 40, 960, 700), (40, 740, 960, 1460)):
+        a[y:y2, x:x2] = 90
+    return a
+
+
+def test_comics_are_read_panel_by_panel():
+    from read4u import comic
+    a = _comic_page()
+    low_left, high_left, right, below = [60, 500, 200, 560], [250, 60, 400, 120], [600, 60, 800, 120], [60, 800, 300, 860]
+    boxes = [below, right, low_left, high_left]
+    assert comic.in_order(a, boxes, right=False) == [high_left, low_left, right, below]
+    assert comic.in_order(a, boxes, right=True) == [right, high_left, low_left, below]
+
+
+def test_lettering_in_capitals_becomes_sentences():
+    from read4u.comic import _joined
+    assert _joined(["I DONT KNOW,", "DR. WHO! WHAT IF I", "RE-", "TURN?"]) == "I don't know, Dr. Who! What if I return?"
+    assert _joined(["今日は", "いい天気"]) == "今日はいい天気"
+
+
+def test_moods_and_sounds():
+    import numpy as np
+    from read4u import comic, sounds
+    said = comic.script([{"text": "Who is there?!", "kind": "speech", "size": 1}, {"text": "Knock! Knock!", "kind": "sound", "sound": "knock", "size": 2},
+                         {"text": "Meanwhile.", "kind": "caption", "size": 1}, {"text": "Hush.", "kind": "speech", "size": .5}], "en")
+    assert [how["at"] for *_, how in said] == [0, 1, 2, 3]
+    assert said[0][2]["mood"]["pitch"] > 1 and said[1][2]["sound"] == "knock"
+    assert said[2][2]["mood"]["pitch"] < 0 and said[3][2]["mood"]["volume"] < 1
+    assert not any({"mood", "sound"} & {*how} for *_, how in comic.script([{"text": "BOOM!", "sound": "boom"}], "en", effects=False))
+    assert sounds.name("KABOOOM!") and sounds.name("KNOCK KNOCK") == "knock" and not sounds.name("No!")
+    for sound in sounds.WORDS:
+        audio = sounds.make(sound, 24000, 2)
+        assert len(audio) and np.isfinite(audio).all() and 0 < np.abs(audio).max() <= 1
+
+
+@pytest.fixture
+def comic_file(tmp_path, monkeypatch):
+    """A comic with three pages; the networks are not there, each page "shows" its number."""
+    import zipfile
+    import numpy as np
+    import pymupdf
+    from read4u import comic
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    looked = []
+
+    def page(a, right=None):
+        n = round(a[0, 0, 0] / 40)
+        looked.append((n, right))
+        return [{"x": 1, "y": 2, "w": 30, "h": 4, "text": f"Page {n} bubble {b} has some words.", "kind": "speech", "sound": None, "size": 1, "words": []}
+                for b in range(6)] if n > 1 else []
+    monkeypatch.setattr(comic, "page", page)
+    path = tmp_path / "The Bear.cbz"
+    with zipfile.ZipFile(path, "w") as z:
+        for n in (10, 9, 1):  # by number, not by letter: page 1 is empty, "9" is the second, "10" the third
+            a = np.full((60, 40, 3), {1: 40, 9: 80, 10: 120}[n], np.uint8)
+            z.writestr(f"p{n}.png", pymupdf.Pixmap(pymupdf.csRGB, 40, 60, a.tobytes(), False).tobytes("png"))
+        z.writestr("ComicInfo.xml", "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>")
+        z.writestr("__MACOSX/p2.png", b"x")
+    return path, looked
+
+
+def test_a_comic_goes_to_the_voice_page_by_page(comic_file, running_daemon):
+    from read4u import comic
+    path, looked = comic_file
+    assert comic.read(comic.Book(str(path)), "bear", wait=True)["sentences"] == 6
+    st = request("status")
+    assert (st["n"], st["at"], st["key"], st["title"]) == (12, [1, 0], "bear", "The Bear")
+    assert sorted(looked) == [(1, True), (2, True), (3, True)]  # the file says it is a manga
+    for _ in range(7):
+        request("next")
+    assert request("status")["at"] == [2, 1]
+    time.sleep(.5)  # the place is kept once the sentence begins
+    request("stop")
+    assert comic.read(comic.Book(str(path)), "bear", wait=True)["from"] == 7 and len(looked) == 3  # kept, and goes on
+    request("stop")
+    assert request("more", key="bear", chapters=[]).get("gone")
+    assert comic.text(str(path))[1][0]["text"].startswith("Page 2 bubble 0")
+
+
+def test_a_comic_that_can_not_be_opened(tmp_path):
+    from read4u import comic
+    (tmp_path / "x.pdf").write_text("junk")
+    (tmp_path / "x.cbr").write_text("junk")
+    for name in ("x.pdf", "x.cbr", "none.cbz"):
+        with pytest.raises(SystemExit, match="r4u: "):
+            comic.Book(str(tmp_path / name))
+
+
+def test_the_window_shows_the_page_of_a_comic(setup_page, running_daemon, comic_file):
+    import base64
+    call, _ = setup_page
+    path, _ = comic_file
+    assert call("/api/page/0")[0] == 400
+    assert call("/api/read", {"name": path.name, "data": base64.b64encode(path.read_bytes()).decode(), "comic": True})[0] == 200
+    now = json.loads(call("/api/now")[1])
+    assert now["comic"] and now["at"] == [1, 0]
+    page = json.loads(call("/api/page/1")[1])
+    assert page["picture"].startswith("data:image/jpeg") and (page["w"], page["h"], page["bubbles"][0]) == (40, 60, [1, 2, 30, 4])
+    assert call("/api/read", {"text": "Something else."})[0] == 200 and not json.loads(call("/api/now")[1])["comic"]
+    assert call("/api/reading", {"comic_order": "right", "effects": False})[0] == 200
+    assert call("/api/reading", {"comic_order": "up"})[0] == 400
+
+
+def test_bubbles_that_touch_stay_apart():
+    import numpy as np
+    from read4u import comic
+    a = np.full((60, 400, 3), 255, np.uint8)
+    a[22:38, 10:180:12] = a[22:38, 215:390:12] = 0  # letters, with a gap at 180 to 215
+    left, right = [8, 0, 190, 60], [186, 0, 392, 60]
+    one, other = comic._parted(a, [8, 20, 392, 40], [left, right])
+    assert 178 < one[2] == other[0] < 216
+    assert comic._parted(a, [8, 20, 180, 40], [left, right]) == [[8, 20, 180, 40]]

@@ -24,6 +24,7 @@
           # libnotify: notify-send, for a read that failed
           runtimeInputs = [ pkgs.uv pkgs.wl-clipboard pkgs.xclip pkgs.grim pkgs.libnotify
             pkgs.ffmpeg-headless  # recordings from phones (m4a), for cloning
+            pkgs.libarchive  # comics in RAR and 7z files (bsdtar)
             (pkgs.tesseract.override { enableLanguages = [ "eng" "deu" "spa" "fra" "ita" "por" "hin" "jpn" "chi_sim" ]; }) ];
           text = ''
             # manylinux wheels (torch, sounddevice) look for these libraries in the usual places
@@ -65,7 +66,8 @@
           comment = "Reads text, books and web pages to you";
           exec = "r4u setup %f";
           # "Open with" in a file manager. No text/html, or a system without a default browser may pick Read4U for links
-          mimeType = [ "application/pdf" "application/epub+zip" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ];
+          mimeType = [ "application/pdf" "application/epub+zip" "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "application/vnd.comicbook+zip" "application/vnd.comicbook-rar" ];
           actions = {
             voices = { name = "Choose your voice"; exec = "r4u voices"; };
             sel = { name = "Read the marked text, or stop"; exec = "r4u sel"; };
