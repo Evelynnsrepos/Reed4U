@@ -243,7 +243,26 @@
       <progress id="save-bar" hidden aria-label="How far it is"></progress>
       <p class="msg" id="save-msg" role="status"></p>
     </form>
+    <label class="check"><input type="checkbox" id="books-paused"> <span>Pause all books, also the ones other apps are making. This gives the graphics card back.</span></label>
+    <p class="msg" id="books-msg" role="status"></p>
     <div id="unfinished" hidden><h3>Not finished yet</h3><ul id="unfinished-list"></ul></div>
+  </section>
+
+  <section aria-labelledby="h-presets" data-view="settings">
+    <h2 id="h-presets">Book presets</h2>
+    <p class="dim">A preset is a voice per language and a quality under one name. Choose it when you save a book, here or in an app like Tympanicz.</p>
+    <ul id="presets"></ul>
+    <form id="preset-form">
+      <label>Name <input type="text" id="preset-name" maxlength="40" required placeholder="quick" autocomplete="off"></label>
+      <div class="grid">
+        <label>English voice <select id="preset-en"></select></label>
+        <label>German voice <select id="preset-de"></select></label>
+        <label>Quality <select id="preset-quality">
+          <option value="best">Best, slowest</option><option value="balanced">Balanced</option><option value="fast">Fastest</option></select></label>
+      </div>
+      <button class="main">Save preset</button>
+      <p class="msg" id="preset-msg" role="status"></p>
+    </form>
   </section>
 
   <section aria-labelledby="h-power" data-view="settings">
@@ -336,7 +355,7 @@ async function refresh() {
   $("orca-row").hidden = S.orca === null; $("orca").checked = S.orca === true;
   document.querySelectorAll("[data-skip]").forEach(b => b.checked = S.skip.includes(b.dataset.skip));
   const chosen = $("save-voice").value;
-  $("save-voice").replaceChildren(option("", "The voice for saved books"), ...[...S.voices.filter(v => !v.preset).map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
+  $("save-voice").replaceChildren(option("", "The voice for saved books"), ...S.book_presets.map(p => option("preset " + p.name, "Preset: " + p.name)), ...[...S.voices.filter(v => !v.preset).map(v => v.label), ...S.builtin].map(v => option(v, nice(v))));
   $("save-voice").value = chosen;
   look(S.theme); fit();
   const cloning = S.clone.length > 0;
@@ -375,7 +394,35 @@ async function refresh() {
     li.append(name, hear, d);
     return li;
   }));
+  $("books-paused").checked = S.books_paused;
+  bookPresets();
   voices();
+}
+function bookPresets() {
+  for (const lang of ["en", "de"]) {
+    const s = $("preset-" + lang), labels = [...ownVoices(lang), ...builtin(lang)], live = current(lang, "live");
+    if (!labels.includes(live)) labels.unshift(S.profiles[lang].live);  // set up, but its part isn't installed
+    const chosen = s.value || (labels.includes(live) ? live : labels[0]);
+    s.replaceChildren(...labels.map(v => option(v, nice(v))));
+    s.value = chosen;
+  }
+  $("presets").replaceChildren(...S.book_presets.map(p => {
+    const li = document.createElement("li"), text = document.createElement("span"), name = document.createElement("b");
+    const voice = lang => nice(S.voices.find(v => v.label === p.voices[lang])?.preset || p.voices[lang]);
+    name.textContent = p.name;
+    text.append(name, ` English: ${voice("en")}. German: ${voice("de")}. Quality: ${p.quality}.`);
+    li.append(text);
+    if (p.own) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = p.always ? "Undo changes" : "Remove";
+      b.setAttribute("aria-label", `${b.textContent}: ${p.name}`);
+      b.onclick = async () => {
+        try { await api("preset", { name: p.name, remove: true }); await refresh(); say("preset-msg", p.always ? `${p.name} is as it was.` : `Removed ${p.name}.`); }
+        catch (e) { say("preset-msg", e.message, true); }
+      };
+      li.append(b);
+    }
+    return li;
+  }));
 }
 // without the standard ones, which are among the presets; Kokoro's speak one language only
 function ownVoices(lang) { return S.voices.filter(v => !v.preset && (lang === "en" || v.engine !== "kokoro")).map(v => v.label); }
@@ -498,7 +545,10 @@ function tuner(label, lang) {  // the settings under a voice; each one saves its
 
 function hear(select, lang, msg) {  // Play next to a list of voices
   const b = document.createElement("button"); b.type = "button"; b.className = "try"; b.textContent = "▶ Play"; b.disabled = busy;
-  b.setAttribute("aria-label", "Play the voice chosen here"); b.onclick = () => preview(select.value || current(lang, "studio"), lang, "", msg);
+  b.setAttribute("aria-label", "Play the voice chosen here"); b.onclick = () => {
+    const p = S.book_presets.find(p => "preset " + p.name === select.value);
+    preview(p?.voices[lang] || select.value || current(lang, "studio"), lang, "", msg);
+  };
   return b;
 }
 $("save-pick").append(hear($("save-voice"), "en", "save-msg"));
@@ -636,9 +686,10 @@ async function watchSave() {
   let job;
   do {
     job = await api("job");
+    $("books-paused").checked = job.paused;
     if (!job.path) return listUnfinished();
     $("save-go").disabled = job.running; $("save-stop").hidden = !job.running || !!job.stopped; $("save-bar").hidden = !job.running; $("save-bar").max = job.total; $("save-bar").value = job.done;
-    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
+    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.paused ? "Paused. What is done is kept." : job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
   } while (job.running);
   await listUnfinished();
   say("save-msg", job.error || (job.stopped ? "Stopped. What is done is kept." : `Saved: ${job.path}`), !!job.error);
@@ -667,6 +718,19 @@ $("save-stop").onclick = async () => {
   $("save-stop").hidden = true;
   try { await api("save", { stop: true }); } catch (e) { say("save-msg", e.message, true); }
 };
+$("books-paused").onchange = async () => {
+  const on = $("books-paused").checked;
+  try { await api("books", { on }); say("books-msg", on ? "Paused after the sentence that is being made." : "Books go on."); }
+  catch (e) { $("books-paused").checked = !on; say("books-msg", e.message, true); }
+};
+$("preset-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const name = $("preset-name").value;
+  try {
+    await api("preset", { name, quality: $("preset-quality").value, voices: { en: $("preset-en").value, de: $("preset-de").value } });
+    $("preset-form").reset(); await refresh(); say("preset-msg", `Saved ${name}.`);
+  } catch (e) { say("preset-msg", e.message, true); }
+};
 $("say-form").onsubmit = async ev => {
   ev.preventDefault();
   const word = $("say-word").value, spoken = $("say-spoken").value;
@@ -680,7 +744,8 @@ $("saving").onsubmit = async ev => {
   if (file && file.size > 200e6) return say("save-msg", TOO_BIG, true);
   $("save-go").disabled = true; say("save-msg", "Opening it…");
   try {
-    await api("save", { voice: $("save-voice").value, ...(file ? { name: file.name, data: await base64(file) } : { text }) });
+    const voice = $("save-voice").value, how = voice.startsWith("preset ") ? { preset: voice.slice(7) } : { voice };
+    await api("save", { ...how, ...(file ? { name: file.name, data: await base64(file) } : { text }) });
     await watchSave();
   } catch (e) { say("save-msg", e.message, true); $("save-go").disabled = false; }
 };

@@ -473,9 +473,13 @@ ENGINES = {"kokoro": KokoroEngine, "pocket": PocketEngine, "chatterbox": Chatter
 
 def free():
     """Give back the memory of engines that nobody uses any more. torch keeps it for itself otherwise."""
+    torch = sys.modules.get("torch")
+    for name in ("_AMDSMI_ERR", "_PYNVML_ERR"):  # torch keeps these for good, and with them the calls that were loading a voice
+        if error := torch and getattr(torch.cuda, name, None):
+            error.__traceback__ = None
     gc.collect()
-    if "torch" in sys.modules:
-        sys.modules["torch"].cuda.empty_cache()
+    if torch:
+        torch.cuda.empty_cache()
 
 
 def load(name: str | None = None, **opts):

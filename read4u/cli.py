@@ -17,9 +17,12 @@ USAGE = """usage:
                         goes on where you stopped, --start reads from the beginning
   r4u add FILE|URL|TEXT|sel|clip             read this after what is being read now
   r4u queue [next | clear]                   what comes after it; go on with the next one; empty it
-  r4u save FILE|URL|TEXT OUT.mp3 [--voice LABEL] [--lang de] [--force]
+  r4u save FILE|URL|TEXT OUT.mp3 [--voice LABEL | --preset fast] [--lang de] [--force]
                         save as audio with the audiobook voice (mp3, ogg, opus, flac, wav); after Ctrl+C or
                         a power cut, the same command goes on where it stopped
+  r4u books [pause | resume]                 pause everything that makes books, also for apps, and free the graphics card
+  r4u preset            the ways to make books: "best", "fast" and your own
+  r4u preset NAME [--voice LABEL [--lang de]] [--quality fast] | NAME --remove   make, change or forget one
   r4u sel               read the highlighted text, or stop if already reading (hotkey)
   r4u clip              same for the clipboard
   r4u stop | pause | resume | status | quit
@@ -50,7 +53,7 @@ USAGE = """usage:
   r4u voices            the same window, open where you hear every voice and choose the one that reads to you
   r4u synth --info      sample rate of raw output (for apps like Tympanicz)
   r4u synth --raw       sentences on stdin, one per line -> 16-bit mono PCM on stdout
-                        add --studio for the audiobook voice, or --voice LABEL; --lang de for German
+                        add --studio for the audiobook voice, --voice LABEL or --preset NAME; --lang de for German
   r4u synth ... --title "Chapter 3"  read as an audiobook chapter: lead-in, title, pause, text, tail
   r4u synth --raw --wav  same, with a WAV header first (sample rate included); detects the language
                         from all of stdin unless --lang is given; the same text again after a stop goes on there
@@ -162,6 +165,33 @@ def gpu(value: str | None):
         raise SystemExit("r4u: like this: r4u gpu 50 (percent of the graphics card, 10 to 100)") from None
 
 
+def books(what: str | None):
+    from . import unfinished
+    if what is None:
+        print("paused" if unfinished.paused() else "not paused")
+    elif what in ("pause", "resume"):
+        unfinished.pause(what == "pause")
+    else:
+        raise SystemExit("r4u: r4u books, r4u books pause or r4u books resume")
+
+
+def preset(args: list[str]):
+    from . import config, ui
+    if not args:
+        for name, p in config.books().items():
+            print(f"{name}: " + ", ".join(f"{lang} {config.book(name, lang)[0]}" for lang in ("en", "de")) + f", quality {p.get('quality', 'auto')}")
+        return
+    voice = _opt(args, "--voice")
+    req = {"name": args[0], "remove": "--remove" in args, "quality": _opt(args, "--quality"),
+           "voices": {_opt(args, "--lang", "en"): voice} if voice else {}}
+    if not (req["remove"] or req["quality"] or voice):
+        raise SystemExit("r4u: like this: r4u preset quick --voice kokoro:af_heart --quality fast")
+    try:
+        ui.set_preset(req)
+    except ValueError as e:
+        raise SystemExit(f"r4u: {e}") from None
+
+
 def pronounce(args: list[str]):
     from . import config, ui
     if not args:
@@ -216,7 +246,7 @@ def caption(text: str, nothing: str):
 
 def _engine(label: str, lang: str = "en", quality: str | None = None):
     from . import config, engines
-    v = config.voice(label, config.load() | {"quality": quality} if quality else None, lang)
+    v = config.voice(label, lang=lang, quality=quality)
     return engines.load(v.pop("engine"), **v)
 
 
@@ -233,14 +263,16 @@ def synth(args: list[str]):
             lang = language(text)
     # else explicit, not detected: --info must report the rate --raw will use
     lang = lang or "en"
-    label = _opt(args, "--voice") or ("studio" if "--studio" in args else "live")
-    engine = _engine(label, lang)
+    from . import config, engines, unfinished
+    label, quality = _opt(args, "--voice") or ("studio" if "--studio" in args else "live"), None
+    if "--preset" in args:
+        label, quality = config.book(_opt(args, "--preset"), lang)
+    if "--info" not in args and label != "live":
+        unfinished.wait()
+    engine = _engine(label, lang, quality)
     if "--info" in args:
         print(engine.rate)
         return
-    from . import config
-    from .engines import pause as own_pause
-    from .unfinished import Book
     out = sys.stdout.buffer
     r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
@@ -249,13 +281,18 @@ def synth(args: list[str]):
                   struct.pack("<IHHIIHH", 16, 1, 1, r, r * 2, 2, 16) + b"data" + struct.pack("<I", 0xFFFFFFFF))
 
     lines = narration([{"title": _opt(args, "--title") or "", "text": text}], lang)
-    book = Book.of(config.voice(label, lang=lang), lines)
+    book = unfinished.Book.of(config.voice(label, lang=lang, quality=quality), lines)
     timing, at = "--timing" in args, 0  # samples written so far
     for i, (s, pause) in enumerate(lines):
+        if label != "live" and unfinished.paused():
+            engine = None
+            engines.free()
+            unfinished.wait()
+            engine = _engine(label, lang, quality)
         if s and timing:  # on a line of its own, whatever a voice's progress bar left behind
             print("\n" + json.dumps({"at": round(at / r, 3), "text": s}), file=sys.stderr, flush=True)
         pcm = book.say(engine, i, s, 100 if label == "live" else config.gpu_limit())
-        data = (pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r))
+        data = (pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((engines.pause(engine, pause) if s else pause) * r))
         at += len(data) // 2
         out.write(data)
         out.flush()
@@ -316,10 +353,9 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, bo
 
 
 def save(args: list[str]):
-    from . import config
+    from . import config, engines, unfinished
     from .textprep import language
-    from .unfinished import Book
-    rest = [a for i, a in enumerate(args) if not a.startswith("--") and (not i or args[i - 1] not in ("--voice", "--lang"))]
+    rest = [a for i, a in enumerate(args) if not a.startswith("--") and (not i or args[i - 1] not in ("--voice", "--lang", "--preset"))]
     if len(rest) != 2 or Path(rest[1]).suffix.lower() not in FORMATS:
         raise SystemExit("r4u: like this: r4u save notes.pdf notes.mp3 (or .ogg, .opus, .flac, .wav)")
     out = Path(rest[1]).expanduser()
@@ -333,14 +369,27 @@ def save(args: list[str]):
         raise SystemExit("r4u: there is nothing to read in that")
 
     def progress(done, total):
+        if unfinished.paused():
+            raise unfinished.Paused
         print(f"\rr4u: sentence {done + 1} of {total}", end="", file=sys.stderr, flush=True)
-    label, title = _opt(args, "--voice") or "studio", what.get("title", "")
-    book = Book.of(config.voice(label, lang=lang), lines, title=title or lines[0][0][:40], tag=title, lang=lang,
-                   label=config.label(label, config.load(), lang), path=str(out.absolute()))
+    label, quality, title = _opt(args, "--voice") or "studio", None, what.get("title", "")
+    if "--preset" in args:
+        label, quality = config.book(_opt(args, "--preset"), lang)
+    book = unfinished.Book.of(config.voice(label, lang=lang, quality=quality), lines, title=title or lines[0][0][:40], tag=title, lang=lang,
+                              label=config.label(label, config.load(), lang), quality=quality, path=str(out.absolute()))
     if done := book.done():
         print(f"Going on: {done} sentences are done already", file=sys.stderr)
     try:
-        save_audio(_engine(label, lang), title, lines, out, book, progress)
+        while True:
+            if unfinished.paused():
+                print("\rr4u: books are paused; r4u books resume goes on", file=sys.stderr)
+                engines.free()
+                unfinished.wait()
+            try:
+                save_audio(_engine(label, lang, quality), title, lines, out, book, progress)
+                break
+            except unfinished.Paused:
+                pass
     except KeyboardInterrupt:
         raise SystemExit("\nr4u: stopped. The same command goes on from here.")
     print(f"\rSaved {out}" + " " * 20, file=sys.stderr)
@@ -504,6 +553,10 @@ def main(argv=None):
         return
     if cmd == "gpu" and len(args) < 3:
         return gpu(args[1] if args[1:] else None)
+    if cmd == "books" and len(args) < 3:
+        return books(args[1] if args[1:] else None)
+    if cmd == "preset":
+        return preset(args[1:])
     if cmd == "pronounce":
         return pronounce(args[1:])
     if cmd == "orca":

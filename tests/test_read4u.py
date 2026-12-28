@@ -1823,3 +1823,111 @@ def test_voxcpm_reads_what_is_in_brackets():
     for written, said in [("Many people (queer or not) talk.", "Many people, queer or not, talk."), ("It ended (at last).", "It ended, at last."),
                           ("(We know this.) So what?", "We know this. So what?"), ("The word(s) [sic] here", "The words, sic, here"), ("Plain.", "Plain.")]:
         assert unbracketed(written) == said
+
+
+def test_books_pause_and_go_on(tmp_path, monkeypatch):
+    from read4u import unfinished
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path)}
+    r4u = [sys.executable, "-m", "read4u.cli"]
+    run = lambda *a: subprocess.run([*r4u, *a], env=env, capture_output=True, text=True).stdout.strip()
+    made = lambda: len(list(tmp_path.glob("read4u/**/unfinished/*/*.flac")))
+    text = " ".join(f"This is sentence number {i} of the book." for i in range(500))
+    (tmp_path / "t.txt").write_text(text)
+    synth = [*r4u, "--app", "tympanicz", "synth", "--raw", "--wav", "--studio"]  # an app's own setup is paused too
+    whole = subprocess.run(synth, env=env, input=text.encode(), capture_output=True).stdout
+    for cmd in (synth, [*r4u, "save", str(tmp_path / "t.txt"), str(tmp_path / "t.wav"), "--voice", "kokoro"]):
+        with open(tmp_path / "t.txt") as f, open(tmp_path / "out", "wb") as out:
+            proc = subprocess.Popen(cmd, env=env, stdin=f, stdout=out, stderr=subprocess.DEVNULL)
+            while made() < 20:
+                time.sleep(.02)
+            unfinished.pause(True)  # at once: the program needs a moment to start
+            assert run("books", "pause") == ""
+            time.sleep(.3)
+            before = made()
+            time.sleep(.7)
+            assert run("books") == "paused" and proc.poll() is None and made() == before < 500
+            run("books", "resume")
+            assert proc.wait(60) == 0 and run("books") == "not paused"
+        if cmd is synth:
+            assert (tmp_path / "out").read_bytes() == whole
+    assert (tmp_path / "t.wav").stat().st_size > 1e5
+
+
+def test_setup_page_pauses_and_has_presets(setup_page, tmp_path, monkeypatch):
+    from read4u import config, engines, ui, unfinished
+    call, home = setup_page
+    monkeypatch.setattr(ui, "music", lambda: tmp_path / "Music")
+    used, load, synth, freed = [], engines.load, engines.SilentEngine.synth, []
+    monkeypatch.setattr(engines, "load", lambda name, **kw: used.append((name, kw.get("voice"), kw.get("quality"))) or load(name, **kw))
+    monkeypatch.setattr(engines, "free", lambda: freed.append(1))
+    monkeypatch.setattr(engines.SilentEngine, "synth", lambda self, s: time.sleep(.02) or synth(self, s))
+    job = lambda: json.loads(call("/api/job")[1])
+    quick = {"name": "quick", "quality": "fast", "voices": {"en": "kokoro:bf_emma"}}
+    assert call("/api/preset", quick)[0] == 200
+    for bad in ({"name": "a:b"}, {"name": "--x"}, {"voices": {"en": "nobody"}}, {"voices": {"xx": "live"}}, {"quality": "slow"}, {"name": "best", "remove": True}):
+        assert call("/api/preset", quick | bad)[0] == 400
+    listed = {p["name"]: p for p in json.loads(call("/api/state")[1])["book_presets"]}
+    assert list(listed) == ["best", "fast", "quick"] and listed["quick"]["voices"]["en"] == "kokoro:bf_emma"
+    assert config.book("fast", "de")[0] == config.label("live", config.load(), "de") and config.book("best", "de")[0] == config.label("studio", config.load(), "de")
+
+    text = " ".join(f"This is sentence number {i} of the book." for i in range(60))
+    assert call("/api/save", {"text": text, "preset": "nobody"})[0] == 400
+    assert call("/api/save", {"text": text, "preset": "quick"})[0] == 200
+    while job()["done"] < 5:
+        time.sleep(.02)
+    call("/api/books", {"on": True})
+    while not freed:
+        time.sleep(.02)
+    at = job()
+    time.sleep(.3)
+    assert job() == at and at["running"] and at["paused"]
+    call("/api/books", {"on": False})
+    while job()["running"]:
+        time.sleep(.02)
+    assert "error" not in job() and os.path.getsize(job()["path"]) > 100
+    assert used == [("kokoro", "bf_emma", "fast")] * 2
+    call("/api/books", {"on": True})
+    call("/api/save", {"text": text, "preset": "quick"})
+    call("/api/save", {"stop": True})  # also ends one that is waiting
+    while job()["running"]:
+        time.sleep(.02)
+    assert len(used) == 2
+    unfinished.pause(False)
+    assert call("/api/preset", {"name": "quick", "remove": True})[0] == 200 and "quick" not in config.books()
+
+
+def test_preset_command(tmp_path, monkeypatch, capsys):
+    from read4u import cli, config
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    cli.main(["preset", "fast", "--voice", "kokoro:bf_emma"])  # one language changes, the rest of it stays
+    assert config.book("fast") == ("kokoro:bf_emma", "fast") and config.books()["fast"]["de"] == "live"
+    cli.main(["preset", "night", "--quality", "best"])
+    cli.main(["preset"])
+    assert "fast: en kokoro:bf_emma" in (out := capsys.readouterr().out) and "night: " in out
+    cli.main(["preset", "fast", "--remove"])
+    assert config.books()["fast"] == config.BOOKS["fast"]
+    for bad in (["nobody", "--remove"], ["night"], ["x", "--voice", "nobody"]):
+        with pytest.raises(SystemExit):
+            cli.main(["preset", *bad])
+    with pytest.raises(SystemExit, match="no preset"):
+        config.book("nobody")
+
+
+def test_a_voice_can_be_freed_although_torch_keeps_an_error(monkeypatch):
+    import torch
+    from read4u import engines
+
+    class Voice(engines.SilentEngine):
+        def __init__(self, **_):
+            try:  # what importing torch does in here on an AMD computer
+                import not_installed_anywhere  # noqa: F401
+            except ImportError as e:
+                monkeypatch.setattr(torch.cuda, "_AMDSMI_ERR", e, raising=False)
+    monkeypatch.setitem(engines.ENGINES, "amd", Voice)
+    monkeypatch.delenv("READ4U_ENGINE", raising=False)
+    voice = engines.load("amd")
+    alive = weakref.ref(voice)
+    del voice
+    engines.free()
+    assert alive() is None
