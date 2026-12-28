@@ -7,7 +7,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from . import documents
+from . import booktext, documents
 
 
 def _run(cmd: list[str]) -> str:
@@ -51,24 +51,6 @@ def read_file(path: str, pages: str | None = None) -> str:
     return "\n\n".join(c["text"] for c in book(path, pages)[1])
 
 
-def _strip_running_heads(pages: list[str]) -> list[str]:
-    """Drop page numbers and header/footer lines that repeat on many pages."""
-    def key(line):
-        return re.sub(r"\d+", "#", line.strip())
-    edges = Counter(key(l) for p in pages for l in (p.strip().splitlines()[:2] + p.strip().splitlines()[-2:]))
-    repeated = {k for k, n in edges.items() if n >= max(3, len(pages) // 3)}
-    out = []
-    for p in pages:
-        lines = p.strip().splitlines()
-        head, body, tail = lines[:2], lines[2:-2], lines[-2:] if len(lines) > 4 else []
-        if len(lines) <= 4:
-            head, body = lines, []
-        keep = [l for l in head if key(l) not in repeated and not re.fullmatch(r"\s*\d+\s*", l)]
-        keep += body + [l for l in tail if key(l) not in repeated and not re.fullmatch(r"\s*\d+\s*", l)]
-        out.append("\n".join(keep))
-    return out
-
-
 _NOTE = re.compile(r"[\s\d,;*†‡§\[\]()–-]*[\d*†‡§][\s\d,;*†‡§\[\]()–-]*")  # what a footnote mark is made of
 
 
@@ -100,7 +82,7 @@ def _without_notes(page) -> str:
     while small and blocks[small - 1][1] < .92 * body:
         small -= 1
     note = next((i for i in range(small, len(blocks)) if blocks[i][2]), len(blocks))
-    rest = [b[0] for b in blocks[note:] if re.fullmatch(r"\s*\d+\s*", b[0])]  # the page number, for _strip_running_heads
+    rest = [b[0] for b in blocks[note:] if re.fullmatch(r"\s*\d+\s*", b[0])]  # the page number, for booktext.strip_running_heads
     return "\n\n".join([b[0] for b in blocks[:note]] + rest)
 
 
@@ -117,7 +99,7 @@ def _pdf_pages(doc, path: str, first: int, last: int) -> list[str]:
     if scans:
         found = documents.scanned(doc, path, scans)
         pages = [p or found.get(i, "").strip() for i, p in enumerate(pages)]
-    return _strip_running_heads(pages)
+    return booktext.strip_running_heads(booktext.strip_sources(pages), [t for _, t, _ in doc.get_toc()])
 
 
 def pdf_cover(path: str) -> tuple[str, bytes]:
@@ -135,7 +117,8 @@ def pdf_cover(path: str) -> tuple[str, bytes]:
 
 
 def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) -> tuple[str, list[dict]]:
-    """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages. `pages`: "3" or "3-10"."""
+    """(title, [{"title", "text"}]): chapters from the PDF's outline, else parts of N pages, without the
+    title page, contents and such. `pages`: "3" or "3-10", with everything on them."""
     import pymupdf
     with pymupdf.open(path) as doc:
         first, last = 1, doc.page_count
@@ -146,7 +129,10 @@ def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) 
             first, last = int(m[1]), min(last, int(m[2] or m[1]))
         text = _pdf_pages(doc, path, first - 1, last)
         title = (doc.metadata or {}).get("title") or Path(path).stem
-        toc = [(t, max(1, pg)) for lvl, t, pg in doc.get_toc() if lvl == 1 and pg > 0]
+        outline = doc.get_toc()
+        toc = [(t, max(1, pg)) for lvl, t, pg in outline if lvl == 1 and pg > 0]
+    if not pages:
+        text = booktext.drop_front_pages(text, title, [t for _, t, _ in outline])
     if pages:
         chapters = [{"title": "", "text": _joined(text[first - 1:last])}]
     elif toc:
@@ -159,4 +145,5 @@ def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) 
         chapters = [{"title": f"Pages {i + 1}-{min(i + pages_per_part, len(text))}",
                      "text": _joined(text[i:i + pages_per_part])}
                     for i in range(0, len(text), pages_per_part)]
-    return title, [c for c in chapters if c["text"].strip()]
+    chapters = [c for c in chapters if c["text"].strip()]
+    return title, chapters if pages else booktext.drop_front_chapters(title, chapters)

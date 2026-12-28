@@ -14,6 +14,8 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 from xml.etree import ElementTree
 
+from . import booktext
+
 MAX_PAGE = 50 << 20    # bytes of a web page or a linked PDF
 MAX_PART = 100 << 20   # unpacked size of one part of an EPUB or Word file: no zip bombs
 URL = re.compile(r"https?://\S+")
@@ -110,7 +112,8 @@ def epub(path: str) -> tuple[str, list[dict]]:
                     label, src = point.find("{*}navLabel/{*}text"), point.find("{*}content")
                     if label is not None and src is not None:
                         labels.setdefault(at(src.get("src", ""), toc), (label.text or "").strip())
-        chapters = []
+        title = root.findtext(".//d:title", "", ns).strip() or Path(path).stem
+        files = []   # (name in the table of contents or "", heading, text)
         for ref in root.iterfind(".//o:spine/o:itemref", ns):
             item = items.get(ref.get("idref"))
             if item is None or ref.get("linear") == "no" or "nav" in (item.get("properties") or "").split():
@@ -119,14 +122,18 @@ def epub(path: str) -> tuple[str, list[dict]]:
             if name not in names:
                 continue
             heading, text = html_text(_part(z, name).decode("utf-8", "replace"))
-            if not text:
-                continue
-            title = labels.get(name) or (heading if not labels else "")
-            if title or not chapters:
-                chapters.append({"title": title or "Start", "text": text})
-            else:  # a chapter that goes on in the next file
-                chapters[-1]["text"] += "\n\n" + text
-        title = root.findtext(".//d:title", "", ns).strip() or Path(path).stem
+            if text:
+                files.append((labels.get(name, ""), heading, text))
+    texts = booktext.strip_sources([text for _, _, text in files])
+    files = [(label, heading, text) for (label, heading, _), text in zip(files, texts) if text]
+    real = [f for f in files if not booktext.is_front(f[2], f[0] or f[1], title, labels.values())]
+    chapters = []
+    for label, heading, text in real or files:
+        name = label or (heading if not labels else "")
+        if name or not chapters:
+            chapters.append({"title": name or "Start", "text": text})
+        else:  # a chapter that goes on in the next file
+            chapters[-1]["text"] += "\n\n" + text
     return title, chapters
 
 
@@ -146,7 +153,8 @@ def docx(path: str) -> tuple[str, list[dict]]:
             chapters.append({"title": line, "text": ""})
         elif line:
             chapters[-1]["text"] += line + "\n\n"
-    return Path(path).stem, [c for c in chapters if c["text"].strip()]
+    title = Path(path).stem
+    return title, booktext.drop_front_chapters(title, [c for c in chapters if c["text"].strip()])
 
 
 def web(url: str) -> tuple[str, list[dict]]:
