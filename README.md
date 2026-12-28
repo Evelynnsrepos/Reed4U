@@ -227,6 +227,7 @@ r4u setup                      # the Read4U window
 | `r4u use NAME --studio` | Switch the audiobook voice (`--lang de` for German) |
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
 | `r4u quality [auto\|best\|balanced\|fast]` | How much time voices may take |
+| `r4u gpu [N]` | Percent of the graphics card that books may use: `r4u gpu 50` keeps the PC usable meanwhile |
 | `r4u threads [N]` | Processor threads for the voices (0: automatic) |
 | `r4u theme [NAME]` | List the themes, or switch the look |
 | `r4u setup [FILE]` | The Read4U window: listen, clone a voice, settings. A file is read right away |
@@ -309,7 +310,7 @@ a studio voice is too slow for this: use Kokoro. If your `speechd.conf` lists mo
 ## Voices and cloning
 
 Open **Read4U** and go to **Voices**. Name a voice, read a short text aloud or choose a clip, save, listen.
-Under **Choose your voice** you can play every preset voice with one click and press **Use this voice** on the one you like.
+Under **Choose your voice** you can play every preset voice with one click and choose the ones you like: **For reading** (right away) and **For books** (saved as audio).
 There you also pick which voice reads on the hotkey (`live`) and which reads audiobooks (`studio`), per
 language.
 
@@ -453,7 +454,8 @@ contract is in [docs/INTEGRATION.md](docs/INTEGRATION.md).
 - `r4u synth --info` prints the sample rate. Pass it the same `--studio` and `--lang` as `--raw`: the
   rate differs between voices.
 - `r4u extract BOOK` (PDF, EPUB, Word...): `{title, lang, chapters: [{title, sentences}]}` as JSON. `--cover` adds a PDF's author and cover. Chapters come
-  from the PDF outline (or parts of 10 pages); running heads and page numbers are left out; `""`
+  from the PDF outline (or parts of 10 pages); title page, copyright page, contents, running heads, page numbers and
+  repeated web addresses are left out; `""`
   entries mark paragraph ends.
 
 </details>
@@ -467,6 +469,8 @@ Everything here is a setting: under **Speed** in the settings window, or in `con
 | `quality = "auto"` | Hotkey `balanced`, audiobooks `best`. The default |
 | `quality = "best"`, `"balanced"`, `"fast"` | One level for everything: VoxCPM2 takes 10, 7 or 5 steps; Pocket TTS uses its large, small or small 8-bit model. Kokoro is always fast |
 | `threads = 4` | At most this many processor threads. 0, the default, lets the voice decide. Pocket TTS always uses two |
+| `gpu_limit = 50` | Books use the graphics card half of the time and take about twice as long. 10 to 100; a book that is being made follows from its next sentence on. Reading aloud always uses all of it |
+| `studio = "kokoro:af_heart"` | A fast voice for books too (**For books** in the window, or `r4u use kokoro:af_heart --studio`) |
 | `device = "cpu"` | Keeps the graphics card free. Pocket TTS always runs on the processor |
 
 A voice can have its own `quality` or `steps` in its `[voices.NAME]` table. To hear and time the levels on your

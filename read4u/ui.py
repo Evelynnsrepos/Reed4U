@@ -306,6 +306,7 @@ READING = {  # setting -> is this value fine?
     "speed": lambda v: type(v) in (int, float) and .5 <= v <= 4,
     "caption": lambda v: type(v) is bool,
     "text_size": lambda v: type(v) is int and 14 <= v <= 60,
+    "gpu_limit": lambda v: type(v) is int and 10 <= v <= 100,
     "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
     "focus": lambda v: type(v) is bool,
     "advanced": lambda v: type(v) is bool,

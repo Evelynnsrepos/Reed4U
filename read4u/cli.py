@@ -41,6 +41,7 @@ USAGE = """usage:
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
   r4u quality [auto|best|balanced|fast]     how much time voices may take; auto: hotkey balanced, audiobooks best
   r4u threads [N]       processor threads for the voices; 0: automatic
+  r4u gpu [N]           percent of the graphics card that books may use, 10 to 100; 50 keeps the PC usable meanwhile
   r4u theme [system|material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
@@ -148,6 +149,18 @@ def speed(value: str | None):
     ui.set_reading({"speed": min(max(new, .5), 4.0)})
 
 
+def gpu(value: str | None):
+    """`r4u gpu 50`. A book that is being made follows from its next sentence on."""
+    from . import config, ui
+    if value is None:
+        print(config.gpu_limit())
+        return
+    try:
+        ui.set_reading({"gpu_limit": int(value) if value.isdecimal() else value})
+    except ValueError:
+        raise SystemExit("r4u: like this: r4u gpu 50 (percent of the graphics card, 10 to 100)") from None
+
+
 def pronounce(args: list[str]):
     from . import config, ui
     if not args:
@@ -219,11 +232,13 @@ def synth(args: list[str]):
             lang = language(text)
     # else explicit, not detected: --info must report the rate --raw will use
     lang = lang or "en"
-    engine = _engine(_opt(args, "--voice") or ("studio" if "--studio" in args else "live"), lang)
+    voice = _opt(args, "--voice") or ("studio" if "--studio" in args else "live")
+    engine = _engine(voice, lang)
     if "--info" in args:
         print(engine.rate)
         return
     import numpy as np
+    from . import config
     from .engines import pause as own_pause, speak
     out = sys.stdout.buffer
     r = engine.rate
@@ -238,7 +253,8 @@ def synth(args: list[str]):
         nonlocal at
         if s and timing:  # on a line of its own, whatever a voice's progress bar left behind
             print("\n" + json.dumps({"at": round(at / r, 3), "text": s}), file=sys.stderr, flush=True)
-        pcm = np.clip(speak(engine, s)[0], -1, 1) if s else np.zeros(0)
+        limit = 100 if voice == "live" else config.gpu_limit()
+        pcm = np.clip(speak(engine, s, gpu_limit=limit)[0], -1, 1) if s else np.zeros(0)
         data = (pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r))
         at += len(data) // 2
         out.write(data)
@@ -276,6 +292,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
     """Written next to `out` first, so a half-finished file never looks like a whole one."""
     import numpy as np
     import soundfile
+    from . import config
     from .engines import pause as own_pause, speak
     kind, subtype = FORMATS[out.suffix.lower()]
     tmp = out.with_name(f".{out.name}.part")
@@ -286,7 +303,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
             for i, (s, pause) in enumerate(lines):
                 progress(i, len(lines))
                 if s:
-                    f.write(np.clip(speak(engine, s)[0], -1, 1))
+                    f.write(np.clip(speak(engine, s, gpu_limit=config.gpu_limit())[0], -1, 1))
                     pause = own_pause(engine, pause)
                 f.write(np.zeros(int(pause * engine.rate), np.float32))
         os.replace(tmp, out)
@@ -471,6 +488,8 @@ def main(argv=None):
             st = request("status")
             print("\n".join([f"now: {st['title'] or st['current']}"] * bool(st["speaking"]) + st.get("queue", [])) or "nothing is waiting")
         return
+    if cmd == "gpu" and len(args) < 3:
+        return gpu(args[1] if args[1:] else None)
     if cmd == "pronounce":
         return pronounce(args[1:])
     if cmd == "orca":
