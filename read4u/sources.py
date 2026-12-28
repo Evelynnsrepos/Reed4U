@@ -69,10 +69,50 @@ def _strip_running_heads(pages: list[str]) -> list[str]:
     return out
 
 
+_NOTE = re.compile(r"[\s\d,;*†‡§\[\]()–-]*[\d*†‡§][\s\d,;*†‡§\[\]()–-]*")  # what a footnote mark is made of
+
+
+def _without_notes(page) -> str:
+    """A page's text, a blank line between its blocks, without footnote marks (or "queer¹²" is read "queer twelve")
+    and without the notes in small print at the bottom, which would cut a sentence in two that goes on overleaf.
+    shortcut: a small raised number is always taken for a mark, so the exponent of 10² goes too; needs a look at formulas."""
+    import pymupdf
+    blocks, sizes = [], Counter()
+    for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_BLOCKS)["blocks"]:
+        lines, before, marked = [], None, False
+        for line in b.get("lines", []):
+            text = ""
+            for s in line["spans"]:
+                raised = before and s["size"] < .9 * before["size"] and 0 < before["origin"][1] - s["origin"][1] < before["size"]
+                if _NOTE.fullmatch(s["text"]) and (raised or s["flags"] & pymupdf.TEXT_FONT_SUPERSCRIPT):
+                    marked = marked or not before  # the block starts with one: a note
+                    continue
+                text += s["text"]
+                if s["text"].strip():
+                    before = s
+                    sizes[round(s["size"], 1)] += len(s["text"])
+            lines.append(text)
+        text = "\n".join(l for l in lines if l.strip()).strip()
+        if text:
+            blocks.append((text, before["size"], marked or re.match(r"\d{1,3}\.?\s|[*†‡§]", text)))
+    body = sizes.most_common(1)[0][0] if sizes else 0
+    small = len(blocks)
+    while small and blocks[small - 1][1] < .92 * body:
+        small -= 1
+    note = next((i for i in range(small, len(blocks)) if blocks[i][2]), len(blocks))
+    rest = [b[0] for b in blocks[note:] if re.fullmatch(r"\s*\d+\s*", b[0])]  # the page number, for _strip_running_heads
+    return "\n\n".join([b[0] for b in blocks[:note]] + rest)
+
+
+def _joined(pages: list[str]) -> str:
+    """Pages in one text. A sentence that goes on overleaf is not cut in two."""
+    return re.sub(r"(?<=[^\W\d]|[,;-])\n\n(?=[^\W\d_A-ZÀ-Þ])", "\n", "\n\n".join(p for p in pages if p.strip()))
+
+
 def _pdf_pages(doc, path: str, first: int, last: int) -> list[str]:
     """The text of each page without running heads and page numbers. Text blocks are about paragraphs;
     a blank line between them keeps the paragraph pause. Scanned pages first to last go through OCR."""
-    pages = ["\n\n".join(b[4].strip() for b in page.get_text("blocks") if b[6] == 0) for page in doc]
+    pages = [_without_notes(page) for page in doc]
     scans = [i for i in range(first, last) if not pages[i].strip() and doc[i].get_images()]
     if scans:
         found = documents.scanned(doc, path, scans)
@@ -108,15 +148,15 @@ def pdf_chapters(path: str, pages_per_part: int = 10, pages: str | None = None) 
         title = (doc.metadata or {}).get("title") or Path(path).stem
         toc = [(t, max(1, pg)) for lvl, t, pg in doc.get_toc() if lvl == 1 and pg > 0]
     if pages:
-        chapters = [{"title": "", "text": "\n\n".join(text[first - 1:last])}]
+        chapters = [{"title": "", "text": _joined(text[first - 1:last])}]
     elif toc:
         starts = [pg for _, pg in toc] + [len(text) + 1]
-        chapters = [{"title": t.strip(), "text": "\n\n".join(text[starts[i] - 1:starts[i + 1] - 1])}
+        chapters = [{"title": t.strip(), "text": _joined(text[starts[i] - 1:starts[i + 1] - 1])}
                     for i, (t, _) in enumerate(toc)]
         if starts[0] > 1:  # front matter before the first outline entry
-            chapters.insert(0, {"title": "Start", "text": "\n\n".join(text[:starts[0] - 1])})
+            chapters.insert(0, {"title": "Start", "text": _joined(text[:starts[0] - 1])})
     else:
         chapters = [{"title": f"Pages {i + 1}-{min(i + pages_per_part, len(text))}",
-                     "text": "\n\n".join(text[i:i + pages_per_part])}
+                     "text": _joined(text[i:i + pages_per_part])}
                     for i in range(0, len(text), pages_per_part)]
     return title, [c for c in chapters if c["text"].strip()]

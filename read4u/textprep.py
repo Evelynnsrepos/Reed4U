@@ -14,6 +14,7 @@ _ABBREV = {
     "it": {"Sig.": "Signor", "Sig.ra": "Signora", "Dott.": "Dottor", "p. es.": "per esempio", "ecc.": "eccetera"},
     "pt": {"Sr.": "Senhor", "Sra.": "Senhora", "Dr.": "Doutor", "Dra.": "Doutora", "p. ex.": "por exemplo", "etc.": "etcétera"},
 }
+_BEFORE_NUMBER = {"p": "page", "pp": "pages", "vol": "volume", "ch": "chapter", "fig": "figure"}
 # Common words and letters of each language; the one with the most of them wins, English in a tie. Words that are
 # English as well (a, as, no, do, come) or turn up in code and addresses (os, e, com) count for English or nobody.
 # "in" and "was" are as common in German, so they count for nobody: chat messages are short.
@@ -87,6 +88,8 @@ def clean(text: str, lang: str = "en", skip=()) -> str:
         text = re.sub(rf"(?<!\w){re.escape(short)}", long, text)  # whole words only: not the "ca." in "Mallorca."
     if lang == "de":
         text = re.sub(r"\bS\.\s?(?=\d)", "Seite ", text)
+    if lang == "en":  # else "p. 12." ends a sentence, and "12." is one of its own
+        text = re.sub(r"\b(pp?|vol|ch|fig)\.\s?(?=\d)", lambda m: _BEFORE_NUMBER[m[1].lower()] + " ", text, flags=re.I)
     text = re.sub(r"[*_`#>]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", "", text)  # Markdown marks
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
