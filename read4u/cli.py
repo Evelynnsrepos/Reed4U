@@ -90,7 +90,8 @@ def _start_daemon():
     state_file().unlink(missing_ok=True)  # a stale file from a crashed daemon
     flags = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}
     subprocess.Popen([sys.executable, "-m", "read4u.daemon"], stdin=subprocess.DEVNULL,
-                     # a terminal shows the daemon's messages; an app's pipe closes with this command, and writing to it fails
+                     # a terminal shows the daemon's messages, else they go to its log; an app's pipe closes with this
+                     # command, and writing to it fails
                      stderr=None if sys.stderr and sys.stderr.isatty() else subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, **flags)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
 
@@ -174,8 +175,12 @@ def books(what: str | None):
         print("paused" if unfinished.paused() else "not paused")
     elif what in ("pause", "resume"):
         unfinished.pause(what == "pause")
+    elif what == "list":
+        for b in unfinished.making():
+            left = f", about {unfinished.duration(b['left'])} left" if b["left"] else ""
+            print(f"{b['title'] or 'A book'}: {b['done']} of {b['total']} sentences" + (", waiting" if b["waiting"] else left))
     else:
-        raise SystemExit("r4u: r4u books, r4u books pause or r4u books resume")
+        raise SystemExit("r4u: r4u books, r4u books list, r4u books pause or r4u books resume")
 
 
 def preset(args: list[str]):
@@ -266,16 +271,23 @@ def synth(args: list[str]):
             lang = language(text)
     # else explicit, not detected: --info must report the rate --raw will use
     lang = lang or "en"
-    from . import config, engines, unfinished
+    from . import card, config, engines, unfinished
     label, quality = _opt(args, "--voice") or ("studio" if "--studio" in args else "live"), None
     if "--preset" in args:
         label, quality = config.book(_opt(args, "--preset"), lang)
-    if "--info" not in args and label != "live":
-        unfinished.wait()
-    engine = _engine(label, lang, quality)
     if "--info" in args:
-        print(engine.rate)
+        print(_engine(label, lang, quality).rate)
         return
+    lines = narration([{"title": _opt(args, "--title") or "", "text": text}], lang)
+    voice = config.voice(label, lang=lang, quality=quality)
+    book = unfinished.Book.of(voice, lines)
+    book.title = _opt(args, "--title") or ""
+
+    def load():
+        if label != "live":
+            book.wait(big=card.needs(voice["engine"], voice.get("device", "auto")))
+        return _engine(label, lang, quality)
+    engine = load()
     out = sys.stdout.buffer
     r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
@@ -283,17 +295,14 @@ def synth(args: list[str]):
         out.write(b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVEfmt " +
                   struct.pack("<IHHIIHH", 16, 1, 1, r, r * 2, 2, 16) + b"data" + struct.pack("<I", 0xFFFFFFFF))
 
-    lines = narration([{"title": _opt(args, "--title") or "", "text": text}], lang)
-    book = unfinished.Book.of(config.voice(label, lang=lang, quality=quality), lines)
     timing, at = "--timing" in args, 0  # samples written so far
     for i, (s, pause) in enumerate(lines):
-        if label != "live" and unfinished.paused():
+        if label != "live" and unfinished.held_up():
             engine = None
             engines.free()
-            unfinished.wait()
-            engine = _engine(label, lang, quality)
+            engine = load()
         if s and timing:  # on a line of its own, whatever a voice's progress bar left behind
-            print("\n" + json.dumps({"at": round(at / r, 3), "text": s}), file=sys.stderr, flush=True)
+            print("\n" + json.dumps({"at": round(at / r, 3), "text": s, "i": i, "n": len(lines), "left": book.left(i)}), file=sys.stderr, flush=True)
         pcm = book.say(engine, i, s, 100 if label == "live" else config.gpu_limit())
         data = (pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((engines.pause(engine, pause) if s else pause) * r))
         at += len(data) // 2
@@ -356,7 +365,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, bo
 
 
 def save(args: list[str]):
-    from . import config, engines, unfinished
+    from . import card, config, engines, unfinished
     from .textprep import language
     rest = [a for i, a in enumerate(args) if not a.startswith("--") and (not i or args[i - 1] not in ("--voice", "--lang", "--preset"))]
     if len(rest) != 2 or Path(rest[1]).suffix.lower() not in FORMATS:
@@ -372,13 +381,14 @@ def save(args: list[str]):
         raise SystemExit("r4u: there is nothing to read in that")
 
     def progress(done, total):
-        if unfinished.paused():
+        if unfinished.held_up():
             raise unfinished.Paused
         print(f"\rr4u: sentence {done + 1} of {total}", end="", file=sys.stderr, flush=True)
     label, quality, title = _opt(args, "--voice") or "studio", None, what.get("title", "")
     if "--preset" in args:
         label, quality = config.book(_opt(args, "--preset"), lang)
-    book = unfinished.Book.of(config.voice(label, lang=lang, quality=quality), lines, title=title or lines[0][0][:40], tag=title, lang=lang,
+    voice = config.voice(label, lang=lang, quality=quality)
+    book = unfinished.Book.of(voice, lines, title=title or lines[0][0][:40], tag=title, lang=lang,
                               label=config.label(label, config.load(), lang), quality=quality, path=str(out.absolute()))
     if done := book.done():
         print(f"Going on: {done} sentences are done already", file=sys.stderr)
@@ -386,8 +396,8 @@ def save(args: list[str]):
         while True:
             if unfinished.paused():
                 print("\rr4u: books are paused; r4u books resume goes on", file=sys.stderr)
-                engines.free()
-                unfinished.wait()
+            engines.free()
+            book.wait(big=card.needs(voice["engine"], voice.get("device", "auto")))
             try:
                 save_audio(_engine(label, lang, quality), title, lines, out, book, progress)
                 break

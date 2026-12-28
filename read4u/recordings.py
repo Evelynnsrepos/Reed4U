@@ -13,12 +13,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from difflib import SequenceMatcher
 from html import escape
 from pathlib import Path
 
 import numpy as np
 
+from . import card
 from .engines import free, wav_bytes
 
 LANGS = ("de", "en")
@@ -338,6 +340,8 @@ def main(label: str):
     def tell(stage, part, **more):
         print(json.dumps({"stage": stage, "part": round(part, 3), **more}), flush=True)
     tell("listen", 0)
+    while card.needs("voxcpm") and not card.take():  # it stays ours until this process ends
+        time.sleep(.5)
     listener = _listener()
     clips = listen(folder, listener, tell)
     del listener

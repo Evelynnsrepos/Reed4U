@@ -238,6 +238,7 @@ r4u setup                      # the Read4U window
 | `r4u device [auto\|gpu\|cpu]` | Where voices run |
 | `r4u quality [auto\|best\|balanced\|fast]` | How much time voices may take |
 | `r4u gpu [N]` | Percent of the graphics card that books may use: `r4u gpu 50` keeps the PC usable meanwhile |
+| `r4u books list` | Every book that is being made, how far it is and how long it still takes |
 | `r4u books [pause\|resume]` | Pause everything that makes books, also for apps like Tympanicz, and free the graphics card; go on later |
 | `r4u preset [NAME ...]` | List or make book presets: `r4u preset quick --voice kokoro:af_heart --quality fast`, then `r4u save book.pdf book.mp3 --preset quick`. `best` and `fast` are always there |
 | `r4u threads [N]` | Processor threads for the voices (0: automatic) |

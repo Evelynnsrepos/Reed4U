@@ -10,11 +10,14 @@ import os
 import re
 import secrets
 import shutil
+import signal
+import socket
 import subprocess
 import tempfile
 import sys
 import threading
 import time
+import traceback
 import wave
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,7 +26,8 @@ from pathlib import Path
 
 import tomlkit
 
-from . import comic, config, engines, look, orca, parts, recordings, themes, unfinished
+from . import card, comic, config, engines, look, orca, parts, recordings, themes, unfinished
+from .daemon import keep_log
 from .textprep import SKIP
 
 PASSAGES = {
@@ -454,6 +458,10 @@ class Preview:
     """Keeps the last tried voice loaded, so trying it again is quick."""
     def __init__(self):
         self.lock, self.key, self.engine = threading.Lock(), None, None
+        self.waiting = set()  # someone pressed Play: a book steps aside after its sentence
+
+    def drop(self):
+        self.engine = self.key = None
 
     def load(self, label: str, lang: str, quality: str | None = None):
         """Call it with the lock held."""
@@ -483,7 +491,10 @@ class Preview:
             audio, rate = soundfile.read(sample(label, lang), dtype="float32")
             return engines.wav_bytes(engines.even(audio), rate)
         text = text if text.strip() else intro(label, lang)
+        me = object()
+        self.waiting.add(me)
         with self.lock:
+            self.waiting.discard(me)
             self.load(label, lang)
             parts = []
             for s, pause in script(text[:1000], lang):
@@ -498,6 +509,9 @@ class Saver:
     What was stopped, by the button or by a power cut, stays listed until it is finished or removed."""
     def __init__(self, preview: Preview):
         self.preview, self.job = preview, {}
+
+    def left(self) -> int | None:
+        return self.book.left(self.job["done"]) if self.job.get("running") else None
 
     def start(self, req: dict) -> dict:
         from .cli import one_file
@@ -538,13 +552,14 @@ class Saver:
         path, lines = Path(todo["path"]), todo["lines"]
         path.parent.mkdir(parents=True, exist_ok=True)
         out = next(p for n in range(1, 10000) if not (p := path.with_stem(path.stem + (f" ({n})" if n > 1 else ""))).exists())
-        self.job = job = {"running": True, "done": 0, "total": len(lines), "path": str(out), "id": book.folder.name}
+        self.book, self.job = book, {"running": True, "done": 0, "total": len(lines), "path": str(out), "id": book.folder.name}
+        job = self.job
 
         def progress(done, _):
             job.update(done=done)
             if job.get("stopped"):
                 raise unfinished.Stopped
-            if unfinished.paused():
+            if unfinished.held_up() or self.preview.waiting:
                 raise unfinished.Paused
 
         def attempt() -> bool:
@@ -560,11 +575,25 @@ class Saver:
             return True
 
         def run():
-            while not (job.get("stopped") or not unfinished.paused() and attempt()):
+            try:
+                voice = config.voice(todo["label"], lang=todo["lang"], quality=todo.get("quality"))
+                big = card.needs(voice["engine"], voice.get("device", "auto"))
+            except (Exception, SystemExit):  # attempt() runs into it too, and tells the page
+                big = False
+            while True:
+                job["waiting"] = True
+                book.wait(lambda: job.get("stopped"), big)
+                job["waiting"] = False
+                if job.get("stopped") or attempt():
+                    break
+                if self.preview.waiting and not (job.get("stopped") or unfinished.held_up()):
+                    while self.preview.waiting:  # until Play has the lock; the voice stays loaded, it may be the same one
+                        time.sleep(.02)
+                    continue
                 with self.preview.lock:  # whoever stops it wants the graphics card for something else
-                    self.preview.engine = self.preview.key = None
+                    self.preview.drop()
                     engines.free()
-                unfinished.wait(lambda: job.get("stopped"))
+            book.file = None  # nobody makes it any more
             job["running"] = False
         threading.Thread(target=run, daemon=True).start()
         return job
@@ -608,7 +637,7 @@ class Learner:
             if not any((clips() / label / "originals").glob("*.wav")):
                 raise ValueError("Choose the recordings first.")
             with self.preview.lock:  # the graphics card has no room for two of these models
-                self.preview.engine = self.preview.key = None
+                self.preview.drop()
                 engines.free()
             request("quit")
             self.log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
@@ -711,6 +740,8 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the page was closed while a preview was being made
             except (Exception, SystemExit) as e:
+                if not isinstance(e, (ValueError, SystemExit)):
+                    traceback.print_exc()
                 self.reply(400, json.dumps({"error": str(e).removeprefix("r4u: ") or type(e).__name__}).encode())
             finally:
                 server.busy -= 1
@@ -722,9 +753,11 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
             elif self.path == "/api/state":
                 self.api(state)
             elif self.path == "/api/job":
-                self.api(lambda: {**saver.job, "paused": unfinished.paused()})
+                self.api(lambda: {**saver.job, "left": saver.left(), "paused": unfinished.paused()})
             elif self.path == "/api/unfinished":
-                self.api(lambda: [b for b in unfinished.listed() if not (saver.job.get("running") and saver.job["id"] == b["id"])])
+                self.api(lambda: (lambda now: {"making": [b for b in now if b["pid"] != os.getpid()],
+                                               "unfinished": [b for b in unfinished.listed() if b["id"] not in [m["id"] for m in now]
+                                                              and not (saver.job.get("running") and saver.job["id"] == b["id"])]})(unfinished.making()))
             elif self.path == "/api/now":
                 self.api(now)
             elif re.fullmatch(r"/api/page/\d{1,5}", self.path):
@@ -757,6 +790,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     server.busy, server.seen, server.saver, server.learner = 0, time.monotonic(), saver, learner
+    threading.Thread(target=card.lend, args=(preview.lock, lambda: bool(preview.waiting), preview.drop), daemon=True).start()
     server.installer, server.restart, server.failed, server.open = installer, False, "", open_any
     return server, token
 
@@ -774,7 +808,43 @@ def window(url: str):
 
 
 def main(files: list[str] = (), view: str = "listen"):
-    """The window, open at `view`; `files` (from "Open with" in a file manager) are read right away."""
+    """The window, open at `view`; `files` (from "Open with" in a file manager) are read right away.
+    A graphics driver that crashes takes its whole program down. So the server is a process of its own, and this one
+    starts it again under the same address."""
+    if "READ4U_PAGE" in os.environ:
+        return serve(files, view)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    token = secrets.token_urlsafe(24)
+    env, run = {**os.environ, "READ4U_PAGE": f"{port}:{token}"}, [sys.executable, "-m", "read4u.cli", "setup"]
+    proc = subprocess.Popen([*run, *files], env=env)
+    signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
+
+    def show():
+        for _ in range(600):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                return window(f"http://127.0.0.1:{port}/#{token}/{view}")
+            except OSError:  # not up yet
+                time.sleep(.1)
+    threading.Thread(target=show, daemon=True).start()
+    while True:
+        start = time.monotonic()
+        try:
+            code = proc.wait()
+        except KeyboardInterrupt:
+            proc.wait()
+            return
+        crashed = code < 0 and -code not in (1, 2, 15) or code > 255  # 1, 2, 15: someone ended it; Windows has large numbers
+        if not crashed or time.monotonic() - start < 5:
+            sys.exit(code)
+        proc = subprocess.Popen(run, env={**env, "READ4U_CRASHED": "1"})
+
+
+def serve(files: list[str], view: str):
+    """The window's server."""
+    keep_log()
     port, _, token = os.environ.pop("READ4U_PAGE", "0:").partition(":")
     server, token = make_server(int(port), token)
 
@@ -791,6 +861,8 @@ def main(files: list[str] = (), view: str = "listen"):
             server.open({"text": files[0]})
         except (Exception, SystemExit) as e:  # the page shows it
             server.failed = str(e).removeprefix("r4u: ") or type(e).__name__
+    if os.environ.pop("READ4U_CRASHED", None):
+        server.failed = "The voice crashed and Read4U started again. Please try once more."
     if files:
         threading.Thread(target=open_file, daemon=True).start()
     # after "#", so the token never reaches a server log or a referrer
