@@ -1665,3 +1665,44 @@ def test_pocket_says_english_phrases_with_the_same_speaker(monkeypatch):
     said.clear()
     engines.load("pocket", voice="juergen", lang="de", quality="balanced").synth("Echt nice, by the way.")
     assert [(lang, voice) for lang, voice, _ in said] == [("german", "juergen")] * 2
+
+
+def test_numbers_are_written_out():
+    from read4u.digits import spoken
+    for lang, written, said in [
+        ("en", "12.", "Twelve."),
+        ("en", "In 1969, 45% of 1,204 (n = 7) were 18–25.", "In nineteen sixty-nine, forty-five percent of one thousand, two hundred and four (n equals seven) were eighteen to twenty-five."),
+        ("en", "The 1980s, the 2nd, $3.5 million and $2.50.", "The nineteen eighties, the second, three point five million dollars and two dollars fifty."),
+        ("en", "MP3, H2O, 10:30, 1.2.3, 2020-01-02, 555-1234, https://a.b/12", "MP3, H2O, 10:30, 1.2.3, 2020-01-02, 555-1234, https://a.b/12"),
+        ("de", "Am 3. Oktober 1969 kamen 1.204 Leute und 1 Kind.", "Am dritten Oktober neunzehnhundertneunundsechzig kamen eintausendzweihundertvier Leute und ein Kind."),
+        ("de", "Der 3. Oktober: 45 %, 2,50 €.", "Der dritte Oktober: fünfundvierzig Prozent, zwei Euro fünfzig."),
+        ("ja", "12.", "12."),
+    ]:
+        assert spoken(written, lang) == said
+    assert spoken("Open 24 hours.", "en", {"24": "round the clock"}) == "Open 24 hours."  # said your way, not ours
+
+
+def test_books_get_words_for_numbers():
+    from read4u.cli import one_file
+    assert [s for s, _ in one_file([{"title": "", "text": "See p. 12 of the 1969 edition."}], "en")] == ["See page twelve of the nineteen sixty-nine edition."]
+
+
+def test_a_pdf_without_its_footnotes(tmp_path):
+    import pymupdf
+    from read4u import sources
+    doc = pymupdf.open()
+    for n, (top, note) in enumerate([("Many queer<sup>12</sup> people talked about sex.<sup>13</sup> This goes on", "Smith, 1994."),
+                                     ("overleaf. H<sub>2</sub>O stays.", "Ibid.")]):
+        page = doc.new_page()
+        page.insert_htmlbox((50, 80, 500, 300), f"<p>{top}</p>")
+        page.insert_htmlbox((50, 700, 500, 760), f"<p style='font-size:7px'><sup>{n + 12}</sup> {note}</p>")
+    doc.save(tmp_path / "notes.pdf")
+    assert sentences(sources.read_file(str(tmp_path / "notes.pdf"))) == [
+        "Many queer people talked about sex.", "This goes on overleaf.", "H2O stays."]
+
+
+def test_voxcpm_reads_what_is_in_brackets():
+    from read4u.engines import unbracketed
+    for written, said in [("Many people (queer or not) talk.", "Many people, queer or not, talk."), ("It ended (at last).", "It ended, at last."),
+                          ("(We know this.) So what?", "We know this. So what?"), ("The word(s) [sic] here", "The words, sic, here"), ("Plain.", "Plain.")]:
+        assert unbracketed(written) == said
