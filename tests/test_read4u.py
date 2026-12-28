@@ -1619,7 +1619,7 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     call, _ = setup_page
     monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
     monkeypatch.setattr(ui, "cloners", lambda: [])
-    monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
+    monkeypatch.setattr(ui, "sample", lambda label, lang, kind="": tmp_path / f"{lang}-{label.split(':')[1]}{kind}.mp3")
     from read4u.engines import wav_bytes
     import numpy as np
     (tmp_path / "en-bf_emma.mp3").write_bytes(wav_bytes(np.ones(777, np.float32) * .1, 8000))

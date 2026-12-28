@@ -11,6 +11,7 @@ import re
 import sys
 import time
 import wave
+import zlib
 from contextlib import contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
@@ -354,7 +355,8 @@ def unbracketed(text: str) -> str:
 
 class VoxCPMEngine(Engine):
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
-    With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
+    With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode, which also copies the clip's melody.
+    lively_ref, lively_text = the same voice in a livelier clip, used instead unless the voice's own `lively` is 0.
     style = "a calm, warm female narrator" designs a voice from words (no clip needed).
     lora = a folder with what it learned from many recordings of a voice (see recordings.py).
     Every step costs time: `quality` picks how many, `steps` in the voice's own settings wins."""
@@ -363,10 +365,11 @@ class VoxCPMEngine(Engine):
 
     def __init__(self, ref: str | None = None, ref_text: str | None = None, style: str | None = None,
                  model: str = "openbmb/VoxCPM2", steps: int | None = None, cfg: float = 2.0, seed: int = 42,
-                 device: str = "auto", quality: str = "best", lora: str | None = None, **_):
-        self.key = model, device, lora
-        self.model = self._models.get(self.key) or self._load(*self.key)
-        self._models[self.key] = self.model
+                 device: str = "auto", quality: str = "best", lora: str | None = None,
+                 lively_ref: str | None = None, lively_text: str | None = None, **_):
+        key = (model, device, lora)
+        self.model = self._models.get(key) or self._load(model, device, lora)
+        self._models[key] = self.model
         self.rate = self.model.tts_model.sample_rate
         self.kw = {"cfg_value": cfg, "inference_timesteps": steps or self.STEPS[quality]}
         self.seed = seed
@@ -375,6 +378,7 @@ class VoxCPMEngine(Engine):
             self.kw["reference_wav_path"] = _path(ref)
             if ref_text:
                 self.kw.update(prompt_wav_path=_path(ref), prompt_text=ref_text)
+        self.lively = {"reference_wav_path": lively_ref, "prompt_wav_path": lively_ref, "prompt_text": lively_text} if lively_ref else {}
 
     @classmethod
     def _load(cls, name: str, device: str, lora: str | None):
@@ -440,7 +444,12 @@ class VoxCPMEngine(Engine):
             kw["cfg_value"] = self.tune["cfg"]
         if "steps" in self.tune:
             kw["inference_timesteps"] = int(self.tune["steps"])
-        torch.manual_seed(int(self.tune.get("seed", self.seed)))  # keeps a designed voice steadier from sentence to sentence
+        if self.tune.get("lively", 1):
+            kw.update(self.lively)
+        seed = int(self.tune.get("seed", self.seed))  # keeps a designed voice steadier from sentence to sentence
+        if "reference_wav_path" in kw:  # a clip does that by itself, and one seed makes the sentences too alike
+            seed += zlib.crc32(sentence.encode())
+        torch.manual_seed(seed)
         return _mono(self.model.generate(text=self.prefix + unbracketed(sentence), **kw))
 
 

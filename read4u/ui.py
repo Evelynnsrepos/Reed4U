@@ -63,6 +63,10 @@ INTRO = {  # what a voice says about itself; after a change, run scripts/make_sa
 }
 LONGER = {"en": " I can read a message, a web page, or a whole book.",  # VoxCPM2 clones the voice from its sample, and 5 seconds are not enough
           "de": " Ich kann eine Nachricht, eine Webseite oder ein ganzes Buch lesen."}
+LIVELY = {  # what the livelier clip of a VoxCPM2 voice says (scripts/make_lively.py); it reads with the melody of that clip
+    "en": "Oh, you won't believe what happened next! She opened the door, and there he was. Was I scared? Of course I was. But then, very quietly, I started to laugh.",
+    "de": "Oh, du glaubst nicht, was dann passiert ist! Sie machte die Tür auf, und da stand er. Hatte ich Angst? Natürlich hatte ich Angst. Aber dann, ganz leise, fing ich an zu lachen.",
+}
 SPOKEN = {"hf_alpha": "अल्फ़ा", "hf_beta": "बीटा", "hm_omega": "ओमेगा", "hm_psi": "साई",  # names in the script of their language
           "jf_alpha": "アルファ", "jf_gongitsune": "ごんぎつね", "jf_nezumi": "ねずみ", "jf_tebukuro": "てぶくろ", "jm_kumo": "くも",
           "zf_xiaobei": "晓北", "zf_xiaoni": "晓妮", "zf_xiaoxiao": "晓晓", "zf_xiaoyi": "晓伊",
@@ -81,9 +85,9 @@ def presets(lang: str) -> list[str]:
             + [f"voxcpm:{v}" for v in STYLES if lang in PASSAGES and find_spec("voxcpm")])
 
 
-def sample(label: str, lang: str) -> Path:
+def sample(label: str, lang: str, kind: str = "") -> Path:
     """The recording of a preset that comes with Read4U, so that it plays at once (scripts/make_samples.py)."""
-    return Path(__file__).with_name("samples") / lang / (re.sub(r"[^a-z0-9]+", "-", label.lower()) + ".mp3")
+    return Path(__file__).with_name("samples") / lang / (re.sub(r"[^a-z0-9]+", "-", f"{label} {kind}".strip().lower()) + ".mp3")
 
 
 def intro(label: str, lang: str) -> str:
