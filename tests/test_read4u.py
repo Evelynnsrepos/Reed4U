@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import time
+import weakref
 
 import pytest
 
@@ -971,7 +972,7 @@ def test_queue(running_daemon):
 
 def test_save_as_audio(tmp_path):
     import soundfile
-    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path)}
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path)}
     r4u = lambda *a: subprocess.run([sys.executable, "-m", "read4u.cli", "save", *a], env=env, capture_output=True, text=True)
     _make_epub(tmp_path / "b.epub")
     for kind in ("mp3", "ogg", "opus", "flac", "wav"):
@@ -1008,6 +1009,108 @@ def test_setup_page_saves_audio(setup_page, tmp_path, monkeypatch):
     assert save(name="My notes.txt", data=data)[1]["path"].endswith("My notes (2).mp3")
     assert save(text="Hi: you/there!")[1]["path"].endswith("Hi youthere.mp3")
     assert save(name="a.exe", data=data)[0] == save(text=" ")[0] == save(text="Hi.", voice="nobody")[0] == 400
+
+
+def _killed_after_some(cmd, env, folder, **kw):
+    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+    for _ in range(600):
+        if len(list(folder.glob("read4u/unfinished/*/*.flac"))) > 20:
+            break
+        time.sleep(.05)
+    assert proc.poll() is None
+    proc.kill()  # like a power cut: nothing gets to clean up
+    proc.wait()
+    return len(list(folder.glob("read4u/unfinished/*/*.flac")))
+
+
+def test_a_book_goes_on_after_a_power_cut(tmp_path):
+    env = {**os.environ, "READ4U_ENGINE": "silent", "XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path)}
+    r4u = [sys.executable, "-m", "read4u.cli"]
+    text = tmp_path / "long.txt"
+    text.write_text(" ".join(f"This is sentence number {i} of the book." for i in range(1000)))
+    save = [*r4u, "save", str(text), str(tmp_path / "a.wav")]
+    done = _killed_after_some(save, env, tmp_path)
+    first = next(tmp_path.glob("read4u/unfinished/*/0-*.flac"))
+    first.write_bytes(first.read_bytes()[:20])  # a damaged one is made again
+    assert not (tmp_path / "a.wav").exists()
+    again = subprocess.run(save, env=env, capture_output=True, text=True)
+    assert again.returncode == 0 and f"Going on: {done} sentences" in again.stderr
+    assert not list(tmp_path.glob("read4u/unfinished/*"))
+    whole = tmp_path / "b.wav"
+    assert subprocess.run([*save[:-1], str(whole)], env=env).returncode == 0
+    assert whole.read_bytes() == (tmp_path / "a.wav").read_bytes()
+
+    synth = [*r4u, "synth", "--raw", "--wav", "--title", "One"]  # what Tympanicz calls for a chapter
+    with open(text) as f:
+        assert _killed_after_some(synth, env, tmp_path, stdin=f) > 20
+    with open(text) as f:
+        got = subprocess.run(synth, env=env, stdin=f, capture_output=True).stdout
+    with open(text) as f:
+        assert got == subprocess.run(synth, env=env, stdin=f, capture_output=True).stdout and len(got) > 1e5
+    assert not list(tmp_path.glob("read4u/unfinished/*"))
+
+
+def test_kept_sentences_are_only_used_when_they_fit(tmp_path, monkeypatch):
+    from read4u import engines, unfinished
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    engine, said = engines.SilentEngine(), []
+    synth = engine.synth
+    engine.synth = lambda s: said.append(s) or synth(s)
+    voice, lines = {"engine": "silent"}, [("Hello niri.", 1.0)]
+    book = unfinished.Book.of(voice, lines)
+    book.say(engine, 0, "Hello niri.")
+    assert unfinished.Book.of({**voice, "device": "cpu"}, lines).folder == book.folder
+    assert unfinished.Book.of({**voice, "tune": {"speed": 1.2}}, lines).folder != book.folder
+    book.say(engine, 0, "Hello niri.")
+    assert said == ["Hello niri."]
+    (tmp_path / "read4u" / "config.toml").write_text('[say]\nniri = "neary"\n')
+    book.say(engine, 0, "Hello niri.")
+    assert said == ["Hello niri.", "Hello neary."]
+    os.utime(book.folder, (0, 0))  # a chapter nobody came back for
+    unfinished.Book.of(voice, [("New.", 1.0)])
+    assert not book.folder.exists()
+
+
+def test_setup_page_stops_and_goes_on(setup_page, tmp_path, monkeypatch):
+    from read4u import engines, ui
+    call, _ = setup_page
+    monkeypatch.setattr(ui, "music", lambda: tmp_path / "Music")
+    synth, said = engines.SilentEngine.synth, []
+    monkeypatch.setattr(engines.SilentEngine, "synth", lambda self, s: time.sleep(.02) or said.append(s) or synth(self, s))
+
+    alive, load = weakref.WeakSet(), engines.load
+    monkeypatch.setattr(engines, "load", lambda *a, **kw: (e := load(*a, **kw), alive.add(e))[0])
+    freed, free = [], engines.free
+    monkeypatch.setattr(engines, "free", lambda: free() or freed.append(len(alive)))
+
+    def job(until=lambda j: not j["running"]):
+        for _ in range(500):
+            if until(j := json.loads(call("/api/job")[1])):
+                return j
+            time.sleep(.02)
+        raise AssertionError(j)
+    unfinished = lambda: json.loads(call("/api/unfinished")[1])
+    text = " ".join(f"This is sentence number {i} of the book." for i in range(60))
+    assert call("/api/save", {"text": text})[0] == 200
+    job(lambda j: j["done"] > 5)
+    assert unfinished() == []  # it is being made right now
+    call("/api/save", {"stop": True})
+    assert job()["stopped"] and freed == [0]  # the graphics card is free again
+    assert not list((tmp_path / "Music" / "Read4U").iterdir())
+    [book] = unfinished()
+    assert 5 < book["done"] < 60 == book["total"] and book["title"].startswith("This is sentence")
+    assert call("/api/save", {"go_on": book["id"]})[0] == 200
+    end = job()
+    assert "stopped" not in end and "error" not in end and os.path.getsize(end["path"]) > 100
+    assert unfinished() == [] and len(said) == 60  # none was spoken twice
+
+    call("/api/save", {"text": text})
+    call("/api/save", {"stop": True})
+    job()
+    [book] = unfinished()
+    assert call("/api/save", {"remove": "../" + book["id"]})[0] == 400
+    assert call("/api/save", {"remove": book["id"]})[0] == 200 and unfinished() == []
 
 
 def test_flatpak_saves_without_a_music_folder(tmp_path, monkeypatch):
@@ -1165,8 +1268,9 @@ def test_quality_and_threads_reach_the_voices(setup_page):
 
 def test_books_leave_the_graphics_card_free(setup_page, monkeypatch, capsys):
     import torch
-    from read4u import cli, config, engines, ui
+    from read4u import cli, config, engines, ui, unfinished
     call, home = setup_page
+    book = unfinished.Book(home / "none")
     assert json.loads(call("/api/state")[1])["gpu_limit"] == 100
     assert call("/api/reading", {"gpu_limit": 50})[0] == 200 and config.gpu_limit() == 50
     for bad in (5, 101, "50", True):
@@ -1198,10 +1302,10 @@ def test_books_leave_the_graphics_card_free(setup_page, monkeypatch, capsys):
     assert slept == [pytest.approx(.15), pytest.approx(.15), 1] and not step._forward_hooks
     slept.clear()
     engines.speak(Voice(), "Hello.")  # reading aloud
-    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "a.wav")
+    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "a.wav", book)
     assert len(slept) == 3
     on_card[0] = 0  # a voice on the processor
-    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "b.wav")
+    cli.save_audio(Voice(), "", [("Hello.", 0)], home / "b.wav", book)
     assert len(slept) == 3
 
 

@@ -257,7 +257,9 @@ and a sentence number for that, in `~/.local/state/read4u/places.json`.
   text is kept in `~/.cache/read4u/ocr`.
 - **Leave things out:** under **Reading** in `r4u setup` you can skip citations like [12], web addresses and
   everything in brackets.
-- **Save as audio:** `r4u save notes.docx notes.mp3`, or the same in `r4u setup`.
+- **Save as audio:** `r4u save notes.docx notes.mp3`, or the same in `r4u setup`. Stop whenever you like, or turn the
+  computer off: every finished sentence is kept in `~/.local/state/read4u/unfinished` until the book is done. The
+  window lists what is not finished; in a terminal, the same command goes on.
 - Copy-protected (DRM) books can't be read. A web page is fetched from its site; nothing else leaves your
   computer.
 
