@@ -1,0 +1,38 @@
+# The .deb, .rpm and Arch package, see linux/build.sh
+name: read4u
+arch: amd64
+version: ${VERSION}
+section: utils
+maintainer: Evelynn <Evelynnsrepos@users.noreply.github.com>
+description: |
+  High-quality, on-device screen reader
+  Reads marked text, books, PDFs, comics and web pages aloud with natural voices.
+homepage: https://github.com/Evelynnsrepos/Reed4U
+license: MIT
+contents:
+  - { src: dist/linux, dst: /usr/lib/read4u, type: tree }
+  - { src: linux/r4u, dst: /usr/bin/r4u }
+  - { src: flatpak/io.github.evelynnsrepos.Read4U.desktop, dst: /usr/share/applications/io.github.evelynnsrepos.Read4U.desktop }
+  - { src: flatpak/io.github.evelynnsrepos.Read4U.svg, dst: /usr/share/icons/hicolor/scalable/apps/io.github.evelynnsrepos.Read4U.svg }
+  - { src: shell/r4u.fish, dst: /usr/share/fish/vendor_completions.d/r4u.fish }
+# grim and tesseract: hover to read, comics and scans; ffmpeg: recordings from phones; bsdtar: comics in RAR and 7z files.
+# Quickshell, for hover to read, is only a suggestion: with it the window shows buttons that GNOME and KDE can't do.
+overrides:
+  deb:
+    depends: [bash, ca-certificates, libportaudio2, libnotify-bin, wl-clipboard, xclip, xdg-utils, grim, ffmpeg, libarchive-tools,
+      tesseract-ocr, tesseract-ocr-deu, tesseract-ocr-spa, tesseract-ocr-fra, tesseract-ocr-ita, tesseract-ocr-por,
+      tesseract-ocr-hin, tesseract-ocr-jpn, tesseract-ocr-chi-sim]
+    recommends: [fonts-opendyslexic]
+    suggests: [quickshell]
+  rpm:
+    depends: [bash, ca-certificates, portaudio, libnotify, wl-clipboard, xclip, xdg-utils, grim, /usr/bin/ffmpeg, bsdtar,
+      tesseract, tesseract-langpack-eng, tesseract-langpack-deu, tesseract-langpack-spa, tesseract-langpack-fra, tesseract-langpack-ita,
+      tesseract-langpack-por, tesseract-langpack-hin, tesseract-langpack-jpn, tesseract-langpack-chi_sim]
+    suggests: [quickshell]
+  archlinux:
+    depends: [bash, ca-certificates, portaudio, libnotify, wl-clipboard, xclip, xdg-utils, grim, ffmpeg, libarchive,
+      tesseract, tesseract-data-eng, tesseract-data-deu, tesseract-data-spa, tesseract-data-fra, tesseract-data-ita,
+      tesseract-data-por, tesseract-data-hin, tesseract-data-jpn, tesseract-data-chi_sim]
+    suggests: ["quickshell: point at text on the screen and hear it (niri, Hyprland, Sway)"]
+rpm:
+  compression: zstd
