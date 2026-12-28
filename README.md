@@ -178,7 +178,8 @@ Needs `wl-clipboard` (Wayland) or `xclip` (X11) and PortAudio. Bind `r4u sel` to
 **No terminal needed.** Open **Read4U** from your apps. The window has three parts:
 
 - **Listen:** open a book or file, read marked or copied text, or paste a link. Big buttons pause, repeat and skip.
-- **Voices:** clone your voice in three steps and choose who reads. If cloning needs a big download, a button gets it.
+- **Voices:** clone your voice in three steps and choose who reads. **Adjust** changes how one voice sounds: a
+  few settings in simple mode, all that voice has in advanced mode. If cloning needs a big download, a button gets it.
 - **Settings:** speed, text size, letters for dyslexia, colors and more.
 
 Every part has a **Read this to me** button. You can also right-click a PDF, EPUB or Word file and open it with
@@ -241,7 +242,8 @@ by you only).
 
 **Media keys** work while Read4U reads: play/pause, stop, and next/previous to move by a sentence. So do
 headset buttons and your shell's media widget. When it is quiet, the keys belong to your music again.
-Audiobooks and other apps that use `r4u synth` always get normal speed.
+Audiobooks and other apps that use `r4u synth` always get normal speed, except for a voice you
+adjusted yourself.
 
 ## Books, documents and web pages
 
@@ -342,6 +344,8 @@ run `r4u bench chapter.pdf`.
 
 German text is read by the `[lang.de]` voices, because Kokoro has no German voice: Pocket TTS on the
 hotkey and VoxCPM2 for audiobooks by default. On the hotkey, the English voice steps in if neither is installed.
+English inside German ("Das Meeting war nice, let's go") stays with the same speaker. If one English word still sounds
+German, add it under **Say it right**. The first whole English phrase takes a moment, because Pocket TTS loads its English.
 
 **Other languages** are noticed by themselves and read by a Kokoro voice of that language: Spanish, French, Italian,
 Portuguese (Brazil) and Hindi work right away. Japanese and Chinese need an extra, with a button there too. Pick other voices under **More languages** in `r4u setup`, or with
@@ -361,13 +365,14 @@ window, or with `r4u theme NAME`:
 
 | Theme | Look |
 | --- | --- |
-| `material` | Material You, light or dark with your system (the default) |
+| `system` | The colors of your desktop, from GTK or Qt (KDE, qt6ct). On Windows: Material You, light or dark with the system (the default) |
+| `material` | Material You, light or dark with your system |
 | `marathon` | Flat black, one loud color, square corners |
 | `follow-mrthn` | MRTHN-SHL's live colors. Needs `"appTheme": true` in its config |
 | `follow-noctalia` | Noctalia's live colors. Needs its GTK 4 template switched on |
 | `custom` | Your own, from `~/.config/read4u/theme.toml` |
 
-An open settings window picks up a shell's new colors within 5 seconds, the glass the next time it opens.
+An open settings window picks up new colors of your desktop or shell within 5 seconds, the glass the next time it opens.
 If there is nothing to follow, you get `marathon` or `material`.
 
 <details>

@@ -41,7 +41,7 @@ USAGE = """usage:
   r4u device [auto|gpu|cpu]                 where voices run; cpu keeps the graphics card free
   r4u quality [auto|best|balanced|fast]     how much time voices may take; auto: hotkey balanced, audiobooks best
   r4u threads [N]       processor threads for the voices; 0: automatic
-  r4u theme [material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
+  r4u theme [system|material|marathon|custom|follow-mrthn|follow-noctalia]   the look of the window and the glass
   r4u info              what is set up, as JSON (version, voices, engines, device), for apps
   r4u --app NAME ...    any command with that app's own settings and voices (or READ4U_APP=NAME)
   r4u setup [FILE]      the Read4U window: listen, clone your voice, settings; FILE is read right away
@@ -114,7 +114,7 @@ def use(args: list[str]):
         from . import themes
         key = args[0]
         choices = {"device": config.DEVICES, "theme": themes.NAMES, "quality": config.QUALITIES}[key]
-        now = cfg.get(key, "material" if key == "theme" else "auto")
+        now = cfg.get(key, "system" if key == "theme" else "auto")
         if not rest:
             print("\n".join(("* " if d == now else "  ") + d for d in choices))
             return
@@ -223,7 +223,7 @@ def synth(args: list[str]):
         print(engine.rate)
         return
     import numpy as np
-    from .engines import speak
+    from .engines import pause as own_pause, speak
     out = sys.stdout.buffer
     r = engine.rate
     if "--wav" in args:  # WAV header first so the reader learns the rate; sizes unknown while streaming
@@ -233,7 +233,7 @@ def synth(args: list[str]):
 
     def say(s, pause):
         pcm = np.clip(speak(engine, s)[0], -1, 1) if s else np.zeros(0)
-        out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int(pause * r)))
+        out.write((pcm * 32767).astype("<i2").tobytes() + bytes(2 * int((own_pause(engine, pause) if s else pause) * r)))
         out.flush()
 
     for s, pause in narration([{"title": _opt(args, "--title") or "", "text": text}], lang):
@@ -268,7 +268,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
     """Written next to `out` first, so a half-finished file never looks like a whole one."""
     import numpy as np
     import soundfile
-    from .engines import speak
+    from .engines import pause as own_pause, speak
     kind, subtype = FORMATS[out.suffix.lower()]
     tmp = out.with_name(f".{out.name}.part")
     try:
@@ -279,6 +279,7 @@ def save_audio(engine, title: str, lines: list[tuple[str, float]], out: Path, pr
                 progress(i, len(lines))
                 if s:
                     f.write(np.clip(speak(engine, s)[0], -1, 1))
+                    pause = own_pause(engine, pause)
                 f.write(np.zeros(int(pause * engine.rate), np.float32))
         os.replace(tmp, out)
     finally:

@@ -17,7 +17,7 @@ from weakref import WeakValueDictionary
 
 import numpy as np
 
-from . import config
+from . import config, english
 from .textprep import came_from, respell
 
 
@@ -68,17 +68,57 @@ def stretch(x: np.ndarray, speed: float, rate: int) -> np.ndarray:
     return out[:n]
 
 
+def pitched(x: np.ndarray, factor: float) -> np.ndarray:
+    """Higher (factor over 1) and that much shorter, like a tape that runs faster."""
+    n = round(len(x) / factor)
+    if not n:
+        return x
+    return (np.fft.irfft(np.fft.rfft(x)[:n // 2 + 1], n) * (n / len(x))).astype(np.float32)
+
+
+def tone(x: np.ndarray, rate: int, bass: float, treble: float) -> np.ndarray:
+    """Louder or softer below about 250 Hz and above about 3000 Hz, in decibels."""
+    f = np.fft.rfftfreq(len(x), 1 / rate)
+    db = bass / (1 + (f / 250) ** 2) + treble * f ** 2 / (f ** 2 + 3000 ** 2)
+    return np.fft.irfft(np.fft.rfft(x) * 10 ** (db / 20), len(x)).astype(np.float32)
+
+
+def even(x: np.ndarray) -> np.ndarray:
+    """The voices come out up to 18 decibels apart. This makes them equally loud, at the level of an audiobook."""
+    top = np.abs(x).max(initial=0)
+    if top < 1e-3:  # silence
+        return x
+    level = np.sqrt(np.mean(x[np.abs(x) > .05 * top] ** 2))
+    return x * np.float32(min(.11 / level, .7 / top))
+
+
+def pause(engine, seconds: float) -> float:
+    """A pause between two sentences, as long as this voice is set to make it."""
+    return seconds * getattr(engine, "tune", {}).get("pause", 1)
+
+
 def speak(engine, sentence: str, speed: float = 1.0) -> tuple[np.ndarray, list]:
     """synth() with the words of [say] the way you want them, at a reading speed: Kokoro talks faster by itself up to a point, the rest is stretched.
+    On top comes what you changed about this voice ([tune] in config.toml).
     Also when each word starts, [(seconds, position in the sentence)]; empty if the voice can't tell."""
+    tune = getattr(engine, "tune", {})
+    speed *= tune.get("speed", 1)
+    pitch = 2 ** (tune.get("pitch", 0) / 12)
     own = min(max(speed, .7), 1.5) if hasattr(engine, "tempo") else 1.0
     if hasattr(engine, "tempo"):
         engine.tempo = own
     engine.words = []
     spoken, pieces = respell(sentence, config.sayings())
     audio, rest = engine.synth(spoken), speed / own
-    if abs(rest - 1) >= .01:
-        audio = stretch(audio, rest, engine.rate)
+    if abs(rest / pitch - 1) >= .01:
+        audio = stretch(audio, rest / pitch, engine.rate)
+    if pitch != 1:
+        audio = pitched(audio, pitch)
+    if len(audio) and (tune.get("bass") or tune.get("treble")):
+        audio = tone(audio, engine.rate, tune.get("bass", 0), tune.get("treble", 0))
+    audio = even(audio)
+    if "volume" in tune and len(audio):
+        audio = audio * min(tune["volume"], 1 / max(np.abs(audio).max(), 1e-6))  # as loud as it gets without distortion
     return audio, [(t / rest, came_from(at, pieces)) for t, at in engine.words]
 
 
@@ -86,7 +126,35 @@ def _path(p):
     return str(Path(p).expanduser()) if p else None
 
 
-class KokoroEngine:
+class Engine:
+    tune = {}  # what was changed about this voice, see config.SETTINGS; read again for every sentence
+
+    def own(self, *names) -> dict:
+        return {k: self.tune[k] for k in names if k in self.tune}
+
+
+def join(said: list[tuple[str, np.ndarray]], rate: int) -> np.ndarray:
+    """One sentence from pieces spoken apart: equally loud, without the silence each one starts and ends with."""
+    if len(said) < 2:
+        return said[0][1] if said else np.zeros(0, np.float32)
+    out, loud = [], None
+    for i, (text, x) in enumerate(said):
+        heard = np.flatnonzero(np.abs(x) > .03 * np.abs(x).max(initial=0))
+        if not len(heard):
+            continue
+        edge = int(.03 * rate)  # soft consonants
+        first, last = max(0, heard[0] - edge), heard[-1] + edge
+        level = np.sqrt(np.mean(x[first:last] ** 2))
+        loud = loud or level
+        x = x * np.clip(loud / level, .5, 2)
+        x = x[first if out else 0:last if i < len(said) - 1 else None]
+        out.append(x)
+        if i < len(said) - 1:
+            out.append(np.zeros(int((.05 if text[-1].isalnum() else .18) * rate), x.dtype))
+    return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
+
+
+class KokoroEngine(Engine):
     """Kokoro 82M (Apache 2.0): no cloning, fast on CPU. The live voice for hotkey reads."""
     rate = 24000
     tempo = 1.0  # the reading speed, on top of the voice's own `speed` (see speak)
@@ -106,12 +174,18 @@ class KokoroEngine:
         self._models[device] = self.pipe.model
         self.voice, self.speed = voice, speed
 
+    def mixed(self):
+        other, share = self.tune.get("mix_with"), self.tune.get("mix")
+        if not (other and share):
+            return self.voice
+        return self.pipe.load_voice(self.voice) * (1 - share) + self.pipe.load_voice(other) * share
+
     def synth(self, sentence: str) -> np.ndarray:
         import torch
         parts, self.words, at, secs = [], [], 0, 0.0
         # AMD's MIOpen can't build Kokoro's LSTMs: the ROCm wheels lack a rocRAND header it needs
         with torch.backends.cudnn.flags(enabled=False) if torch.version.hip else nullcontext():
-            for r in self.pipe(sentence, voice=self.voice, speed=self.speed * self.tempo):
+            for r in self.pipe(sentence, voice=self.mixed(), speed=self.speed * self.tempo):
                 if r.audio is None:
                     continue
                 for t in r.tokens or []:  # English only; the other languages come without timing
@@ -124,7 +198,7 @@ class KokoroEngine:
         return np.concatenate(parts) if parts else np.zeros(0, np.float32)
 
 
-class PocketEngine:
+class PocketEngine(Engine):
     """Kyutai Pocket TTS (code MIT, 100M): faster than real time on two processor cores, also in German.
     Clones from a clip, but its cloning weights need a free Hugging Face login (the error says how)."""
     LANGS = {"en": "english", "de": "german", "fr": "french", "es": "spanish", "it": "italian",
@@ -141,23 +215,58 @@ class PocketEngine:
         # the 24-layer models sound better and take longer; English has only an older one
         big = quality == "best" and language in self.LANGS.values() and language != "english"
         self.model = TTSModel.load_model(language=language + "_24l" if big else language, quantize=quality == "fast")
+        self.german, self.quality = language == "german", quality
+        self.normal = {}
+        self.english = None  # the English model, loaded with the first English phrase in a German text
         self.pick(Path(_path(ref)) if ref else voice or get_default_voice_for_language(language))
         self.rate = self.model.sample_rate
 
     def pick(self, voice: str | Path):
+        self.speaker, self.english_voice = voice, None
         self.voice = self.model.get_state_for_audio_prompt(voice)
+
+    def _english(self) -> bool:
+        """Can this speaker talk English? Loads what it takes."""
+        if self.english is not False and self.english_voice is None:
+            try:
+                if self.english is None:
+                    from pocket_tts import TTSModel
+                    self.english = TTSModel.load_model(language="english", quantize=self.quality == "fast")
+                self.english_voice = self.english.get_state_for_audio_prompt(self.speaker)
+            except Exception as e:  # never downloaded and now offline, say: a German accent beats silence
+                print(f"read4u: no English for this voice ({e})", file=sys.stderr)
+                self.english = False
+        return bool(self.english)
+
+    def _say(self, model, voice, text: str) -> np.ndarray:
+        if model not in self.normal:  # a language may have its own
+            self.normal[model] = model.temp, model.eos_threshold
+        temp, eos = self.normal[model]
+        model.temp = self.tune.get("temp", temp)
+        model.sampler_decode_steps = int(self.tune.get("steps", 1))
+        model.eos_threshold = self.tune.get("eos_threshold", eos)
+        model.noise_clamp = self.tune.get("noise_clamp")
+        return _mono(model.generate_audio(voice, text))
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch
         n = torch.get_num_threads()
         torch.set_num_threads(1)  # it runs two threads of its own; more per thread only slows it down
         try:
-            return _mono(self.model.generate_audio(self.voice, sentence))
+            if not self.german:
+                return self._say(self.model, self.voice, sentence)
+            said = []
+            for text, is_english in english.pieces(sentence):
+                if is_english and self._english():
+                    said.append((text, self._say(self.english, self.english_voice, text)))
+                else:
+                    said.append((text, self._say(self.model, self.voice, english.respell(text))))
+            return join(said, self.rate)
         finally:
             torch.set_num_threads(n)
 
 
-class ChatterboxEngine:
+class ChatterboxEngine(Engine):
     """Chatterbox (MIT): clones from a ~10 s clip. variant: turbo (English), nano (CPU), multilingual."""
 
     def __init__(self, ref: str | None = None, variant: str = "turbo", lang: str = "en",
@@ -176,7 +285,8 @@ class ChatterboxEngine:
         self.rate = self.model.sr
 
     def synth(self, sentence: str) -> np.ndarray:
-        return _mono(self.model.generate(sentence, **self.kw))
+        return _mono(self.model.generate(sentence, **self.kw, **self.own(
+            "exaggeration", "cfg_weight", "temperature", "top_p", "min_p", "repetition_penalty", "top_k")))
 
 
 def _padded(decode, step: int = 128):
@@ -192,7 +302,7 @@ def _padded(decode, step: int = 128):
     return run
 
 
-class VoxCPMEngine:
+class VoxCPMEngine(Engine):
     """VoxCPM2 (Apache 2.0, 2B, ~8 GB VRAM): 48 kHz, 30 languages incl. German, clones from a clip.
     With ref_text (the clip's transcript) it uses the higher-fidelity prompt mode.
     style = "a calm, warm female narrator" designs a voice from words (no clip needed).
@@ -257,11 +367,16 @@ class VoxCPMEngine:
 
     def synth(self, sentence: str) -> np.ndarray:
         import torch
-        torch.manual_seed(self.seed)  # keeps a designed voice steadier from sentence to sentence
-        return _mono(self.model.generate(text=self.prefix + sentence, **self.kw))
+        kw = dict(self.kw)
+        if "cfg" in self.tune:
+            kw["cfg_value"] = self.tune["cfg"]
+        if "steps" in self.tune:
+            kw["inference_timesteps"] = int(self.tune["steps"])
+        torch.manual_seed(int(self.tune.get("seed", self.seed)))  # keeps a designed voice steadier from sentence to sentence
+        return _mono(self.model.generate(text=self.prefix + sentence, **kw))
 
 
-class QwenEngine:
+class QwenEngine(Engine):
     """Qwen3-TTS 1.7B Base (Apache 2.0): clones from ~3 s plus its transcript, German included."""
 
     def __init__(self, ref: str | None = None, ref_text: str | None = None, lang: str = "English",
@@ -281,11 +396,12 @@ class QwenEngine:
 
     def synth(self, sentence: str) -> np.ndarray:
         wavs, self.rate = self.model.generate_voice_clone(
-            text=sentence, language=self.lang, voice_clone_prompt=self.prompt)
+            text=sentence, language=self.lang, voice_clone_prompt=self.prompt,
+            **self.own("temperature", "top_p", "top_k", "repetition_penalty"))
         return _mono(wavs[0])
 
 
-class SilentEngine:
+class SilentEngine(Engine):
     """For tests and machines without a voice: 30 ms of silence per word."""
     rate = 24000
 
@@ -312,11 +428,12 @@ def load(name: str | None = None, **opts):
     name = os.environ.get("READ4U_ENGINE") or name or "kokoro"
     if name not in ENGINES:
         raise SystemExit(f"r4u: unknown engine {name!r} ({', '.join(ENGINES)})")
-    threads = opts.pop("threads", 0)
+    threads, tune = opts.pop("threads", 0), opts.pop("tune", {})
     if threads and name != "silent":
         import torch
         torch.set_num_threads(threads)
     engine = ENGINES[name](**opts)
+    engine.tune = tune
     if getattr(engine, "rate", None) is None:  # Qwen reports its rate with the first clip
         engine.synth("Ready.")
     return engine

@@ -10,7 +10,7 @@
     skip = ["citations", "urls", "brackets"]   # leave these out when reading; default: read everything
     quality = "auto"         # auto (hotkey balanced, audiobooks best), best, balanced or fast; `r4u quality fast`
     threads = 0              # processor threads for the voices; 0: as many as the voice wants
-    theme = "material"       # or marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
+    theme = "system"         # or material, marathon, custom, follow-mrthn, follow-noctalia (see themes.py)
     studio = "vox-me"        # audiobooks: best quality, speed doesn't matter
 
     [voices.kokoro]
@@ -28,6 +28,13 @@
     de = { ref = "~/de.wav", ref_text = "Was ich sage." }
     en = { ref = "~/en.wav", ref_text = "What I say." }
 
+    [tune."kokoro:af_heart"] # one voice the way you like it, wherever it reads (Voices, Adjust in the window)
+    speed = 1.1              # 0.5 to 2, on top of the reading speed
+    pitch = -2               # half tones, -6 (deeper) to 6 (higher)
+    pause = 1.5              # the pauses between sentences, 0 to 3 times as long
+    volume = 1.2             # 0.3 to 3
+    bass = 3                 # and treble: -12 to 12 decibels. More of what a voice can do: SETTINGS below
+
     [say]                    # how to say a word: small letters fit any case; `r4u pronounce` edits this
     niri = "neary"
 
@@ -36,6 +43,7 @@
     studio = "vox-me-de"
 """
 import os
+import re
 import sys
 import tomllib
 from importlib.util import find_spec
@@ -44,11 +52,23 @@ from pathlib import Path
 DEVICES = {"auto": "auto", "gpu": "cuda", "cpu": "cpu"}  # what users write -> what torch calls it
 QUALITIES = ("auto", "best", "balanced", "fast")
 POCKET = find_spec("pocket_tts") is not None  # an extra: without it German stays with VoxCPM2
+# what [tune] can change: lowest, highest, normal
+TUNE = {"speed": (.5, 2, 1), "pitch": (-6, 6, 0), "pause": (0, 3, 1), "volume": (.3, 3, 1),
+        "bass": (-12, 12, 0), "treble": (-12, 12, 0)}
+SETTINGS = {  # what only some engines have, under the engine's own names. steps 0: as `quality` says; noise_clamp 0: off
+    "kokoro": {"mix_with": ("", "", ""), "mix": (0, 1, 0)},  # another of its voices, and how much of it
+    "pocket": {"temp": (.05, 1, .3), "steps": (1, 10, 1), "eos_threshold": (-8, 0, -4), "noise_clamp": (0, 5, 0)},
+    "voxcpm": {"cfg": (1, 4, 2), "steps": (0, 30, 0), "seed": (0, 9999, 42)},
+    "chatterbox": {"temperature": (.1, 1.5, .8), "top_p": (.1, 1, .95), "top_k": (1, 2000, 1000), "repetition_penalty": (1, 3, 1.2)},
+    "chatterbox multilingual": {"exaggeration": (.1, 2, .5), "cfg_weight": (0, 1, .5), "temperature": (.1, 1.5, .8),
+                                "top_p": (.1, 1, 1), "min_p": (0, .5, .05), "repetition_penalty": (1, 3, 2)},
+    "qwen": {"temperature": (.1, 1.5, .9), "top_p": (.1, 1, 1), "top_k": (1, 200, 50), "repetition_penalty": (1, 2, 1.05)},
+}
 DEFAULT = {"live": "kokoro", "device": "auto", "quality": "auto", "threads": 0,
-           "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [],
+           "caption": True, "text_size": 26, "font": "", "focus": False, "skip": [], "advanced": False,
            "voices": {"kokoro": {"engine": "kokoro"}, "voxcpm": {"engine": "voxcpm"},
                       "pocket-de": {"engine": "pocket", "lang": "de"}},
-           "say": {},
+           "say": {}, "tune": {},
            "lang": {"de": {"live": "pocket-de" if POCKET else "voxcpm", "studio": "voxcpm"},
                     # Kokoro's own voices; ja and zh need the extra of that name
                     "es": {"live": "kokoro:ef_dora"}, "fr": {"live": "kokoro:ff_siwis"}, "it": {"live": "kokoro:if_sara"},
@@ -109,6 +129,28 @@ def sayings(cfg: dict | None = None) -> dict[str, str]:
     return {k: v for k, v in table.items() if k and isinstance(v, str)} if isinstance(table, dict) else {}
 
 
+def settings(label: str, cfg: dict) -> dict:
+    """What can be changed about this voice: {name: (lowest, highest, normal)}"""
+    own = cfg["voices"].get(label, {})
+    engine = own.get("engine") or label.partition(":")[0]
+    if "multilingual" in (own.get("variant"), label.partition(":")[2]):
+        engine += " multilingual"
+    return TUNE | SETTINGS.get(engine, {})
+
+
+def fits(name: str, value, allowed: dict) -> bool:
+    if name == "mix_with":
+        return name in allowed and isinstance(value, str) and re.fullmatch(r"([a-z]{2}_[a-z]+)?", value) is not None
+    return name in allowed and type(value) in (int, float) and allowed[name][0] <= value <= allowed[name][1]
+
+
+def tuned(label: str, cfg: dict) -> dict:
+    """What [tune."LABEL"] changes about a voice, without values that make no sense."""
+    table = cfg["tune"].get(preset(label, cfg)) if isinstance(cfg["tune"], dict) else None
+    allowed = settings(label, cfg)
+    return {k: v for k, v in table.items() if fits(k, v, allowed) and v != allowed[k][2]} if isinstance(table, dict) else {}
+
+
 def skip(cfg: dict | None = None) -> tuple:
     chosen = (cfg or load())["skip"]
     return tuple(chosen) if isinstance(chosen, list) else ()
@@ -122,6 +164,7 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         quality = "balanced" if name == "live" else "best"
     threads = cfg.get("threads", 0)
     name = label(name, cfg, lang)
+    tune = tuned(name, cfg)
     if name == "voxcpm":  # with neither a clip nor a description, it makes up a new speaker for every sentence
         name = preset(name, cfg)
     engine, _, value = name.partition(":")  # shortcut for trying voices: "kokoro:bf_emma", "voxcpm:a calm narrator"
@@ -146,4 +189,6 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en") -> dict:
         extra["quality"] = quality
     if isinstance(threads, int) and threads > 0:
         extra["threads"] = threads
+    if tune:
+        extra["tune"] = tune
     return {**extra, **v}

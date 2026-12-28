@@ -124,6 +124,7 @@ def cloners() -> list[str]:
 def state() -> dict:
     cfg = config.load()
     return {
+        "settings": {k: config.settings(k, cfg) for k in {*cfg["voices"], *(v for lang in LANGS for v in presets(lang))}},
         "voices": [{"label": k, "engine": v.get("engine"),
                     "clone": bool(v.get("ref")) or any(isinstance(x, dict) for x in v.values()),
                     "preset": p if (p := config.preset(k, cfg)) != k else ""}
@@ -135,6 +136,7 @@ def state() -> dict:
         "more": {lang: {"voices": [f"kokoro:{v}" for v in names], "extra": "" if lang not in EXTRA or find_spec(EXTRA[lang]) else lang}
                  for lang, names in KOKORO_MORE.items()},
         "say": config.sayings(cfg),
+        "tune": {k: config.tuned(k, cfg) for k in cfg["tune"]} if isinstance(cfg["tune"], dict) else {},
         "engines": [e for e, module in MODULES.items() if find_spec(module)],
         "clone": cloners(),
         "parts": {k: size for k, (_, size) in parts.available().items()},
@@ -207,6 +209,7 @@ def delete_voice(req: dict) -> dict:
         if label not in doc.get("voices", {}):
             raise ValueError("This voice is built in and can't be deleted.")
         del doc["voices"][label]
+        doc.get("tune", {}).pop(label, None)
     edit(change)
     ref = Path(cfg["voices"][label].get("ref", "")).expanduser()
     if ref.parent == clips():  # only clips this page saved, never the user's own files
@@ -258,6 +261,28 @@ def set_profiles(req: dict) -> dict:
     return {}
 
 
+def set_tune(req: dict) -> dict:
+    """How one voice sounds. Only what is not normal is kept."""
+    label, tune, cfg = req["label"], req["tune"], config.load()
+    if label not in cfg["voices"] and not any(label in presets(lang) for lang in LANGS):
+        raise ValueError(f"There is no voice called {label}.")
+    allowed = config.settings(label, cfg)
+    for k, v in tune.items():
+        if not config.fits(k, v, allowed):
+            raise ValueError(f"That is not a valid value for {k}.")
+    kept = {k: v for k, v in tune.items() if v != allowed[k][2]}
+
+    def change(doc):
+        if kept:
+            _table(doc, "tune")[label] = kept
+        else:
+            doc.get("tune", {}).pop(label, None)
+    edit(change)
+    from .cli import request
+    request("tune")
+    return {}
+
+
 def set_saying(req: dict) -> dict:
     """How to say a word; an empty `spoken` forgets it again."""
     word, spoken = " ".join(str(req["word"]).split()), " ".join(str(req.get("spoken", "")).split())
@@ -283,6 +308,7 @@ READING = {  # setting -> is this value fine?
     "text_size": lambda v: type(v) is int and 14 <= v <= 60,
     "font": lambda v: isinstance(v, str) and re.fullmatch(r"[\w \-]{0,60}", v),
     "focus": lambda v: type(v) is bool,
+    "advanced": lambda v: type(v) is bool,
     "skip": lambda v: isinstance(v, list) and all(x in SKIP for x in v),
 }
 
@@ -364,12 +390,13 @@ class Preview:
     def load(self, label: str, lang: str):
         """Call it with the lock held."""
         opts = config.voice(label, lang=lang)
+        tune = opts.pop("tune", {})  # that needs no other model
         if self.key != opts:
             old, name = self.key or {}, opts["engine"]
             rest = [{k: v for k, v in o.items() if k not in ("voice", "style")} for o in (old, opts)]
             if hasattr(self.engine, "pick") and rest[0] == rest[1] and "ref" not in opts:
                 self.engine.pick(opts.get("voice") or opts.get("style"))  # same model, other preset
-                self.key = opts
+                self.key, self.engine.tune = opts, tune
                 return self.engine
             self.key = None
             # Kokoro's voices share one model, and so do VoxCPM2's that weren't trained apart
@@ -377,17 +404,22 @@ class Preview:
                 self.engine = None  # free the old model before loading the next
             kw = dict(opts)
             self.engine, self.key = engines.load(kw.pop("engine"), **kw), opts
+        self.engine.tune = tune
         return self.engine
 
     def wav(self, label: str, lang: str, text: str) -> bytes:
         import numpy as np
-        from .textprep import sentences
-        if not text.strip() and label in presets(lang) and sample(label, lang).exists():
-            return sample(label, lang).read_bytes()
+        from .textprep import script
+        if not text.strip() and label in presets(lang) and sample(label, lang).exists() and not config.tuned(label, config.load()):
+            import soundfile
+            audio, rate = soundfile.read(sample(label, lang), dtype="float32")
+            return engines.wav_bytes(engines.even(audio), rate)
         text = text if text.strip() else intro(label, lang)
         with self.lock:
             self.load(label, lang)
-            parts = [engines.speak(self.engine, s)[0] for s in sentences(text[:1000], lang)]
+            parts = []
+            for s, pause in script(text[:1000], lang):
+                parts += [engines.speak(self.engine, s)[0], np.zeros(int(engines.pause(self.engine, pause) * self.engine.rate), np.float32)]
             if not parts:
                 raise ValueError("Type something to read.")
             return engines.wav_bytes(np.concatenate(parts), self.engine.rate)
@@ -540,7 +572,7 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
     actions = {"/api/read": fresh(read), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
                "/api/parts": installer.start,
                "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
-               "/api/reading": set_reading, "/api/say": set_saying,
+               "/api/reading": set_reading, "/api/say": set_saying, "/api/tune": set_tune,
                "/api/recording": learner.upload, "/api/learn": learner.start}
 
     class Handler(BaseHTTPRequestHandler):

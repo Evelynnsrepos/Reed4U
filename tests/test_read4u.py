@@ -460,13 +460,50 @@ def test_themes_resolve_safely(tmp_path, monkeypatch):
                    "@define-color card_bg_color @window_bg_color;\n@define-color window_fg_color #F2F2EE;\n")
     t = themes.resolve("follow-mrthn")
     assert (t["dark"]["bg"], t["dark"]["accent"], t["dark"]["text"]) == ("#070A0E", "#2078DF", "#F2F2EE")
-    assert t["dark"]["card"] == themes.THEMES["marathon"]["dark"]["card"]  # a reference, not a color: skipped
+    assert t["dark"]["card"] == "#070A0E"  # another name instead of a color
     (tmp_path / "read4u").mkdir()
     (tmp_path / "read4u" / "theme.toml").write_text(
         'radius = 6\nfont = "Inter"\n[dark]\naccent = "#FF8800"\nbg = "red; } body { x"\n')
     t = themes.resolve("custom")
     assert t["dark"]["accent"] == "#FF8800" and t["dark"]["bg"] == themes.THEMES["material"]["dark"]["bg"]
     assert t["radius"] == 6 and t["font"] == "Inter" and t["light"] == t["dark"]
+
+
+def test_theme_follows_the_desktop(tmp_path, monkeypatch):
+    from read4u import themes
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "niri")
+    monkeypatch.delenv("QT_QPA_PLATFORMTHEME", raising=False)
+    monkeypatch.setattr(themes.sys, "platform", "linux")
+    settings = {}
+    monkeypatch.setattr(themes, "_setting", lambda key: settings.get(key, ""))
+    assert themes.resolve()["name"] == "system"  # the default
+    assert themes.resolve("system")["light"] == themes.THEMES["material"]["light"]  # nothing to follow
+    settings.update({"gtk-theme": "Adwaita", "accent-color": "green"})
+    t = themes.resolve("system")
+    assert t["dark"]["accent"] == t["light"]["accent"] == "#3A944A" and t["light"]["bg"] == "#FAFAFB"
+
+    def write(name, text):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    scheme = "[Colors:Window]\nBackgroundNormal=239,240,241\nForegroundNormal=35,38,41\n[Colors:Selection]\nBackgroundNormal=61,174,233\n[Colors:Header][Inactive]\nBackgroundNormal=1,2,3\n"
+    write("kdeglobals", scheme)
+    write("qt6ct/qt6ct.conf", f"[Appearance]\ncustom_palette=true\ncolor_scheme_path={tmp_path}/my.conf\n")
+    write("my.conf", "[ColorScheme]\n#a comment\nactive_colors=" + ", ".join(["#ff112233"] * 12 + ["#ffaabbcc"] * 2) + "\n")
+    # two shells left their colors: the one imported last wins, as in GTK
+    write("shell/new.css", "/* @define-color accent_bg_color #111111; */ @define-color accent_bg_color #7FD400;\n"
+          "@define-color window_bg_color #050507;\n@define-color card_bg_color @window_bg_color;\n:root { --window-fg-color: #F2F2EE; }")
+    write("gtk-4.0/old.css", "@define-color accent_bg_color #ed98c2;\n@define-color window_bg_color #29141e;")
+    write("gtk-4.0/gtk.css", f'@import url("old.css");\n@import url("file://{tmp_path}/shell/new.css");\n@import "gtk.css";')
+    t = themes.resolve("system")
+    assert t["light"] == t["dark"] and set(t["dark"]) == set(themes.KEYS) and all(themes.HEX.fullmatch(c) for c in t["dark"].values())
+    assert [t["dark"][k] for k in ("bg", "card", "text", "accent", "on")] == ["#050507", "#050507", "#F2F2EE", "#7FD400", "#000000"]
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    assert [themes.resolve("system")["dark"][k] for k in ("bg", "text", "accent")] == ["#EFF0F1", "#232629", "#3DAEE9"]
+    monkeypatch.setenv("QT_QPA_PLATFORMTHEME", "qt6ct")
+    assert [themes.resolve("system")["dark"][k] for k in ("bg", "accent")] == ["#112233", "#aabbcc"]
+    monkeypatch.setattr(themes.sys, "platform", "win32")
+    assert themes.resolve("system")["light"] == themes.THEMES["material"]["light"]  # light or dark with Windows
 
 
 def test_stretch_changes_the_tempo_not_the_pitch():
@@ -483,6 +520,97 @@ def test_stretch_changes_the_tempo_not_the_pitch():
         assert abs(peak - 180) < 3
         assert .3 < np.sqrt(np.mean(mid ** 2)) < .4  # no holes, no doubling (a 0.5 sine has 0.354)
     assert len(stretch(tone[:100], 2, rate)) == 100
+
+
+def test_a_voice_can_be_adjusted():
+    import numpy as np
+    from read4u import engines
+
+    class Tone(engines.SilentEngine):
+        def synth(self, sentence):
+            self.words = [(1.0, 4)]
+            return (np.sin(2 * np.pi * 180 * np.arange(self.rate * 2) / self.rate) * .5).astype(np.float32)
+
+    def said(**tune):
+        engine = Tone()
+        engine.tune = tune
+        audio, words = engines.speak(engine, "One two")
+        mid = audio[len(audio) // 4:-len(audio) // 4]
+        hz = np.argmax(np.abs(np.fft.rfft(mid * np.hanning(len(mid))))) * engine.rate / len(mid)
+        return len(audio) / engine.rate, hz, np.abs(mid).max(), words[0][0]
+    loud = said()[2]
+    for tune, expected in [({}, (2, 180, loud, 1)), ({"pitch": 6}, (2, 254.6, loud, 1)), ({"pitch": -5}, (2, 134.8, loud, 1)),
+                           ({"speed": .8, "pitch": 2}, (2.5, 202, loud, 1.25)), ({"volume": .5}, (2, 180, loud / 2, 1)),
+                           ({"volume": 3}, (2, 180, loud * 3, 1))]:
+        assert said(**tune) == pytest.approx(expected, rel=.02), tune
+
+
+def test_voices_are_equally_loud_and_never_distort():
+    import numpy as np
+    from read4u import engines
+    wave = np.sin(np.arange(24000) / 20).astype(np.float32)
+    assert np.abs(engines.even(wave * .02)).max() == pytest.approx(np.abs(engines.even(wave * .9)).max(), rel=.01)
+    click = wave * .02
+    click[100] = .9
+    assert np.abs(engines.even(click)).max() <= .701
+    assert not engines.even(np.zeros(50, np.float32)).any() and len(engines.even(np.zeros(0, np.float32))) == 0
+    low, high = (np.sin(2 * np.pi * hz * np.arange(24000) / 24000).astype(np.float32) for hz in (60, 9000))
+    assert np.abs(engines.tone(low, 24000, 6, -12)).max() == pytest.approx(1.95, rel=.05)
+    assert np.abs(engines.tone(high, 24000, 6, -12)).max() == pytest.approx(.28, rel=.05)
+
+
+def test_settings_only_some_voices_have(setup_page):
+    from read4u import config, engines
+    call, home = setup_page
+    tune = lambda label, **t: call("/api/tune", {"label": label, "tune": t})[0]
+    assert tune("kokoro:af_nicole", mix_with="af_bella", mix=.5) == 200
+    assert config.voice("kokoro:af_nicole")["tune"] == {"mix_with": "af_bella", "mix": .5}
+    assert tune("kokoro:af_nicole", mix_with="../x") == tune("kokoro:af_nicole", temp=.5) == 400
+    assert tune("voxcpm", steps=12, seed=7) == 200
+    assert "exaggeration" in config.settings("chatterbox:multilingual", config.load())
+    assert "exaggeration" not in config.settings("chatterbox:turbo", config.load())
+    assert call("/api/reading", {"advanced": True})[0] == 200 and json.loads(call("/api/state")[1])["advanced"]
+
+    class Pipe:
+        def load_voice(self, name):
+            return {"af_nicole": 1.0, "af_bella": 3.0}[name]
+    engine = object.__new__(engines.KokoroEngine)
+    engine.pipe, engine.voice = Pipe(), "af_nicole"
+    assert engine.mixed() == "af_nicole"
+    engine.tune = {"mix_with": "af_bella", "mix": .25}
+    assert engine.mixed() == 1.5
+
+
+def test_adjusting_a_voice_in_the_window(setup_page, monkeypatch):
+    from read4u import cli, config, daemon, ui
+    call, home = setup_page
+    length = lambda label="kokoro:bf_emma", text="One two. Three four.": len(call("/api/preview", {"label": label, "lang": "en", "text": text})[1])
+    before = length()
+    assert call("/api/tune", {"label": "kokoro:bf_emma", "tune": {"speed": 1, "pitch": -2, "pause": 3, "volume": 1}})[0] == 200
+    assert config.voice("kokoro:bf_emma")["tune"] == {"pitch": -2, "pause": 3}
+    assert "tune" not in config.voice("kokoro:bf_isabella")
+    assert json.loads(call("/api/state")[1])["tune"] == {"kokoro:bf_emma": {"pitch": -2, "pause": 3}}
+    assert length() > before
+    assert call("/api/preview", {"label": "kokoro:bf_emma", "lang": "en", "text": ""})[1][:4] == b"RIFF"  # not the recording
+    for bad in ({"pitch": 7}, {"pitch": True}, {"reverb": 1}, {"speed": "fast"}):
+        assert call("/api/tune", {"label": "kokoro:bf_emma", "tune": bad})[0] == 400
+    assert call("/api/tune", {"label": "nobody", "tune": {}})[0] == 400
+
+    # the standard voice is one of the presets, and a loaded voice changes without loading again
+    monkeypatch.setenv("READ4U_NO_AUDIO", "1")
+    speaker = daemon.Speaker()
+    engine = speaker.engine("en")
+    call("/api/tune", {"label": "kokoro:af_heart", "tune": {"pause": 2}})
+    speaker.retune()
+    assert speaker.engine("en") is engine and engine.tune == {"pause": 2}
+    call("/api/tune", {"label": "kokoro:af_heart", "tune": {"pause": 1}})
+    speaker.retune()
+    assert engine.tune == {}
+    call("/api/tune", {"label": "kokoro:bf_emma", "tune": {}})
+    assert config.load()["tune"] == {} and length() == before
+
+    config.path().write_text('[tune.kokoro]\npitch = 1\n[tune."kokoro:af_heart"]\npitch = 99\nvolume = "loud"\nspeed = 1.5\n')
+    assert config.voice("live")["tune"] == {"speed": 1.5}  # written by hand, with mistakes
 
 
 def _wait(check, seconds=5):
@@ -968,6 +1096,7 @@ def test_pocket_picks_its_model_and_leaves_the_other_voices_their_threads(monkey
     loaded, during = [], []
 
     class Model:
+        temp, eos_threshold = .3, -4.0
         sample_rate = 24000
 
         @classmethod
@@ -1217,9 +1346,11 @@ def test_voice_samples(setup_page, tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "find_spec", lambda name: True)  # as if every engine were installed
     monkeypatch.setattr(ui, "cloners", lambda: [])
     monkeypatch.setattr(ui, "sample", lambda label, lang: tmp_path / f"{lang}-{label.split(':')[1]}.mp3")
-    (tmp_path / "en-bf_emma.mp3").write_bytes(b"recorded")
+    from read4u.engines import wav_bytes
+    import numpy as np
+    (tmp_path / "en-bf_emma.mp3").write_bytes(wav_bytes(np.ones(777, np.float32) * .1, 8000))
     play = lambda label, lang, text: call("/api/preview", {"label": label, "lang": lang, "text": text})[1]
-    assert play("kokoro:bf_emma", "en", "") == b"recorded"
+    assert len(play("kokoro:bf_emma", "en", "")) == 44 + 2 * 777
     assert play("kokoro:bf_emma", "en", "Other words.")[:4] == b"RIFF"
     assert play("kokoro:af_kore", "en", "")[:4] == b"RIFF"  # not recorded yet
     assert ui.intro("kokoro:bf_emma", "en").startswith("Hi, I'm Emma.")
@@ -1352,3 +1483,73 @@ def test_follow_waits_for_a_reading_that_was_just_asked_for(monkeypatch):
     looks = iter([quiet] * 100 + [on] + [quiet] * 20)
     monkeypatch.setattr(cli, "request", lambda cmd: next(looks))
     assert list(cli.follow(wait=True)) == [quiet, on, quiet]
+
+
+def test_short_german_messages_are_german():
+    from read4u.textprep import language
+    for text in ("Was machst du in Berlin?", "Kannst du mal checken, was in dem File steht", "Hast du das Meeting gecancelt?",
+                 "Ich bin so excited, it is going to be great, das wird the best day of my life"):
+        assert language(text) == "de", text
+    for text in ("He was in Paris.", "It was found in the garden", "The die is cast. To die is to be free.",
+                 "The German words der and die are articles, and it is not easy to use them as you are used to in English."):
+        assert language(text) == "en", text
+
+
+def test_english_inside_german():
+    from read4u.english import pieces, respell
+    assert respell("Voll nice, der Vibe! Teamgeist, Niceland.") == "Voll neiß, der weib! Teamgeist, Niceland."
+    assert respell("gedownloadet, geshared, sharen, updaten, die Games") == "gedaunlohdet, geschehrt, schehren, apdehten, die gehms"
+    assert respell("Homer trinkt Saft aus dem Lift, Tim isst Filet und backt.") == "Homer trinkt Saft aus dem Lift, Tim isst Filet und backt."
+    ordinary = ("Der Mann hat das Kind gern in der Hand, also war es am Ende still. Die Rate, das Date, der Tag, die Liste und "
+                "das Bad sind gut. Wir lieben Leben, Reise und Wind.")
+    assert pieces(ordinary) == [(ordinary, False)] and respell(ordinary.replace("Date", "")) == ordinary.replace("Date", "")
+    assert pieces("Um ehrlich zu sein, let's just do it, was soll schon passieren?") == [
+        ("Um ehrlich zu sein,", False), ("let's just do it,", True), ("was soll schon passieren?", False)]
+    assert pieces("Ich find the last of us richtig gut.") == [
+        ("Ich find", False), ("the last of us", True), ("richtig gut.", False)]
+    assert pieces("But the quarterly numbers look terrible.") == [("But the quarterly numbers look terrible.", True)]
+    assert pieces("Kaffee to go") == [("Kaffee", False), ("to go", True)]
+    assert pieces("Das ist ein nice Feature im Team.") == [("Das ist ein nice Feature im Team.", False)]
+
+
+def test_pocket_says_english_phrases_with_the_same_speaker(monkeypatch):
+    import types
+    import torch
+    from read4u import engines
+    said, offline = [], []
+
+    class Model:
+        temp, eos_threshold, sample_rate = .3, -4.0, 24000
+
+        def __init__(self, language):
+            self.language = language
+
+        @classmethod
+        def load_model(cls, language, quantize):
+            if offline and language == "english":
+                raise OSError("offline")
+            return cls(language)
+
+        def get_state_for_audio_prompt(self, voice):
+            return voice
+
+        def generate_audio(self, voice, text):
+            said.append((self.language, voice, text))
+            quiet, loud = torch.zeros(12000), torch.ones(24000) * (.1 if self.language == "english" else .2)
+            return torch.cat([quiet, loud, quiet])
+    monkeypatch.setitem(sys.modules, "pocket_tts", types.SimpleNamespace(TTSModel=Model))
+    monkeypatch.setitem(sys.modules, "pocket_tts.default_parameters",
+                        types.SimpleNamespace(get_default_voice_for_language=lambda lang: "default-" + lang))
+    engine = engines.load("pocket", voice="juergen", lang="de", quality="balanced")
+    audio = engine.synth("Echt nice, by the way.")
+    assert said == [("german", "juergen", "Echt neiß,"), ("english", "juergen", "by the way.")]
+    assert 3 * 24000 < len(audio) < 3.4 * 24000  # half a second at both ends, a short breath in the middle
+    assert abs(audio[24000] - audio[-24000]) < .01  # equally loud
+    said.clear()
+    engine.pick("anna")
+    engine.synth("By the way.")
+    assert said == [("english", "anna", "By the way.")]
+    offline.append(1)
+    said.clear()
+    engines.load("pocket", voice="juergen", lang="de", quality="balanced").synth("Echt nice, by the way.")
+    assert [(lang, voice) for lang, voice, _ in said] == [("german", "juergen")] * 2
