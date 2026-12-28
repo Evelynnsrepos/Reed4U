@@ -203,6 +203,61 @@ def add_voice(req: dict) -> dict:
     return {"label": label}
 
 
+def connect(req: dict) -> dict:
+    """Log in to Hugging Face, which hands out the part of Pocket TTS that clones."""
+    from huggingface_hub import login, whoami
+    from huggingface_hub.errors import HfHubHTTPError
+    key = str(req["key"]).strip()
+    if not re.fullmatch(r"hf_\w+", key):
+        raise ValueError("This is not the whole key. It starts with hf_.")
+    try:
+        whoami(key)
+    except HfHubHTTPError as e:
+        if e.response.status_code != 401:
+            raise
+        raise ValueError("Hugging Face does not know this key. Copy it once more, or make a new one.") from None
+    agreed(key)
+    login(key, skip_if_logged_in=False)
+    return {}
+
+
+def agreed(key: str | None = None):
+    from huggingface_hub import auth_check
+    from huggingface_hub.errors import GatedRepoError
+    try:
+        auth_check("kyutai/pocket-tts", token=key)
+    except GatedRepoError:
+        raise ValueError("One step is missing: open the Pocket TTS page, agree to its terms there, and try again.") from None
+
+
+def fast_voice(req: dict) -> dict:
+    """A copy of a cloned voice for the fast engine, from the clips it already has."""
+    label, cfg = req["label"], config.load()
+    v = cfg["voices"].get(label, {})
+    refs = {k: x["ref"] for k, x in v.items() if isinstance(x, dict) and x.get("ref")} or ({"en": v["ref"]} if v.get("ref") else {})
+    if not refs or v["engine"] == "pocket":
+        raise ValueError("Only a cloned voice can get a fast copy.")
+    new = label[:35] + "-fast"
+    done = {"label": new, "langs": [k for k in refs if isinstance(v.get(k), dict)]}  # the languages it has a clip in
+    if new in cfg["voices"]:
+        return done
+    if "pocket" not in cloners():
+        raise ValueError("Connect Hugging Face first.")
+    agreed()
+    folder = clips() / new
+    folder.mkdir(parents=True, mode=0o700)  # copies, so that each voice can be deleted without the other
+    try:
+        voice = {"engine": "pocket"}
+        for lang, ref in refs.items():
+            voice[lang] = {"ref": str(folder / f"{lang}.wav")}
+            shutil.copyfile(Path(ref).expanduser(), voice[lang]["ref"])
+        edit(lambda doc: _table(doc, "voices").update({new: voice}))
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+    return done
+
+
 def delete_voice(req: dict) -> dict:
     label, cfg = req["label"], config.load()
     if any(config.label(p, cfg, lang) == label for lang in LANGS for p in ("live", "studio")):
@@ -217,8 +272,9 @@ def delete_voice(req: dict) -> dict:
     ref = Path(cfg["voices"][label].get("ref", "")).expanduser()
     if ref.parent == clips():  # only clips this page saved, never the user's own files
         ref.unlink(missing_ok=True)
-    if (folder := clips() / label).parent == clips() and (folder / "originals").is_dir():
-        shutil.rmtree(folder)  # long recordings and what was learned from them
+    own = [Path(x.get("ref", "")) for x in cfg["voices"][label].values() if isinstance(x, dict)]
+    if (folder := clips() / label).parent == clips() and ((folder / "originals").is_dir() or any(f.parent == folder for f in own)):
+        shutil.rmtree(folder)  # long recordings and what was learned from them, or the clips of a fast copy
     return {}
 
 
@@ -682,7 +738,8 @@ def make_server(port: int = 0, token: str = "") -> tuple[ThreadingHTTPServer, st
         return shown.read(req) if comes else read(req)
     actions = {"/api/read": fresh(open_any), "/api/control": control, "/api/screen": fresh(screen), "/api/orca": set_orca,
                "/api/parts": installer.start,
-               "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/profiles": set_profiles,
+               "/api/save": saver.start, "/api/voice": add_voice, "/api/delete": delete_voice, "/api/fast": fast_voice, "/api/connect": connect,
+               "/api/profiles": set_profiles,
                "/api/reading": set_reading, "/api/say": set_saying, "/api/tune": set_tune,
                "/api/preset": set_preset, "/api/books": pause_books,
                "/api/recording": learner.upload, "/api/learn": learner.start}

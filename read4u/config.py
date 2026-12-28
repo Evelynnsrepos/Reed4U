@@ -214,6 +214,8 @@ def voice(name: str, cfg: dict | None = None, lang: str = "en", quality: str | N
         v = dict(cfg["voices"][name])
         own = {k: v.pop(k) for k in list(v) if isinstance(v[k], dict)}  # a clip per language
         v |= own.get(lang) or next(iter(own.values()), {})
+        if own and v.get("engine") == "pocket":
+            v["lang"] = lang  # one model per language, also when the clip is in another one
     else:
         raise SystemExit(f"r4u: no voice {name!r} in {path()}")
     # only what differs from the engines' defaults; a voice may pin its own values

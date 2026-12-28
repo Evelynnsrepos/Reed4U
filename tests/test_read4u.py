@@ -1683,6 +1683,52 @@ def test_the_window_learns_from_long_recordings(setup_page, monkeypatch):
     assert call("/api/delete", {"label": "sam"})[0] == 200 and not folder.exists()
 
 
+def test_a_cloned_voice_gets_a_fast_copy(setup_page, monkeypatch):
+    from types import SimpleNamespace
+    import huggingface_hub as hub
+    from huggingface_hub.errors import GatedRepoError, HfHubHTTPError
+    from read4u import config, ui
+    call, home = setup_page
+    slow = home / "voices" / "sam"
+    (slow / "originals").mkdir(parents=True)
+    for lang in ("de", "en"):
+        (slow / f"{lang}.wav").write_bytes(lang.encode())
+    tables = "".join(f'[voices.sam.{lang}]\nref = "{(slow / lang).as_posix()}.wav"\nref_text = "x"\n' for lang in ("de", "en"))
+    (home / "config.toml").write_text(f'[voices.sam]\nengine = "voxcpm"\nlora = "x"\n{tables}')
+    key, agreed = [], []
+
+    def error(kind, code):
+        return kind("no", response=SimpleNamespace(status_code=code, headers={}, request=None))
+
+    def whoami(token):
+        if token != "hf_good":
+            raise error(HfHubHTTPError, 401)
+
+    def auth_check(repo, token=None):
+        if not agreed:
+            raise error(GatedRepoError, 403)
+    monkeypatch.setattr(hub, "whoami", whoami)
+    monkeypatch.setattr(hub, "auth_check", auth_check)
+    monkeypatch.setattr(hub, "login", lambda k, **kw: key.append(k))
+    monkeypatch.setattr(ui, "cloners", lambda: ["voxcpm", "pocket"] if key else ["voxcpm"])
+
+    assert b"Connect" in call("/api/fast", {"label": "sam"})[1]
+    assert b"whole key" in call("/api/connect", {"key": "abc"})[1]
+    assert b"does not know" in call("/api/connect", {"key": "hf_bad"})[1]
+    assert b"agree" in call("/api/connect", {"key": "hf_good"})[1] and not key
+    agreed.append(True)
+    assert call("/api/connect", {"key": " hf_good "})[0] == 200 and key == ["hf_good"]
+
+    made = json.loads(call("/api/fast", {"label": "sam"})[1])
+    assert made == {"label": "sam-fast", "langs": ["de", "en"]} == json.loads(call("/api/fast", {"label": "sam"})[1])
+    copy = home / "voices" / "sam-fast"
+    for lang in ("de", "en"):  # the model of the language, from the clip in that language
+        assert config.voice("sam-fast", lang=lang) == {"engine": "pocket", "ref": str(copy / f"{lang}.wav"), "lang": lang}
+        assert (copy / f"{lang}.wav").read_bytes() == lang.encode()
+    assert call("/api/fast", {"label": "sam-fast"})[0] == 400 and call("/api/fast", {"label": "kokoro"})[0] == 400
+    assert call("/api/delete", {"label": "sam-fast"})[0] == 200 and not copy.exists() and slow.exists()
+
+
 def test_recordings_that_failed_are_not_kept(setup_page, monkeypatch):
     import base64
     from read4u.engines import wav_bytes
