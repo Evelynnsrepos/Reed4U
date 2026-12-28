@@ -259,6 +259,57 @@ def test_extract_pdf_chapters_from_outline(tmp_path):
     assert "running head" not in out and book["lang"] == "en"
 
 
+def _novel(path, outline):
+    """A PDF like those from book sites: title, copyright and contents pages, running heads, and its source on every page."""
+    import pymupdf
+    doc = pymupdf.open()
+    def page(*lines):
+        p = doc.new_page()
+        for i, line in enumerate(lines):
+            p.insert_text((72, 60 + 30 * i), line)
+    page("THE LAMP", "A Novel", "E. Hale", "BookSite.com")
+    page("Copyright © 2019 E. Hale", "All rights reserved.", "ISBN 978-3-16-148410-0")
+    page("Contents", *(f"{n} ........ {p}" for n, p in (("Arrival", 1), ("The Cover", 7), ("Departure", 13))))
+    page("For my mother")
+    for i in range(18):
+        name = ("Arrival", "The Cover", "Departure")[i // 6]
+        head = name if i % 6 == 0 else "The Lamp" if i % 2 else name.upper()
+        page(head, *(["2"] if i == 6 else []), f"Page text {'abcdefghijklmnopqr'[i]} is here.", str(i + 1), "BookSite.com")
+    if outline:
+        doc.set_toc([[1, "Title Page", 1], [1, "Copyright", 2], [1, "Contents", 3], [1, "Dedication", 4],
+                     [1, "Arrival", 5], [1, "The Cover", 11], [1, "Departure", 17]])
+    doc.set_metadata({"title": "The Lamp"})
+    doc.save(path)
+
+
+@pytest.mark.parametrize("outline", [True, False])
+def test_a_book_without_what_nobody_wants_read(tmp_path, outline):
+    from read4u import sources
+    _novel(tmp_path / "b.pdf", outline)
+    chapters = sources.book(str(tmp_path / "b.pdf"))[1]
+    if outline:
+        assert [c["title"] for c in chapters] == ["Dedication", "Arrival", "The Cover", "Departure"]
+    lines = [l for c in chapters for l in c["text"].splitlines() if l]
+    want = ["For my mother"]
+    for i in range(18):
+        want += {0: ["Arrival"], 6: ["The Cover", "2"], 12: ["Departure"]}.get(i, [])  # the headings stay
+        want += [f"Page text {'abcdefghijklmnopqr'[i]} is here."]
+    assert lines == want
+    assert "All rights" in sources.read_file(str(tmp_path / "b.pdf"), "2")  # asked for by number
+
+
+def test_what_is_front_matter():
+    from read4u.booktext import is_front, strip_running_heads
+    assert is_front("Eins\nZwei", "Inhaltsverzeichnis") and is_front("x", "Title  Page") and is_front("The Lamp\nE. Hale", "", "The Lamp")
+    assert is_front("Arrival\nThe Cover\nHome\nDeparture", names=["Arrival", "The Cover", "Home", "Departure"])
+    story = "She opened the lamp and looked. " * 300
+    for title in ("Cover", "Copyright", "Contents", "The Lamp", "Introduction", "Prologue"):
+        assert not is_front(story, title, "The Lamp")
+    assert not is_front("The lamp was lit. She went on.", "", "The Lamp") and not is_front("For my mother", "Dedication", "The Lamp")
+    assert strip_running_heads([f"Chapter {i}\nIt was day {w}." for i, w in enumerate("abcd", 1)])[2] == "Chapter 3\nIt was day c."
+    assert strip_running_heads([f"Page {i} of 9\nIt was day {w}." for i, w in enumerate("abcd", 1)])[2] == "It was day c."
+
+
 def test_extract_pdf_cover(tmp_path):
     import base64
     import pymupdf
@@ -758,6 +809,25 @@ def _make_epub(path, drm=False):
         z.writestr("OEBPS/text/c 3.xhtml", page("<h1>The Second</h1><p>The end &amp; all.</p>"))
         if drm:
             z.writestr("META-INF/rights.xml", "<rights/>")
+
+
+def test_epub_without_front_matter(tmp_path):
+    import zipfile
+    from read4u import sources
+    files = {"title": "<h1>Two Tales</h1><p>E. Hale</p>", "rights": "<p>© 2019 E. Hale</p><p>All rights reserved.</p>",
+             "toc": "<p>The First</p><p>The Second</p>", "one": "<h1>The First</h1><p>It began.</p><p>www.booksite.com</p>",
+             "two": "<h1>The Second</h1><p>The end.</p><p>www.booksite.com</p>"}
+    names = {"title": "Title Page", "toc": "Contents", "one": "The First", "two": "The Second"}
+    with zipfile.ZipFile(tmp_path / "b.epub", "w") as z:
+        z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf"/></rootfiles></container>')
+        z.writestr("b.opf", '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Two Tales</dc:title></metadata><manifest>'
+                   + "".join(f'<item id="{f}" href="{f}.xhtml" media-type="application/xhtml+xml"/>' for f in files)
+                   + '<item id="nav" href="nav.xhtml" properties="nav"/></manifest><spine>' + "".join(f'<itemref idref="{f}"/>' for f in files) + "</spine></package>")
+        z.writestr("nav.xhtml", "<nav>" + "".join(f'<a href="{f}.xhtml">{n}</a>' for f, n in names.items()) + "</nav>")
+        for f, body in files.items():
+            z.writestr(f"{f}.xhtml", f"<html><body>{body}</body></html>")
+    assert sources.book(str(tmp_path / "b.epub"))[1] == [{"title": "The First", "text": "The First\n\nIt began."},
+                                                        {"title": "The Second", "text": "The Second\n\nThe end."}]
 
 
 def test_epub_chapters(tmp_path):
