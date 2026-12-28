@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config
+from . import card, config
 from .daemon import state_file
 from .textprep import respell
 
@@ -43,10 +43,30 @@ def pause(on: bool):
         _pause_file().unlink(missing_ok=True)
 
 
-def wait(stop=lambda: False):
-    """Until books are not paused any more, or `stop` says so."""
-    while paused() and not stop():
-        time.sleep(.5)
+def held_up() -> bool:
+    """Should a book let go of its voice: paused, or someone wants to hear another voice now?"""
+    return paused() or card.held() and card.wanted("live")
+
+
+def making() -> list[dict]:
+    """The books that are being made right now, whoever started them. The one of a program that is gone is not locked any more."""
+    out = []
+    for path in state_file(shared=True).with_name("making").glob("*.json"):
+        try:
+            with open(path, "r+b") as f:
+                gone = card.grab(f)
+                if not gone:
+                    out.append({"pid": int(path.stem), **json.loads(f.read())})
+            if gone:
+                path.unlink(missing_ok=True)
+        except (OSError, ValueError):  # it is being written
+            pass
+    return out
+
+
+def duration(seconds: int) -> str:
+    minutes = max(1, round(seconds / 60))
+    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
 
 
 def home() -> Path:
@@ -69,8 +89,42 @@ def _put(path: Path, data: bytes):
 class Book:
     """What is done of one book (or chapter). It has its own folder, named after the text and the voice."""
     # shortcut: two programs making the same book at once both do all the work, add a lock if that ever happens.
-    def __init__(self, folder: Path):
-        self.folder = folder
+    def __init__(self, folder: Path, lines: list = (), title: str = ""):
+        self.folder, self.lines, self.title = folder, lines, title
+        self.fresh = self.letters = 0  # sentences spoken in this run, and how long they are together, without the first
+        self.spent = 0.0               # seconds they took
+        self.file = None
+
+    def left(self, i: int) -> int | None:
+        """Seconds until it is done, when sentence i comes next. None: too early to say."""
+        if self.fresh < 5:
+            return None
+        return int(sum(len(s) for s, _ in self.lines[i:]) * self.spent / self.letters)
+
+    def tell(self, i: int, waiting: bool = False):
+        """For `making`: sentence i comes next."""
+        path = state_file(shared=True).with_name("making") / f"{os.getpid()}.json"
+        try:
+            if not (self.file and path.exists()):
+                path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                self.file = open(path, "wb", buffering=0)
+                card.grab(self.file)
+            data = json.dumps({"id": self.folder.name, "title": self.title, "done": i, "total": len(self.lines),
+                               "left": self.left(i), "waiting": waiting}).encode()
+            self.file.seek(0)
+            self.file.write(data)
+            self.file.truncate()
+        except OSError:  # a full disk; only nobody sees how far it is
+            pass
+
+    def wait(self, stop=lambda: False, big: bool = False):
+        """Until this book may go on, or `stop` says so. big: its voice needs the graphics card for itself."""
+        at = self.done()
+        while not stop():
+            if not held_up() and (not big or card.take("book")):
+                return self.tell(at)
+            self.tell(at, waiting=True)
+            time.sleep(.5)
 
     @classmethod
     def of(cls, voice: dict, lines: list, **job):
@@ -84,7 +138,7 @@ class Book:
                     shutil.rmtree(old, ignore_errors=True)
             except OSError:  # another r4u was quicker
                 pass
-        book = cls(home() / name)
+        book = cls(home() / name, lines, job.get("title", ""))
         try:
             book.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
             if job:
@@ -110,7 +164,12 @@ class Book:
                 return audio
         except (OSError, RuntimeError):  # not made yet, or damaged
             pass
+        self.tell(i)
+        start = time.monotonic()
         audio = np.clip(speak(engine, sentence, gpu_limit=gpu_limit)[0], -1, 1)
+        if self.fresh:  # the first one also waits for the voice to warm up
+            self.letters, self.spent = self.letters + len(sentence), self.spent + time.monotonic() - start
+        self.fresh += 1
         if len(audio):
             data = io.BytesIO()
             soundfile.write(data, audio, engine.rate, format="FLAC", subtype="PCM_16")
@@ -127,7 +186,8 @@ class Book:
 def job(name: str) -> tuple[Book, dict]:
     for path in home().glob("*/job.json"):  # compared, not joined: the name comes from the page
         if path.parent.name == name:
-            return Book(path.parent), json.loads(path.read_text(encoding="utf-8"))
+            got = json.loads(path.read_text(encoding="utf-8"))
+            return Book(path.parent, got["lines"], got["title"]), got
     raise ValueError("This book is not there any more.")
 
 

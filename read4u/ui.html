@@ -256,6 +256,7 @@
     </form>
     <label class="check"><input type="checkbox" id="books-paused"> <span>Pause all books, also the ones other apps are making. This gives the graphics card back.</span></label>
     <p class="msg" id="books-msg" role="status"></p>
+    <div id="making" hidden><h3>Being made now</h3><ul id="making-list"></ul></div>
     <div id="unfinished" hidden><h3>Not finished yet</h3><ul id="unfinished-list"></ul></div>
   </section>
 
@@ -324,7 +325,14 @@ async function api(path, body) {
   let r;
   try {
     r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": token }, body: body && JSON.stringify(body) });
-  } catch { throw new Error("Read4U has stopped. Close this window and open Read4U again."); }
+  } catch {
+    if (path === "job" || body && path !== "ping") for (let i = 0; i < 30; i++) {  // a crash: it starts again by itself
+      await new Promise(r => setTimeout(r, 500));
+      const back = await fetch("/api/ping", { method: "POST", headers: { "X-Token": token }, body: "{}" }).catch(() => null);
+      if (back?.ok) throw new Error("The voice crashed, but Read4U is back. Please try once more.");
+    }
+    throw new Error("Read4U has stopped. Close this window and open Read4U again.");
+  }
   if (!r.ok) throw new Error((await r.json()).error);
   return r.headers.get("Content-Type")?.startsWith("audio/") ? r.blob() : r.json();
 }
@@ -693,6 +701,12 @@ document.querySelectorAll("[data-skip]").forEach(b => b.onchange = async () => {
   try { await api("reading", { skip }); say("reading-msg", "Saved."); } catch (e) { say("reading-msg", e.message, true); }
 });
 const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1] ?? ""); f.onerror = no; f.readAsDataURL(blob); });
+const WAITING = "Waiting until another voice is done with the graphics card. It goes on by itself.";
+function left(book) {  // book.left: seconds, or null as long as nobody knows
+  if (!book.left) return "";
+  const min = Math.max(1, Math.round(book.left / 60));
+  return `, about ${min < 60 ? "" : `${Math.floor(min / 60)} h `}${min % 60} min left`;
+}
 async function watchSave() {
   let job;
   do {
@@ -700,13 +714,24 @@ async function watchSave() {
     $("books-paused").checked = job.paused;
     if (!job.path) return listUnfinished();
     $("save-go").disabled = job.running; $("save-stop").hidden = !job.running || !!job.stopped; $("save-bar").hidden = !job.running; $("save-bar").max = job.total; $("save-bar").value = job.done;
-    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.paused ? "Paused. What is done is kept." : job.done ? `Sentence ${job.done} of ${job.total}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
+    if (job.running) { say("save-msg", job.stopped ? "Stopping after this sentence…" : job.paused ? "Paused. What is done is kept." : job.waiting ? WAITING : job.done ? `Sentence ${job.done} of ${job.total}${left(job)}` : "Loading the voice…"); await new Promise(r => setTimeout(r, 1000)); }
   } while (job.running);
   await listUnfinished();
   say("save-msg", job.error || (job.stopped ? "Stopped. What is done is kept." : `Saved: ${job.path}`), !!job.error);
 }
 async function listUnfinished() {
-  const books = await api("unfinished");
+  const { making, unfinished: books } = await api("unfinished");
+  $("making").hidden = !making.length;
+  $("making-list").replaceChildren(...making.map(b => {
+    const li = document.createElement("li"), text = document.createElement("span"), bar = document.createElement("progress"), name = b.title || "A book";
+    text.textContent = `${name}: ${b.done} of ${b.total} sentences are done` + ($("books-paused").checked ? ". Paused." : b.waiting ? `. ${WAITING}` : left(b));
+    bar.max = b.total; bar.value = b.done; bar.setAttribute("aria-label", `How far ${name} is`);
+    li.append(text, bar);
+    return li;
+  }));
+  const now = books.map(b => b.id + b.done).join();
+  if (now === $("unfinished").dataset.now) return;  // keeps the button someone is on
+  $("unfinished").dataset.now = now;
   $("unfinished").hidden = !books.length;
   $("unfinished-list").replaceChildren(...books.map(b => {
     const li = document.createElement("li"), text = document.createElement("span");
@@ -972,6 +997,7 @@ const keys = () => $("keys").textContent = navigator.platform.startsWith("Win") 
   : "A key can read the marked text in any app. Add one in the keyboard settings of your desktop, with the command: " + S.key;
 refresh().then(() => { $("lang").onchange(); watchParts(); watchLearn().catch(() => {}); return watchSave(); }).catch(e => { $("clone").hidden = true; $("page-msg").hidden = false; say("page-msg", e.message, true); });
 setInterval(() => api("ping", {}).catch(() => {}), 30000);
+setInterval(() => { if (!document.hidden && !$("h-save").closest("section").classList.contains("away")) listUnfinished().catch(() => {}); }, 3000);  // also books that other apps make
 $("theme").onchange = async () => {
   try { await api("profiles", { theme: $("theme").value }); look((await api("state")).theme); }
   catch (e) { say("profiles-msg", e.message, true); }
